@@ -1,0 +1,223 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated reader profile and synced preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "User email address" },
+        "photoUrl": { "type": "string", "description": "Avatar photo URL" },
+        "favoriteCategories": { "type": "array", "description": "Preferred category IDs (max 15)" },
+        "notificationsEnabled": { "type": "boolean", "description": "Push notification opt-in" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "BookmarkItem": {
+      "title": "BookmarkItem",
+      "description": "User-saved news bookmark with custom list name",
+      "type": "object",
+      "properties": {
+        "newsId": { "type": "string", "description": "Target news article ID" },
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "title": { "type": "string", "description": "Article headline" },
+        "summary": { "type": "string", "description": "Article short summary" },
+        "imageUrl": { "type": "string", "description": "Watermarked thumbnail URL" },
+        "categoryId": { "type": "string", "description": "Category identifier" },
+        "categoryName": { "type": "string", "description": "Category Arabic label" },
+        "sourceName": { "type": "string", "description": "News source name" },
+        "sourceUrl": { "type": "string", "description": "Original source URL" },
+        "listName": { "type": "string", "description": "Favorite collection name" },
+        "savedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when saved" }
+      },
+      "required": ["newsId", "userId", "title", "categoryId", "categoryName", "savedAt"]
+    },
+    "NewsArticle": {
+      "title": "NewsArticle",
+      "description": "Editorial news article with watermarked image and source attribution",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Article headline" },
+        "summary": { "type": "string", "description": "Short lead summary" },
+        "content": { "type": "string", "description": "Full editorial body" },
+        "categoryId": { "type": "string", "description": "Category ID" },
+        "categoryName": { "type": "string", "description": "Category display name" },
+        "imageUrl": { "type": "string", "description": "Published watermarked image URL" },
+        "originalImageUrl": { "type": "string", "description": "Preserved original image URL" },
+        "additionalImages": { "type": "array", "description": "Additional gallery image URLs (max 10)" },
+        "authorName": { "type": "string", "description": "Editor or writer name" },
+        "authorUid": { "type": "string", "description": "Author Firebase UID" },
+        "sourceName": { "type": "string", "description": "Trusted news source name" },
+        "sourceUrl": { "type": "string", "description": "Original source link" },
+        "tags": { "type": "array", "description": "Searchable keywords (max 20)" },
+        "viewsCount": { "type": "integer", "description": "Total article views" },
+        "breaking": { "type": "boolean", "description": "Breaking news flag" },
+        "pinned": { "type": "boolean", "description": "Pinned to home hero" },
+        "status": { "type": "string", "enum": ["published", "draft", "scheduled", "paused"], "description": "Publication workflow status" },
+        "publishedAt": { "type": "string", "format": "date-time", "description": "Publication timestamp" },
+        "scheduledAt": { "type": "string", "format": "date-time", "description": "Scheduled publication timestamp" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp" }
+      },
+      "required": ["title", "content", "categoryId", "categoryName", "authorName", "authorUid", "sourceName", "viewsCount", "breaking", "pinned", "status", "createdAt", "updatedAt"]
+    },
+    "ArticleComment": {
+      "title": "ArticleComment",
+      "description": "Reader comment moderated by admin",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Comment author UID" },
+        "authorName": { "type": "string", "description": "Comment author display name" },
+        "text": { "type": "string", "description": "Comment body" },
+        "status": { "type": "string", "enum": ["approved", "pending", "hidden"], "description": "Moderation status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "authorName", "text", "status", "createdAt"]
+    },
+    "NewsCategory": {
+      "title": "NewsCategory",
+      "description": "Editorial section/category definition",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Arabic section name" },
+        "slug": { "type": "string", "description": "URL-safe category slug" },
+        "order": { "type": "integer", "description": "Sort order" },
+        "active": { "type": "boolean", "description": "Whether category is active" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["name", "slug", "order", "active", "updatedAt"]
+    },
+    "BreakingNewsItem": {
+      "title": "BreakingNewsItem",
+      "description": "Live breaking news ticker headline",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Breaking headline text" },
+        "newsId": { "type": "string", "description": "Linked article ID if any" },
+        "active": { "type": "boolean", "description": "Whether displayed in ticker" },
+        "priority": { "type": "integer", "description": "Display priority" },
+        "authorUid": { "type": "string", "description": "Admin UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "active", "priority", "authorUid", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Broadcast news notification entry",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Notification title" },
+        "body": { "type": "string", "description": "Notification summary" },
+        "newsId": { "type": "string", "description": "Target article ID" },
+        "categoryId": { "type": "string", "description": "Target category ID" },
+        "imageUrl": { "type": "string", "description": "Notification image URL" },
+        "targetTopic": { "type": "string", "description": "FCM topic" },
+        "sentByUid": { "type": "string", "description": "Admin UID" },
+        "active": { "type": "boolean", "description": "Visibility flag" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "body", "targetTopic", "sentByUid", "active", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global platform configuration",
+      "type": "object",
+      "properties": {
+        "commentsEnabled": { "type": "boolean", "description": "Enable comments on articles" },
+        "breakingTickerEnabled": { "type": "boolean", "description": "Show live breaking ticker" },
+        "aboutSummary": { "type": "string", "description": "About NEGM NEWS summary" },
+        "contactEmail": { "type": "string", "description": "Editorial contact email" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["commentsEnabled", "breakingTickerEnabled", "updatedAt"]
+    },
+    "AnalyticsSummary": {
+      "title": "AnalyticsSummary",
+      "description": "Admin dashboard aggregate statistics",
+      "type": "object",
+      "properties": {
+        "totalViews": { "type": "integer", "description": "Total article views" },
+        "totalArticles": { "type": "integer", "description": "Total articles count" },
+        "dailyReads": { "type": "integer", "description": "Reads today" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["totalViews", "totalArticles", "dailyReads", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Server-verified admin role document",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email" },
+        "role": { "type": "string", "enum": ["owner", "editor"], "description": "Role tier" },
+        "grantedBy": { "type": "string", "description": "Admin UID who granted access" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["email", "role", "grantedBy", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "User-submitted contact inquiry",
+      "type": "object",
+      "properties": {
+        "senderName": { "type": "string", "description": "Sender name" },
+        "senderEmail": { "type": "string", "description": "Sender email" },
+        "subject": { "type": "string", "description": "Message subject" },
+        "message": { "type": "string", "description": "Message body" },
+        "userId": { "type": "string", "description": "Sender UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["senderName", "senderEmail", "subject", "message", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles scoped to authenticated user"
+    },
+    "/users/{userId}/bookmarks/{newsId}": {
+      "schema": { "$ref": "#/entities/BookmarkItem" },
+      "description": "User saved bookmarks and favorite lists"
+    },
+    "/news/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsArticle" },
+      "description": "Published and draft news articles"
+    },
+    "/news/{newsId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ArticleComment" },
+      "description": "Moderated reader comments on articles"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/NewsCategory" },
+      "description": "News editorial categories"
+    },
+    "/breaking_news/{breakingId}": {
+      "schema": { "$ref": "#/entities/BreakingNewsItem" },
+      "description": "Real-time breaking news headlines for bottom ticker"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Broadcast notifications feed"
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global application configuration"
+    },
+    "/analytics/{metricId}": {
+      "schema": { "$ref": "#/entities/AnalyticsSummary" },
+      "description": "Admin-only analytics metrics"
+    },
+    "/admin_roles/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Server-verified admin access list"
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Reader inquiries sent to editorial desk"
+    }
+  }
+}

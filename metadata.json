@@ -1,0 +1,6 @@
+{
+  "name": "NEGM NEWS",
+  "description": "NEGM NEWS (نجم نيوز) - منصة أخبار عربية احترافية متكاملـة مع لوحة تحكم المالك، العلامة المائية التلقائية، شريط الأخبار العاجلة، والربط الكامل مع Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

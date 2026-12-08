@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEGM NEWS</string>
+    <string name="app_name_ar">نجم نيوز</string>
+    <string name="tagline">منصة الأخبار العربية والعالمية</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_latest">آخر الأخبار</string>
+    <string name="nav_categories">الأقسام</string>
+    <string name="nav_bookmarks">المحفوظات</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="breaking_badge">عاجل</string>
+    <string name="today_50_title">آخر 50 خبرًا اليوم</string>
+    <string name="search_hint">ابحث في العناوين، المحتوى، الأقسام أو الكلمات المفتاحية...</string>
+    <string name="sign_in_google">تسجيل الدخول عبر Google</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="share_news">مشاركة الخبر</string>
+    <string name="copy_link">نسخ الرابط</string>
+    <string name="save_news">حفظ الخبر</string>
+    <string name="saved_news">تم الحفظ</string>
+    <string name="read_more">عرض المزيد</string>
+    <string name="original_source">المصدر الأصلي</string>
+    <string name="admin_dashboard">لوحة تحكم المالك</string>
+    <string name="add_news">إضافة خبر جديد</string>
+    <string name="edit_news">تعديل الخبر</string>
+</resources>

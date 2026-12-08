@@ -1,0 +1,88 @@
+package com.example.ui.navigation
+
+import android.net.Uri
+import com.example.data.model.CUSTOM_SCHEME
+import com.example.data.model.DEEP_LINK_HOST
+
+object NegmRoutes {
+    const val HOME = "home"
+    const val LATEST = "latest"
+    const val TODAY = "today"
+    const val BREAKING = "breaking"
+    const val POPULAR = "popular"
+    const val CATEGORIES = "categories"
+    const val CATEGORY_DETAIL = "category/{id}"
+    const val NEWS_DETAIL = "news/{id}"
+    const val SEARCH = "search"
+    const val BOOKMARKS = "bookmarks"
+    const val NOTIFICATIONS = "notifications"
+    const val SETTINGS = "settings"
+    const val PROFILE = "profile"
+    const val ADMIN = "admin"
+    const val ADMIN_ADD = "admin/add"
+    const val ADMIN_EDIT = "admin/edit/{id}"
+    const val ABOUT = "about"
+    const val CONTACT = "contact"
+    const val PRIVACY = "privacy"
+    const val TERMS = "terms"
+
+    fun categoryDetail(id: String): String = "category/${Uri.encode(id)}"
+    fun newsDetail(id: String): String = "news/${Uri.encode(id)}"
+    fun adminEdit(id: String): String = "admin/edit/${Uri.encode(id)}"
+
+    fun resolveDeepLinkRoute(uri: Uri?): String? {
+        if (uri == null) return null
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        val path = uri.path.orEmpty()
+
+        val normalizedPath = when {
+            scheme == CUSTOM_SCHEME -> {
+                val h = host.orEmpty()
+                if (h.isBlank()) path else "/$h$path"
+            }
+            (scheme == "https" || scheme == "http") && host == "negmnews.app" -> path
+            else -> return null
+        }.trimEnd('/')
+
+        return when {
+            normalizedPath.isBlank() || normalizedPath == "/" -> HOME
+            normalizedPath == "/latest" -> LATEST
+            normalizedPath == "/today" -> TODAY
+            normalizedPath == "/breaking" -> BREAKING
+            normalizedPath == "/popular" -> POPULAR
+            normalizedPath == "/categories" -> CATEGORIES
+            normalizedPath.startsWith("/category/") -> {
+                val id = normalizedPath.removePrefix("/category/").substringBefore("/")
+                if (id.isNotBlank()) categoryDetail(id) else CATEGORIES
+            }
+            normalizedPath.startsWith("/news/") -> {
+                val id = normalizedPath.removePrefix("/news/").substringBefore("/")
+                if (id.isNotBlank()) newsDetail(id) else HOME
+            }
+            normalizedPath == "/search" -> SEARCH
+            normalizedPath == "/bookmarks" -> BOOKMARKS
+            normalizedPath == "/notifications" -> NOTIFICATIONS
+            normalizedPath == "/settings" -> SETTINGS
+            normalizedPath == "/profile" -> PROFILE
+            normalizedPath == "/admin" -> ADMIN
+            normalizedPath == "/admin/add" -> ADMIN_ADD
+            normalizedPath.startsWith("/admin/edit/") -> {
+                val id = normalizedPath.removePrefix("/admin/edit/").substringBefore("/")
+                if (id.isNotBlank()) adminEdit(id) else ADMIN
+            }
+            normalizedPath == "/about" -> ABOUT
+            normalizedPath == "/contact" -> CONTACT
+            normalizedPath == "/privacy" -> PRIVACY
+            normalizedPath == "/terms" -> TERMS
+            else -> HOME
+        }
+    }
+
+    val bottomNavRoutes = setOf(HOME, LATEST, CATEGORIES, BOOKMARKS, SETTINGS)
+
+    fun canonicalPathForDeepLink(route: String): String = when {
+        route == HOME -> "$DEEP_LINK_HOST/"
+        else -> "$DEEP_LINK_HOST/$route"
+    }
+}

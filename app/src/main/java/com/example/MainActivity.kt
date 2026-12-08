@@ -1,0 +1,530 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.data.model.NewsArticle
+import com.example.data.remote.GoogleAuthManager
+import com.example.ui.components.BreakingNewsTicker
+import com.example.ui.components.NegmBottomBar
+import com.example.ui.components.NegmTopAppBar
+import com.example.ui.navigation.NegmRoutes
+import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.screens.AdminNewsEditorScreen
+import com.example.ui.screens.ArticleFeedListScreen
+import com.example.ui.screens.BookmarksScreen
+import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.ContactScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LegalDocumentScreen
+import com.example.ui.screens.NewsDetailScreen
+import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.SearchScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.NEGMNEWSTheme
+import com.example.ui.viewmodel.NegmMainViewModel
+import com.example.util.ShareHelper
+
+class MainActivity : ComponentActivity() {
+    private val pendingDeepLinkRoute = mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        pendingDeepLinkRoute.value = NegmRoutes.resolveDeepLinkRoute(intent?.data)
+
+        setContent {
+            val viewModel: NegmMainViewModel = viewModel()
+            val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+
+            NEGMNEWSTheme(
+                darkTheme = prefs.darkTheme,
+                fontScale = prefs.fontScale
+            ) {
+                NegmNewsAppRoot(
+                    viewModel = viewModel,
+                    pendingDeepLinkRoute = pendingDeepLinkRoute.value,
+                    onConsumeDeepLink = { pendingDeepLinkRoute.value = null }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingDeepLinkRoute.value = NegmRoutes.resolveDeepLinkRoute(intent.data)
+    }
+}
+
+@Composable
+fun NegmNewsAppRoot(
+    viewModel: NegmMainViewModel,
+    pendingDeepLinkRoute: String? = null,
+    onConsumeDeepLink: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val navController = rememberNavController()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val session by viewModel.session.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val publishedNews by viewModel.publishedNews.collectAsStateWithLifecycle()
+    val todayTop50 by viewModel.todayTop50News.collectAsStateWithLifecycle()
+    val mostRead by viewModel.mostReadNews.collectAsStateWithLifecycle()
+    val breakingItems by viewModel.breakingNewsItems.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val publicSettings by viewModel.publicSettings.collectAsStateWithLifecycle()
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val adminAllNews by viewModel.adminAllNews.collectAsStateWithLifecycle()
+    val adminAllBreaking by viewModel.adminAllBreakingNews.collectAsStateWithLifecycle()
+
+    val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.newsId }.toSet() }
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    // Optional silent Google Sign-In attempt at startup
+    LaunchedEffect(Unit) {
+        GoogleAuthManager.attemptAutoSignIn(
+            context = context,
+            scope = scope,
+            onAuthSuccess = {},
+            onUnauthenticated = {}
+        )
+    }
+
+    LaunchedEffect(pendingDeepLinkRoute) {
+        if (!pendingDeepLinkRoute.isNullOrBlank()) {
+            navController.navigate(pendingDeepLinkRoute) {
+                launchSingleTop = true
+            }
+            onConsumeDeepLink()
+        }
+    }
+
+    LaunchedEffect(statusMessage) {
+        statusMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.consumeStatusMessage()
+        }
+    }
+
+    val navigateSingleTop: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    val navigateBottomTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val openArticle: (NewsArticle) -> Unit = { article ->
+        navigateSingleTop(NegmRoutes.newsDetail(article.id))
+    }
+
+    val shareArticle: (NewsArticle) -> Unit = { article ->
+        viewModel.postStatusMessage("جاري تجهيز الصورة بالعلامة المائية للمشاركة...")
+        ShareHelper.shareArticleWithWatermarkedImage(context, article, scope)
+    }
+
+    val pageTitle = when {
+        currentRoute == NegmRoutes.HOME -> null
+        currentRoute == NegmRoutes.LATEST -> "آخر الأخبار"
+        currentRoute == NegmRoutes.TODAY -> "آخر 50 خبرًا اليوم"
+        currentRoute == NegmRoutes.BREAKING -> "الأخبار العاجلة"
+        currentRoute == NegmRoutes.POPULAR -> "الأكثر قراءة"
+        currentRoute == NegmRoutes.CATEGORIES -> "الأقسام"
+        currentRoute == NegmRoutes.CATEGORY_DETAIL -> {
+            val id = backStackEntry?.arguments?.getString("id")
+            categories.firstOrNull { it.id == id }?.name ?: "القسم"
+        }
+        currentRoute == NegmRoutes.NEWS_DETAIL -> "تفاصيل الخبر"
+        currentRoute == NegmRoutes.SEARCH -> "البحث"
+        currentRoute == NegmRoutes.BOOKMARKS -> "المحفوظات"
+        currentRoute == NegmRoutes.NOTIFICATIONS -> "الإشعارات"
+        currentRoute == NegmRoutes.SETTINGS -> "الإعدادات"
+        currentRoute == NegmRoutes.PROFILE -> "الملف الشخصي"
+        currentRoute == NegmRoutes.ADMIN -> "لوحة المالك"
+        currentRoute == NegmRoutes.ADMIN_ADD -> "إضافة خبر"
+        currentRoute == NegmRoutes.ADMIN_EDIT -> "تعديل خبر"
+        currentRoute == NegmRoutes.ABOUT -> "من نحن"
+        currentRoute == NegmRoutes.CONTACT -> "اتصل بنا"
+        currentRoute == NegmRoutes.PRIVACY -> "سياسة الخصوصية"
+        currentRoute == NegmRoutes.TERMS -> "شروط الاستخدام"
+        else -> null
+    }
+
+    val showBack = currentRoute != null && currentRoute !in NegmRoutes.bottomNavRoutes
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            NegmTopAppBar(
+                pageTitle = pageTitle,
+                showBack = showBack,
+                onBackClick = { navController.popBackStack() },
+                onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
+                onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
+                onNotificationsClick = { navigateSingleTop(NegmRoutes.NOTIFICATIONS) },
+                unreadNotificationsCount = notifications.size
+            )
+        },
+        bottomBar = {
+            Column {
+                BreakingNewsTicker(
+                    items = breakingItems,
+                    enabled = publicSettings.breakingTickerEnabled,
+                    onItemClick = { item ->
+                        if (item.newsId.isNotBlank()) {
+                            navigateSingleTop(NegmRoutes.newsDetail(item.newsId))
+                        } else {
+                            navigateSingleTop(NegmRoutes.BREAKING)
+                        }
+                    }
+                )
+                NegmBottomBar(
+                    currentRoute = currentRoute,
+                    onNavigate = navigateBottomTab
+                )
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = NegmRoutes.HOME,
+            enterTransition = { fadeIn() },
+            exitTransition = { fadeOut() },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            composable(NegmRoutes.HOME) {
+                HomeScreen(
+                    publishedNews = publishedNews,
+                    todayTop50News = todayTop50,
+                    mostReadNews = mostRead,
+                    categories = categories,
+                    bookmarkedIds = bookmarkedIds,
+                    isRefreshing = isRefreshing,
+                    isFirebaseConfigured = viewModel.isFirebaseConfigured,
+                    onRefresh = viewModel::refreshNewsFeed,
+                    onNavigate = navigateSingleTop,
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle
+                )
+            }
+
+            composable(NegmRoutes.LATEST) {
+                ArticleFeedListScreen(
+                    title = "آخر الأخبار",
+                    articles = publishedNews,
+                    bookmarkedIds = bookmarkedIds,
+                    emptyTitle = "لا توجد أخبار متاحة حالياً",
+                    emptySubtitle = "تحديث الأخبار جارٍ من المصادر الرسمية.",
+                    showLoadMore = publishedNews.isNotEmpty(),
+                    onLoadMore = viewModel::loadMoreNews,
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle
+                )
+            }
+
+            composable(NegmRoutes.TODAY) {
+                ArticleFeedListScreen(
+                    title = "آخر 50 خبرًا اليوم",
+                    subtitle = "يعرض ${todayTop50.size} خبرًا حقيقيًا منشورًا اليوم من أصل 50 كحد أقصى مرتبة من الأحدث إلى الأقدم.",
+                    articles = todayTop50,
+                    bookmarkedIds = bookmarkedIds,
+                    emptyTitle = "لا توجد أخبار منشورة اليوم بعد",
+                    emptySubtitle = "لا يعرض النظام أي أخبار وهمية؛ فور نشر أخبار جديدة اليوم ستظهر هنا مباشرة.",
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle
+                )
+            }
+
+            composable(NegmRoutes.BREAKING) {
+                val breakingFeed = publishedNews.filter { it.breaking || it.categoryId == "breaking" }
+                ArticleFeedListScreen(
+                    title = "الأخبار العاجلة",
+                    articles = breakingFeed,
+                    bookmarkedIds = bookmarkedIds,
+                    emptyTitle = "لا توجد أخبار عاجلة حالياً",
+                    emptySubtitle = "عند نشر أي خبر عاجل سيظهر هنا وفي الشريط المتحرك مباشرة.",
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle
+                )
+            }
+
+            composable(NegmRoutes.POPULAR) {
+                ArticleFeedListScreen(
+                    title = "الأكثر قراءة",
+                    articles = mostRead,
+                    bookmarkedIds = bookmarkedIds,
+                    emptyTitle = "لا توجد قراءات مسجلة بعد",
+                    emptySubtitle = "ستظهر هنا الأخبار الأعلى مشاهدة من القراء.",
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle
+                )
+            }
+
+            composable(NegmRoutes.CATEGORIES) {
+                CategoriesScreen(
+                    categories = categories,
+                    publishedNews = publishedNews,
+                    onNavigate = navigateSingleTop
+                )
+            }
+
+            composable(
+                route = NegmRoutes.CATEGORY_DETAIL,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                val catId = entry.arguments?.getString("id").orEmpty()
+                val category = categories.firstOrNull { it.id == catId }
+                val catArticles = publishedNews.filter {
+                    it.categoryId == catId || (catId == "breaking" && it.breaking)
+                }
+                ArticleFeedListScreen(
+                    title = category?.name ?: catId,
+                    articles = catArticles,
+                    bookmarkedIds = bookmarkedIds,
+                    emptyTitle = "لا توجد أخبار في هذا القسم حالياً",
+                    emptySubtitle = "تابع التحديثات أو تصفح الأقسام الأخرى في نجم نيوز.",
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle
+                )
+            }
+
+            composable(
+                route = NegmRoutes.NEWS_DETAIL,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                val newsId = entry.arguments?.getString("id").orEmpty()
+                val article = publishedNews.firstOrNull { it.id == newsId }
+                    ?: adminAllNews.firstOrNull { it.id == newsId }
+                val related = if (article != null) {
+                    publishedNews.filter { it.categoryId == article.categoryId && it.id != article.id }.take(6)
+                } else emptyList()
+                val comments by viewModel.observeComments(newsId).collectAsStateWithLifecycle()
+
+                NewsDetailScreen(
+                    article = article,
+                    relatedArticles = related,
+                    comments = comments,
+                    commentsEnabled = publicSettings.commentsEnabled,
+                    isBookmarked = newsId in bookmarkedIds,
+                    session = session,
+                    onRecordView = viewModel::recordArticleView,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle,
+                    onCopyLink = {
+                        ShareHelper.copyArticleLink(context, it)
+                        viewModel.postStatusMessage("تم نسخ رابط الخبر الدائم")
+                    },
+                    onSubmitComment = viewModel::submitComment,
+                    onDeleteComment = viewModel::deleteComment,
+                    onOpenArticle = openArticle,
+                    onOpenCategory = { navigateSingleTop(NegmRoutes.categoryDetail(it)) },
+                    onNavigateToLogin = { navigateBottomTab(NegmRoutes.SETTINGS) }
+                )
+            }
+
+            composable(NegmRoutes.SEARCH) {
+                SearchScreen(
+                    allArticles = publishedNews,
+                    bookmarkedIds = bookmarkedIds,
+                    searchProvider = viewModel::searchArticles,
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onShareArticle = shareArticle
+                )
+            }
+
+            composable(NegmRoutes.BOOKMARKS) {
+                BookmarksScreen(
+                    bookmarks = bookmarks,
+                    publishedNews = publishedNews,
+                    session = session,
+                    onOpenArticleById = { id -> navigateSingleTop(NegmRoutes.newsDetail(id)) },
+                    onRemoveBookmark = { bm ->
+                        val fallback = NewsArticle(
+                            id = bm.newsId,
+                            title = bm.title,
+                            categoryId = bm.categoryId,
+                            categoryName = bm.categoryName
+                        )
+                        viewModel.toggleBookmark(fallback)
+                    },
+                    onNavigateToSettings = { navigateBottomTab(NegmRoutes.SETTINGS) }
+                )
+            }
+
+            composable(NegmRoutes.NOTIFICATIONS) {
+                NotificationsScreen(
+                    notifications = notifications,
+                    categories = categories,
+                    preferences = preferences,
+                    onToggleTopic = viewModel::toggleTopicSubscription,
+                    onOpenNews = { id -> navigateSingleTop(NegmRoutes.newsDetail(id)) }
+                )
+            }
+
+            composable(NegmRoutes.SETTINGS) {
+                SettingsScreen(
+                    session = session,
+                    preferences = preferences,
+                    categories = categories,
+                    isFirebaseConfigured = viewModel.isFirebaseConfigured,
+                    onToggleDarkTheme = viewModel::setDarkTheme,
+                    onSelectFontScale = viewModel::setFontScale,
+                    onToggleNotifications = viewModel::setNotificationsEnabled,
+                    onToggleFavoriteCategory = viewModel::toggleFavoriteCategory,
+                    onSignOut = { viewModel.signOut(context) },
+                    onAuthFeedback = viewModel::postStatusMessage,
+                    onNavigate = navigateSingleTop
+                )
+            }
+
+            composable(NegmRoutes.PROFILE) {
+                ProfileScreen(
+                    session = session,
+                    bookmarksCount = bookmarks.size,
+                    preferences = preferences,
+                    onSignOut = { viewModel.signOut(context) },
+                    onNavigateToAdmin = { navigateSingleTop(NegmRoutes.ADMIN) },
+                    onNavigateToBookmarks = { navigateBottomTab(NegmRoutes.BOOKMARKS) },
+                    onNavigateToSettings = { navigateBottomTab(NegmRoutes.SETTINGS) }
+                )
+            }
+
+            composable(NegmRoutes.ADMIN) {
+                AdminDashboardScreen(
+                    session = session,
+                    allNews = adminAllNews,
+                    breakingItems = adminAllBreaking,
+                    categories = categories,
+                    appSettings = publicSettings,
+                    onAddNews = { navigateSingleTop(NegmRoutes.ADMIN_ADD) },
+                    onEditNews = { id -> navigateSingleTop(NegmRoutes.adminEdit(id)) },
+                    onDeleteNews = viewModel::deleteAdminArticle,
+                    onChangeStatus = viewModel::updateAdminArticleStatus,
+                    onTogglePinned = viewModel::toggleAdminPinned,
+                    onToggleBreaking = viewModel::toggleAdminBreaking,
+                    onSaveBreakingItem = viewModel::saveBreakingItem,
+                    onDeleteBreakingItem = viewModel::deleteBreakingItem,
+                    onSaveCategory = viewModel::saveCategory,
+                    onDeleteCategory = viewModel::deleteCategory,
+                    onSendNotification = viewModel::sendNotificationBroadcast,
+                    onSaveAppSettings = viewModel::updateAppSettings
+                )
+            }
+
+            composable(NegmRoutes.ADMIN_ADD) {
+                AdminNewsEditorScreen(
+                    session = session,
+                    existingArticle = null,
+                    categories = categories,
+                    onProcessImageWatermark = viewModel::processImageWithWatermark,
+                    onSaveArticle = viewModel::saveAdminArticle,
+                    onFeedback = viewModel::postStatusMessage,
+                    onBackAfterSave = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = NegmRoutes.ADMIN_EDIT,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                val article = adminAllNews.firstOrNull { it.id == id } ?: publishedNews.firstOrNull { it.id == id }
+                AdminNewsEditorScreen(
+                    session = session,
+                    existingArticle = article,
+                    categories = categories,
+                    onProcessImageWatermark = viewModel::processImageWithWatermark,
+                    onSaveArticle = viewModel::saveAdminArticle,
+                    onFeedback = viewModel::postStatusMessage,
+                    onBackAfterSave = { navController.popBackStack() }
+                )
+            }
+
+            composable(NegmRoutes.ABOUT) {
+                AboutScreen(aboutSummary = publicSettings.aboutSummary)
+            }
+
+            composable(NegmRoutes.CONTACT) {
+                ContactScreen(
+                    session = session,
+                    onSubmitContact = viewModel::submitContactMessage
+                )
+            }
+
+            composable(NegmRoutes.PRIVACY) {
+                LegalDocumentScreen(
+                    title = "سياسة الخصوصية - نجم نيوز",
+                    paragraphs = listOf(
+                        "تحترم منصة NEGM NEWS (نجم نيوز) خصوصية المستخدمين ولا تطلب إنشاء حساب لتصفح الأخبار العامة.",
+                        "عند اختيارك تسجيل الدخول عبر Google، تُستخدم بيانات حسابك (الاسم، البريد الإلكتروني، الصورة الشخصية) فقط لمزامنة محفوظاتك وتفضيلاتك وتخصيص الإشعارات.",
+                        "لا نبيع أو نشارك بياناتك الشخصية مع أطراف ثالثة، ويمكنك حذف محفوظاتك أو تسجيل الخروج في أي وقت من الإعدادات."
+                    )
+                )
+            }
+
+            composable(NegmRoutes.TERMS) {
+                LegalDocumentScreen(
+                    title = "شروط الاستخدام - نجم نيوز",
+                    paragraphs = listOf(
+                        "جميع المقالات والملخصات المنشورة في نجم نيوز تخضع لحقوق النشر، ويتم إرجاع الأخبار المنقولة من الوكالات الدولية إلى مصادرها الأصلية بروابط مباشرة.",
+                        "الصور المنشورة عبر المنصة تحمل العلامة المائية الرسمية لـ NEGM NEWS لحفظ حقوق التحرير والملكية البصرية.",
+                        "يُحظر نشر أو محاولة تعديل المحتوى الإداري إلا من قبل الإدارة المخولة عبر نظام الصلاحيات الرسمي."
+                    )
+                )
+            }
+        }
+    }
+}

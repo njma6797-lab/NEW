@@ -1,0 +1,192 @@
+package com.example.data.model
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+const val OWNER_EMAIL = "njma6797@gmail.com"
+const val DEEP_LINK_HOST = "https://negmnews.app"
+const val CUSTOM_SCHEME = "negmnews"
+
+enum class ArticleStatus(val wireValue: String, val arabicLabel: String) {
+    PUBLISHED("published", "منشور"),
+    DRAFT("draft", "مسودة"),
+    SCHEDULED("scheduled", "مجدول"),
+    PAUSED("paused", "متوقف");
+
+    companion object {
+        fun fromWire(value: String?): ArticleStatus =
+            entries.firstOrNull { it.wireValue == value } ?: PUBLISHED
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class NewsCategory(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val slug: String = "",
+    val order: Long = 0L,
+    val active: Boolean = true,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+object DefaultCategories {
+    val canonical: List<NewsCategory> = listOf(
+        NewsCategory(id = "breaking", name = "الأخبار العاجلة", slug = "breaking", order = 1, active = true),
+        NewsCategory(id = "local", name = "الأخبار المحلية", slug = "local", order = 2, active = true),
+        NewsCategory(id = "world", name = "الأخبار العالمية", slug = "world", order = 3, active = true),
+        NewsCategory(id = "politics", name = "السياسة", slug = "politics", order = 4, active = true),
+        NewsCategory(id = "economy", name = "الاقتصاد", slug = "economy", order = 5, active = true),
+        NewsCategory(id = "tech", name = "التكنولوجيا", slug = "tech", order = 6, active = true),
+        NewsCategory(id = "sports", name = "الرياضة", slug = "sports", order = 7, active = true),
+        NewsCategory(id = "art", name = "الفن", slug = "art", order = 8, active = true),
+        NewsCategory(id = "accidents", name = "الحوادث", slug = "accidents", order = 9, active = true),
+        NewsCategory(id = "variety", name = "المنوعات", slug = "variety", order = 10, active = true)
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class NewsArticle(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val summary: String = "",
+    val content: String = "",
+    val categoryId: String = "world",
+    val categoryName: String = "الأخبار العالمية",
+    val imageUrl: String = "",
+    val originalImageUrl: String = "",
+    val additionalImages: List<String> = emptyList(),
+    val authorName: String = "هيئة تحرير نجم نيوز",
+    val authorUid: String = "",
+    val sourceName: String = "نجم نيوز",
+    val sourceUrl: String = "",
+    val tags: List<String> = emptyList(),
+    val viewsCount: Long = 0L,
+    val breaking: Boolean = false,
+    val pinned: Boolean = false,
+    val status: String = ArticleStatus.PUBLISHED.wireValue,
+    @ServerTimestamp val publishedAt: Timestamp? = null,
+    val scheduledAt: Timestamp? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    @get:Exclude val isExternalWire: Boolean = false,
+    @get:Exclude val localPublishedEpochMs: Long = 0L
+) {
+    @Exclude
+    fun effectivePublishedMs(): Long {
+        if (localPublishedEpochMs > 0L) return localPublishedEpochMs
+        val ts = publishedAt ?: createdAt ?: updatedAt
+        return ts?.toDate()?.time ?: 0L
+    }
+
+    @Exclude
+    fun statusEnum(): ArticleStatus = ArticleStatus.fromWire(status)
+
+    @Exclude
+    fun permanentLink(): String = "$DEEP_LINK_HOST/news/$id"
+}
+
+@Keep
+@IgnoreExtraProperties
+data class BreakingNewsItem(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val newsId: String = "",
+    val active: Boolean = true,
+    val priority: Long = 1L,
+    val authorUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ArticleComment(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val authorName: String = "",
+    val text: String = "",
+    val status: String = "approved",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    val email: String = "",
+    val photoUrl: String = "",
+    val favoriteCategories: List<String> = emptyList(),
+    val notificationsEnabled: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class BookmarkItem(
+    @DocumentId val id: String = "",
+    val newsId: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val summary: String = "",
+    val imageUrl: String = "",
+    val categoryId: String = "",
+    val categoryName: String = "",
+    val sourceName: String = "",
+    val sourceUrl: String = "",
+    val listName: String = "المفضلة",
+    @ServerTimestamp val savedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppNotification(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val body: String = "",
+    val newsId: String = "",
+    val categoryId: String = "",
+    val imageUrl: String = "",
+    val targetTopic: String = "breaking_news",
+    val sentByUid: String = "",
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppSettings(
+    @DocumentId val id: String = "public",
+    val commentsEnabled: Boolean = true,
+    val breakingTickerEnabled: Boolean = true,
+    val aboutSummary: String = "نجم نيوز (NEGM NEWS) منصة إخبارية عربية رقمية متكاملة تنقل الخبر الموثوق والتحليل العميق من مصادر عالمية ومحلية لحظة بلحظة.",
+    val contactEmail: String = OWNER_EMAIL,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AnalyticsSummary(
+    @DocumentId val id: String = "summary",
+    val totalViews: Long = 0L,
+    val totalArticles: Long = 0L,
+    val dailyReads: Long = 0L,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class AuthUserSession(
+    val uid: String,
+    val email: String,
+    val displayName: String,
+    val photoUrl: String,
+    val isEmailVerified: Boolean,
+    val isAdminVerified: Boolean
+)

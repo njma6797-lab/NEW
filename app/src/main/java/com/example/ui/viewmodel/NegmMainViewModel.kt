@@ -1,0 +1,432 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.PreferencesStore
+import com.example.data.local.UserPreferences
+import com.example.data.model.AppNotification
+import com.example.data.model.AppSettings
+import com.example.data.model.ArticleComment
+import com.example.data.model.ArticleStatus
+import com.example.data.model.AuthUserSession
+import com.example.data.model.BookmarkItem
+import com.example.data.model.BreakingNewsItem
+import com.example.data.model.DefaultCategories
+import com.example.data.model.NewsArticle
+import com.example.data.model.NewsCategory
+import com.example.data.remote.FirebaseSafe
+import com.example.data.remote.GoogleAuthManager
+import com.example.data.repository.NewsRepository
+import com.example.data.repository.UserRepository
+import com.example.ui.theme.FontScaleOption
+import com.example.util.DateFormatters
+import com.example.util.ProcessedWatermarkResult
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class SearchSortMode(val label: String) {
+    LATEST("الأحدث"),
+    MOST_VIEWED("الأكثر مشاهدة")
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NegmMainViewModel @JvmOverloads constructor(
+    application: Application,
+    private val newsRepository: NewsRepository = NewsRepository(application),
+    private val userRepository: UserRepository = UserRepository(application),
+    private val preferencesStore: PreferencesStore = PreferencesStore(application)
+) : AndroidViewModel(application) {
+
+    private val _session = MutableStateFlow<AuthUserSession?>(null)
+    val session: StateFlow<AuthUserSession?> = _session.asStateFlow()
+
+    private val _pageLimit = MutableStateFlow(80L)
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    val isFirebaseConfigured: Boolean
+        get() = newsRepository.isFirebaseConfigured
+
+    val preferences: StateFlow<UserPreferences> = preferencesStore.preferences
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UserPreferences())
+
+    val publishedNews: StateFlow<List<NewsArticle>> = _pageLimit
+        .flatMapLatest { limit -> newsRepository.observePublishedNews(limit) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val todayTop50News: StateFlow<List<NewsArticle>> = publishedNews
+        .map { all ->
+            all.filter { DateFormatters.isToday(it.effectivePublishedMs()) }
+                .sortedByDescending { it.effectivePublishedMs() }
+                .take(50)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val mostReadNews: StateFlow<List<NewsArticle>> = publishedNews
+        .map { all -> all.sortedByDescending { it.viewsCount } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val breakingNewsItems: StateFlow<List<BreakingNewsItem>> = newsRepository.observeActiveBreakingNews()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val categories: StateFlow<List<NewsCategory>> = newsRepository.observeCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DefaultCategories.canonical)
+
+    val notifications: StateFlow<List<AppNotification>> = newsRepository.observeNotifications()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val publicSettings: StateFlow<AppSettings> = newsRepository.observePublicSettings()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AppSettings())
+
+    val bookmarks: StateFlow<List<BookmarkItem>> = _session
+        .flatMapLatest { s -> userRepository.observeBookmarks(s?.uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    // Admin-only real-time streams (strictly gated behind verified server admin)
+    val adminAllNews: StateFlow<List<NewsArticle>> = _session
+        .flatMapLatest { s ->
+            if (s?.isAdminVerified == true) newsRepository.observeAllNewsForAdmin()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val adminAllBreakingNews: StateFlow<List<BreakingNewsItem>> = _session
+        .flatMapLatest { s ->
+            if (s?.isAdminVerified == true) newsRepository.observeAllBreakingNewsForAdmin()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    private var authListener: FirebaseAuth.AuthStateListener? = null
+
+    init {
+        attachAuthListener()
+        refreshNewsFeed()
+    }
+
+    private fun attachAuthListener() {
+        val auth = FirebaseSafe.getAuth(getApplication()) ?: return
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            val user = firebaseAuth.currentUser
+            if (user == null) {
+                _session.value = null
+            } else {
+                viewModelScope.launch {
+                    val isAdmin = newsRepository.verifyServerAdmin(user)
+                    _session.value = AuthUserSession(
+                        uid = user.uid,
+                        email = user.email.orEmpty(),
+                        displayName = user.displayName ?: "قارئ نجم نيوز",
+                        photoUrl = user.photoUrl?.toString().orEmpty(),
+                        isEmailVerified = user.isEmailVerified,
+                        isAdminVerified = isAdmin
+                    )
+                    userRepository.syncUserProfileOnSignIn(
+                        user,
+                        preferences.value.favoriteCategories.toList()
+                    )
+                }
+            }
+        }
+        authListener = listener
+        auth.addAuthStateListener(listener)
+    }
+
+    fun refreshNewsFeed() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            if (preferences.value.liveWireFeedsEnabled) {
+                newsRepository.refreshLiveWireNews()
+            }
+            _isRefreshing.value = false
+        }
+    }
+
+    fun loadMoreNews() {
+        _pageLimit.value = _pageLimit.value + 30L
+    }
+
+    fun consumeStatusMessage() {
+        _statusMessage.value = null
+    }
+
+    fun postStatusMessage(message: String) {
+        _statusMessage.value = message
+    }
+
+    fun searchArticles(query: String, sortMode: SearchSortMode): List<NewsArticle> {
+        val q = query.trim().lowercase()
+        val list = publishedNews.value
+        val filtered = if (q.isEmpty()) list else list.filter { article ->
+            article.title.lowercase().contains(q) ||
+                article.summary.lowercase().contains(q) ||
+                article.content.lowercase().contains(q) ||
+                article.categoryName.lowercase().contains(q) ||
+                article.sourceName.lowercase().contains(q) ||
+                article.tags.any { it.lowercase().contains(q) }
+        }
+        return when (sortMode) {
+            SearchSortMode.LATEST -> filtered.sortedByDescending { it.effectivePublishedMs() }
+            SearchSortMode.MOST_VIEWED -> filtered.sortedByDescending { it.viewsCount }
+        }
+    }
+
+    fun observeComments(newsId: String): StateFlow<List<ArticleComment>> =
+        newsRepository.observeComments(newsId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    fun recordArticleView(newsId: String) {
+        viewModelScope.launch {
+            newsRepository.incrementArticleView(newsId)
+        }
+    }
+
+    fun toggleBookmark(article: NewsArticle, listName: String = "المفضلة") {
+        viewModelScope.launch {
+            val exists = bookmarks.value.any { it.newsId == article.id }
+            val result = userRepository.toggleBookmark(article, exists, listName)
+            result.onSuccess { saved ->
+                _statusMessage.value = if (saved) "تم حفظ الخبر في $listName" else "تمت إزالة الخبر من المحفوظات"
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "تعذر تحديث المحفوظات"
+            }
+        }
+    }
+
+    fun submitComment(newsId: String, text: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val result = newsRepository.addComment(newsId, text)
+            result.onSuccess {
+                _statusMessage.value = "تم نشر تعليقك بنجاح"
+                onDone()
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "تعذر نشر التعليق"
+            }
+        }
+    }
+
+    // --- PREFERENCES ---
+    fun setDarkTheme(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDarkTheme(enabled) }
+    }
+
+    fun setFontScale(option: FontScaleOption) {
+        viewModelScope.launch { preferencesStore.setFontScale(option) }
+    }
+
+    fun toggleFavoriteCategory(categoryId: String) {
+        viewModelScope.launch { preferencesStore.toggleFavoriteCategory(categoryId) }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setNotificationsEnabled(enabled)
+            userRepository.updateTopicSubscription("breaking_news", enabled)
+        }
+    }
+
+    fun toggleTopicSubscription(topic: String) {
+        viewModelScope.launch {
+            val currentlyOn = preferences.value.subscribedTopics.contains(topic)
+            preferencesStore.toggleTopicSubscription(topic)
+            userRepository.updateTopicSubscription(topic, !currentlyOn)
+        }
+    }
+
+    fun signOut(context: android.content.Context) {
+        GoogleAuthManager.signOut(
+            context = context,
+            scope = viewModelScope,
+            onBeforeSignOut = { _session.value = null },
+            onSignOutComplete = { _statusMessage.value = "تم تسجيل الخروج بنجاح" }
+        )
+    }
+
+    fun submitContactMessage(
+        senderName: String,
+        senderEmail: String,
+        subject: String,
+        message: String,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = userRepository.submitContactMessage(senderName, senderEmail, subject, message)
+            res.onSuccess {
+                _statusMessage.value = "تم إرسال رسالتك إلى إدارة نجم نيوز بنجاح"
+                onSuccess()
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "تعذر إرسال الرسالة"
+            }
+        }
+    }
+
+    // --- ADMIN ACTIONS ---
+    suspend fun processImageWithWatermark(uri: Uri): Result<ProcessedWatermarkResult> =
+        newsRepository.processLocalImageWithWatermark(uri)
+
+    fun saveAdminArticle(
+        existingId: String?,
+        title: String,
+        summary: String,
+        content: String,
+        category: NewsCategory,
+        processedCover: ProcessedWatermarkResult?,
+        existingImageUrl: String,
+        existingOriginalUrl: String,
+        additionalImages: List<String>,
+        authorName: String,
+        sourceName: String,
+        sourceUrl: String,
+        tagsCsv: String,
+        breaking: Boolean,
+        pinned: Boolean,
+        status: ArticleStatus,
+        scheduledEpochMs: Long?,
+        onSaved: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            var finalImageUrl = existingImageUrl
+            var finalOrigUrl = existingOriginalUrl
+            if (processedCover != null) {
+                val uploadRes = newsRepository.uploadProcessedImages(
+                    watermarkedFile = processedCover.watermarkedFile,
+                    originalFile = processedCover.originalFile
+                )
+                uploadRes.onSuccess { (wm, orig) ->
+                    finalImageUrl = wm
+                    finalOrigUrl = orig
+                }
+            }
+            val tags = tagsCsv.split(",", "،").map { it.trim() }.filter { it.isNotBlank() }
+            val result = newsRepository.saveArticle(
+                existingId = existingId,
+                title = title,
+                summary = summary,
+                content = content,
+                category = category,
+                imageUrl = finalImageUrl,
+                originalImageUrl = finalOrigUrl,
+                additionalImages = additionalImages,
+                authorName = authorName,
+                sourceName = sourceName,
+                sourceUrl = sourceUrl,
+                tags = tags,
+                breaking = breaking,
+                pinned = pinned,
+                status = status,
+                scheduledEpochMs = scheduledEpochMs,
+                existingArticles = adminAllNews.value
+            )
+            result.onSuccess { savedId ->
+                _statusMessage.value = if (existingId == null) "تم حفظ ونشر الخبر بنجاح" else "تم تحديث الخبر بنجاح"
+                onSaved(savedId)
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "تعذر حفظ الخبر"
+            }
+        }
+    }
+
+    fun deleteAdminArticle(newsId: String) {
+        viewModelScope.launch {
+            newsRepository.deleteArticle(newsId)
+                .onSuccess { _statusMessage.value = "تم حذف الخبر" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل حذف الخبر" }
+        }
+    }
+
+    fun updateAdminArticleStatus(newsId: String, status: ArticleStatus) {
+        viewModelScope.launch {
+            newsRepository.updateArticleFlags(newsId, status = status)
+                .onSuccess { _statusMessage.value = "تم تغيير الحالة إلى ${status.arabicLabel}" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل تحديث الحالة" }
+        }
+    }
+
+    fun toggleAdminPinned(article: NewsArticle) {
+        viewModelScope.launch {
+            newsRepository.updateArticleFlags(article.id, pinned = !article.pinned)
+        }
+    }
+
+    fun toggleAdminBreaking(article: NewsArticle) {
+        viewModelScope.launch {
+            newsRepository.updateArticleFlags(article.id, breaking = !article.breaking)
+        }
+    }
+
+    fun saveBreakingItem(existingId: String?, title: String, newsId: String, active: Boolean, priority: Long) {
+        viewModelScope.launch {
+            newsRepository.saveBreakingNewsItem(existingId, title, newsId, active, priority)
+                .onSuccess { _statusMessage.value = "تم تحديث شريط الأخبار العاجلة" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل تحديث الخبر العاجل" }
+        }
+    }
+
+    fun deleteBreakingItem(id: String) {
+        viewModelScope.launch {
+            newsRepository.deleteBreakingNewsItem(id)
+                .onSuccess { _statusMessage.value = "تم حذف الخبر العاجل" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل الحذف" }
+        }
+    }
+
+    fun saveCategory(id: String, name: String, order: Long, active: Boolean) {
+        viewModelScope.launch {
+            newsRepository.saveCategory(id, name, order, active)
+                .onSuccess { _statusMessage.value = "تم حفظ القسم بنجاح" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل حفظ القسم" }
+        }
+    }
+
+    fun deleteCategory(id: String) {
+        viewModelScope.launch {
+            newsRepository.deleteCategory(id)
+                .onSuccess { _statusMessage.value = "تم حذف القسم" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل حذف القسم" }
+        }
+    }
+
+    fun sendNotificationBroadcast(title: String, body: String, newsId: String, categoryId: String, topic: String) {
+        viewModelScope.launch {
+            newsRepository.sendNotificationBroadcast(title, body, newsId, categoryId, topic)
+                .onSuccess { _statusMessage.value = "تم إرسال الإشعار للمشتركين" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "تعذر إرسال الإشعار" }
+        }
+    }
+
+    fun updateAppSettings(commentsEnabled: Boolean, breakingTickerEnabled: Boolean) {
+        viewModelScope.launch {
+            newsRepository.saveAppSettings(commentsEnabled, breakingTickerEnabled)
+                .onSuccess { _statusMessage.value = "تم حفظ إعدادات المنصة" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل حفظ الإعدادات" }
+        }
+    }
+
+    fun deleteComment(newsId: String, commentId: String) {
+        viewModelScope.launch {
+            newsRepository.deleteComment(newsId, commentId)
+                .onSuccess { _statusMessage.value = "تم حذف التعليق" }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        authListener?.let { listener ->
+            FirebaseSafe.getAuth(getApplication())?.removeAuthStateListener(listener)
+        }
+    }
+}

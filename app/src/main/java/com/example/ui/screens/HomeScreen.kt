@@ -1,0 +1,308 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.model.NewsArticle
+import com.example.data.model.NewsCategory
+import com.example.ui.components.EmptyNewsState
+import com.example.ui.components.NewsHeroCard
+import com.example.ui.components.NewsHorizontalCard
+import com.example.ui.components.NewsListCard
+import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.SkeletonNewsLoader
+import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmWhite
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    publishedNews: List<NewsArticle>,
+    todayTop50News: List<NewsArticle>,
+    mostReadNews: List<NewsArticle>,
+    categories: List<NewsCategory>,
+    bookmarkedIds: Set<String>,
+    isRefreshing: Boolean,
+    isFirebaseConfigured: Boolean,
+    onRefresh: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onOpenArticle: (NewsArticle) -> Unit,
+    onToggleBookmark: (NewsArticle) -> Unit,
+    onShareArticle: (NewsArticle) -> Unit
+) {
+    val heroArticle = publishedNews.firstOrNull { it.pinned } ?: publishedNews.firstOrNull()
+    val breakingSection = publishedNews.filter { it.breaking || it.categoryId == "breaking" }.take(6)
+    val latestSection = publishedNews.filter { it.id != heroArticle?.id }.take(8)
+    val popularSection = mostReadNews.take(6)
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 820.dp)
+                    .testTag("home_feed_list"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                if (!isFirebaseConfigured) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "وضع التشغيل المحلي: يتم عرض الأخبار الحية من المصادر الإخبارية الموثوقة والمحفوظات المحلية لعدم وجود ملف google-services.json في هذه النسخة.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Quick Category Bar
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("home_categories_row")
+                    ) {
+                        items(categories, key = { it.id }) { cat ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .clickable { onNavigate(NegmRoutes.categoryDetail(cat.id)) }
+                                    .testTag("home_cat_chip_${cat.id}")
+                            ) {
+                                Text(
+                                    text = cat.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isRefreshing && publishedNews.isEmpty()) {
+                    item { SkeletonNewsLoader() }
+                } else if (publishedNews.isEmpty()) {
+                    item {
+                        EmptyNewsState(
+                            title = "لا توجد أخبار منشورة حالياً",
+                            subtitle = "اسحب للتحديث لجلب أحدث الأخبار من المصادر الموثوقة، أو قم بنشر أخبار جديدة من لوحة تحكم المالك.",
+                            actionLabel = "تحديث الآن",
+                            onActionClick = onRefresh
+                        )
+                    }
+                } else {
+                    // 4-8. Hero Featured Story
+                    if (heroArticle != null) {
+                        item {
+                            NewsHeroCard(
+                                article = heroArticle,
+                                isBookmarked = heroArticle.id in bookmarkedIds,
+                                onClick = { onOpenArticle(heroArticle) },
+                                onBookmarkClick = { onToggleBookmark(heroArticle) },
+                                onShareClick = { onShareArticle(heroArticle) }
+                            )
+                        }
+                    }
+
+                    // 11. Breaking News Section
+                    if (breakingSection.isNotEmpty()) {
+                        item {
+                            SectionHeaderRow(
+                                title = "الأخبار العاجلة",
+                                badge = "${breakingSection.size}",
+                                onMoreClick = { onNavigate(NegmRoutes.BREAKING) }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(breakingSection, key = { "brk_${it.id}" }) { article ->
+                                    NewsHorizontalCard(
+                                        article = article,
+                                        onClick = { onOpenArticle(article) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 9. Latest News Section
+                    if (latestSection.isNotEmpty()) {
+                        item {
+                            SectionHeaderRow(
+                                title = "آخر الأخبار",
+                                onMoreClick = { onNavigate(NegmRoutes.LATEST) }
+                            )
+                        }
+                        items(latestSection.take(5), key = { "latest_${it.id}" }) { article ->
+                            NewsListCard(
+                                article = article,
+                                isBookmarked = article.id in bookmarkedIds,
+                                onClick = { onOpenArticle(article) },
+                                onBookmarkClick = { onToggleBookmark(article) },
+                                onShareClick = { onShareArticle(article) }
+                            )
+                        }
+                    }
+
+                    // Dedicated Section: آخر 50 خبرًا اليوم
+                    item {
+                        SectionHeaderRow(
+                            title = "آخر 50 خبرًا اليوم",
+                            badge = "متاح ${todayTop50News.size} من 50",
+                            onMoreClick = { onNavigate(NegmRoutes.TODAY) }
+                        )
+                    }
+                    if (todayTop50News.isEmpty()) {
+                        item {
+                            EmptyNewsState(
+                                title = "لا توجد أخبار منشورة اليوم بعد (0 من 50)",
+                                subtitle = "يعرض هذا القسم آخر 50 خبرًا منشورًا فعليًا خلال اليوم دون اختلاق أي أخبار.",
+                                actionLabel = "عرض أرشيف الأخبار",
+                                onActionClick = { onNavigate(NegmRoutes.LATEST) }
+                            )
+                        }
+                    } else {
+                        items(todayTop50News.take(6), key = { "today_${it.id}" }) { article ->
+                            NewsListCard(
+                                article = article,
+                                isBookmarked = article.id in bookmarkedIds,
+                                onClick = { onOpenArticle(article) },
+                                onBookmarkClick = { onToggleBookmark(article) },
+                                onShareClick = { onShareArticle(article) }
+                            )
+                        }
+                        item {
+                            Button(
+                                onClick = { onNavigate(NegmRoutes.TODAY) },
+                                colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "عرض كافة أخبار اليوم (${todayTop50News.size})",
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    // 10. Most Read Section
+                    if (popularSection.isNotEmpty()) {
+                        item {
+                            SectionHeaderRow(
+                                title = "الأكثر قراءة",
+                                onMoreClick = { onNavigate(NegmRoutes.POPULAR) }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(popularSection, key = { "pop_${it.id}" }) { article ->
+                                    NewsHorizontalCard(
+                                        article = article,
+                                        onClick = { onOpenArticle(article) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 12-20. Editorial Category Sections (Local, World, Sports, Tech, Economy, Art, Accidents, Politics, Variety)
+                    val editorialCategoryIds = listOf(
+                        "local", "world", "politics", "economy",
+                        "tech", "sports", "art", "accidents", "variety"
+                    )
+                    editorialCategoryIds.forEach { catId ->
+                        val catObj = categories.firstOrNull { it.id == catId }
+                        val catName = catObj?.name ?: return@forEach
+                        val catArticles = publishedNews.filter { it.categoryId == catId }.take(5)
+                        item(key = "sec_$catId") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SectionHeaderRow(
+                                    title = catName,
+                                    badge = if (catArticles.isNotEmpty()) "${catArticles.size}" else null,
+                                    onMoreClick = { onNavigate(NegmRoutes.categoryDetail(catId)) }
+                                )
+                                if (catArticles.isNotEmpty()) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(catArticles, key = { "cat_${catId}_${it.id}" }) { article ->
+                                            NewsHorizontalCard(
+                                                article = article,
+                                                onClick = { onOpenArticle(article) }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onNavigate(NegmRoutes.categoryDetail(catId)) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "لا توجد أخبار منشورة في قسم $catName حالياً",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "تصفح القسم",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = NegmCrimson
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
