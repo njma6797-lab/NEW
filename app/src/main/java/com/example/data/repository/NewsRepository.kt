@@ -15,6 +15,7 @@ import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.OperationType
 import com.example.data.remote.RssWireClient
@@ -471,7 +472,7 @@ class NewsRepository(
                         "imageUrl" to item.imageUrl.take(1500),
                         "originalImageUrl" to item.originalImageUrl.take(1500),
                         "additionalImages" to emptyList<String>(),
-                        "authorName" to item.authorName.ifBlank { item.sourceName }.take(120),
+                        "authorName" to VERIFIED_JOURNALIST_NAME,
                         "authorUid" to user.uid,
                         "sourceName" to item.sourceName.ifBlank { "نجم نيوز" }.take(120),
                         "sourceUrl" to item.sourceUrl.take(1500),
@@ -626,7 +627,7 @@ class NewsRepository(
                 "imageUrl" to imageUrl.trim().take(1500),
                 "originalImageUrl" to originalImageUrl.trim().take(1500),
                 "additionalImages" to additionalImages.take(10),
-                "authorName" to authorName.trim().ifBlank { user.displayName ?: "نجم نيوز" }.take(120),
+                "authorName" to authorName.trim().ifBlank { VERIFIED_JOURNALIST_NAME }.take(120),
                 "sourceName" to sourceName.trim().ifBlank { "نجم نيوز" }.take(120),
                 "sourceUrl" to sourceUrl.trim().take(1500),
                 "tags" to tags.map { it.trim() }.filter { it.isNotBlank() }.take(20),

@@ -21,11 +21,14 @@ import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.UserRepository
+import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
 import com.example.util.DateFormatters
 import com.example.util.ProcessedWatermarkResult
+import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 enum class SearchSortMode(val label: String) {
@@ -126,7 +130,27 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     init {
         attachAuthListener()
+        NewsSyncScheduler.schedulePeriodicSync(getApplication())
         refreshNewsFeed()
+        startFifteenMinuteAutoRefreshLoop()
+    }
+
+    private fun startFifteenMinuteAutoRefreshLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(NewsSyncScheduler.REFRESH_INTERVAL_MS)
+                performOnlineRefresh(showSpinner = false)
+            }
+        }
+    }
+
+    private suspend fun performOnlineRefresh(showSpinner: Boolean) {
+        if (showSpinner) _isRefreshing.value = true
+        val res = newsRepository.refreshLiveWireNews()
+        res.onSuccess {
+            preferencesStore.setLastSyncEpochMs(System.currentTimeMillis())
+        }
+        if (showSpinner) _isRefreshing.value = false
     }
 
     private fun attachAuthListener() {
@@ -159,11 +183,7 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     fun refreshNewsFeed() {
         viewModelScope.launch {
-            _isRefreshing.value = true
-            if (preferences.value.liveWireFeedsEnabled) {
-                newsRepository.refreshLiveWireNews()
-            }
-            _isRefreshing.value = false
+            performOnlineRefresh(showSpinner = true)
         }
     }
 
@@ -240,6 +260,10 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     fun setFontScale(option: FontScaleOption) {
         viewModelScope.launch { preferencesStore.setFontScale(option) }
+    }
+
+    fun setFontStyle(option: ArabicFontOption) {
+        viewModelScope.launch { preferencesStore.setFontStyle(option) }
     }
 
     fun toggleFavoriteCategory(categoryId: String) {

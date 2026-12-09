@@ -8,6 +8,7 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
 const val OWNER_EMAIL = "njma6797@gmail.com"
+const val VERIFIED_JOURNALIST_NAME = "Mohamed negm"
 const val DEEP_LINK_HOST = "https://negmnews.app"
 const val CUSTOM_SCHEME = "negmnews"
 
@@ -61,7 +62,7 @@ data class NewsArticle(
     val imageUrl: String = "",
     val originalImageUrl: String = "",
     val additionalImages: List<String> = emptyList(),
-    val authorName: String = "هيئة تحرير نجم نيوز",
+    val authorName: String = VERIFIED_JOURNALIST_NAME,
     val authorUid: String = "",
     val sourceName: String = "نجم نيوز",
     val sourceUrl: String = "",
@@ -82,6 +83,19 @@ data class NewsArticle(
         if (localPublishedEpochMs > 0L) return localPublishedEpochMs
         val ts = publishedAt ?: createdAt ?: updatedAt
         return ts?.toDate()?.time ?: 0L
+    }
+
+    @Exclude
+    fun verifiedJournalistDisplay(): String {
+        val clean = authorName.trim()
+        return if (clean.isBlank() ||
+            clean == "هيئة تحرير نجم نيوز" ||
+            (isExternalWire && clean == sourceName.trim())
+        ) {
+            VERIFIED_JOURNALIST_NAME
+        } else {
+            clean
+        }
     }
 
     @Exclude

@@ -60,6 +60,7 @@ import com.example.data.model.AuthUserSession
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.NegmCrimson
@@ -119,7 +120,7 @@ fun AdminNewsEditorScreen(
     var title by remember(existingArticle) { mutableStateOf(existingArticle?.title.orEmpty()) }
     var summary by remember(existingArticle) { mutableStateOf(existingArticle?.summary.orEmpty()) }
     var content by remember(existingArticle) { mutableStateOf(existingArticle?.content.orEmpty()) }
-    var authorName by remember(existingArticle) { mutableStateOf(existingArticle?.authorName ?: session.displayName) }
+    var authorName by remember(existingArticle) { mutableStateOf(existingArticle?.verifiedJournalistDisplay() ?: VERIFIED_JOURNALIST_NAME) }
     var sourceName by remember(existingArticle) { mutableStateOf(existingArticle?.sourceName ?: "نجم نيوز") }
     var sourceUrl by remember(existingArticle) { mutableStateOf(existingArticle?.sourceUrl.orEmpty()) }
     var tagsCsv by remember(existingArticle) { mutableStateOf(existingArticle?.tags?.joinToString("، ").orEmpty()) }

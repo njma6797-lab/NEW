@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +83,7 @@ import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.NegmBrandLogo
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmLiveEmerald
@@ -95,6 +98,7 @@ fun SettingsScreen(
     isFirebaseConfigured: Boolean,
     onToggleDarkTheme: (Boolean) -> Unit,
     onSelectFontScale: (FontScaleOption) -> Unit,
+    onSelectFontStyle: (ArabicFontOption) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit,
     onToggleFavoriteCategory: (String) -> Unit,
     onSignOut: () -> Unit,
@@ -136,12 +140,12 @@ fun SettingsScreen(
                     ) {
                         if (session == null) {
                             Text(
-                                text = "حساب القارئ والمزامنة",
+                                text = "تسجيل الدخول الاختياري وحساب القارئ",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "التطبيق يعمل بحرية دون تسجيل. يمكنك تسجيل الدخول اختيارياً عبر Google لمزامنة محفوظاتك، تفضيلاتك، واستقبال التنبيهات.",
+                                text = "التطبيق يعمل 100% أونلاين ودون تسجيل دخول إلزامي. يمكنك تسجيل الدخول اختيارياً عبر Google لمزامنة محفوظاتك، التعليقات، أو دخول لوحة المالك.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -338,6 +342,56 @@ fun SettingsScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.FontDownload, contentDescription = null, tint = NegmCrimson)
+                                Column {
+                                    Text("نوع الخط العربي", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = "اختر من خطوط القاهرة، الرقعة، النسخ، الأميري، والكوفي",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Text(
+                                    text = "نجم نيوز • الصحفي الموثق Mohamed negm — تغطية إخبارية عاجلة مباشر على مدار الساعة",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = preferences.fontStyle.fontFamily),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ArabicFontOption.entries.forEach { fontOpt ->
+                                    FilterChip(
+                                        selected = preferences.fontStyle == fontOpt,
+                                        onClick = { onSelectFontStyle(fontOpt) },
+                                        label = {
+                                            Text(
+                                                text = fontOpt.arabicName,
+                                                fontFamily = fontOpt.fontFamily
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NegmCrimson,
+                                            selectedLabelColor = NegmWhite
+                                        ),
+                                        modifier = Modifier.testTag("font_style_chip_${fontOpt.name}")
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.FormatSize, contentDescription = null, tint = NegmCrimson)
                                 Text("حجم الخط", style = MaterialTheme.typography.titleSmall)
                             }
@@ -354,6 +408,27 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.Sync, contentDescription = null, tint = NegmLiveEmerald)
+                                Column {
+                                    Text("المزامنة التلقائية أونلاين", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = "جلب أخبار الواقع تلقائياً كل 15 دقيقة",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Text("كل 15 دقيقة", style = MaterialTheme.typography.labelLarge, color = NegmLiveEmerald)
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)

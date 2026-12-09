@@ -4,6 +4,7 @@ import android.util.Log
 import android.util.Xml
 import com.example.data.model.ArticleStatus
 import com.example.data.model.NewsArticle
+import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -152,7 +153,7 @@ class RssWireClient {
                                         categoryName = inferredCategory.second,
                                         imageUrl = normalizedImage,
                                         originalImageUrl = normalizedImage,
-                                        authorName = feed.sourceName,
+                                        authorName = VERIFIED_JOURNALIST_NAME,
                                         sourceName = feed.sourceName,
                                         sourceUrl = link,
                                         tags = listOf(feed.sourceName, inferredCategory.second),

@@ -82,6 +82,7 @@ val NegmShapes = Shapes(
 fun NEGMNEWSTheme(
     darkTheme: Boolean = true,
     fontScale: FontScaleOption = FontScaleOption.MEDIUM,
+    fontOption: ArabicFontOption = ArabicFontOption.CAIRO,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) NegmDarkColorScheme else NegmLightColorScheme
@@ -101,7 +102,7 @@ fun NEGMNEWSTheme(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = negmTypography(fontScale.factor),
+            typography = negmTypography(fontScale.factor, fontOption),
             shapes = NegmShapes,
             content = content
         )

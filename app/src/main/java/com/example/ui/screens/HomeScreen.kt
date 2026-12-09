@@ -48,6 +48,7 @@ import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
+import com.example.util.DateFormatters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +60,7 @@ fun HomeScreen(
     bookmarkedIds: Set<String>,
     isRefreshing: Boolean,
     isFirebaseConfigured: Boolean,
+    lastSyncEpochMs: Long = 0L,
     onRefresh: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenArticle: (NewsArticle) -> Unit,
@@ -84,70 +86,73 @@ fun HomeScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                if (!isFirebaseConfigured) {
-                    item {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = "وضع التشغيل المحلي: يتم عرض الأخبار الحية من المصادر الإخبارية الموثوقة والمحفوظات المحلية لعدم وجود ملف google-services.json في هذه النسخة.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                } else {
-                    item {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                        modifier = Modifier.testTag("online_live_status_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(NegmLiveEmerald, CircleShape)
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .background(NegmLiveEmerald, CircleShape)
+                                )
+                                Column {
                                     Text(
-                                        text = "بث مباشر • متزامن مع Firebase والمصادر الرسمية",
+                                        text = if (isFirebaseConfigured) {
+                                            "بث مباشر أونلاين • تحديث تلقائي كل 15 دقيقة"
+                                        } else {
+                                            "متصل أونلاين بالمصادر الحية • تحديث كل 15 دقيقة"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier
-                                        .clickable(enabled = !isRefreshing, onClick = onRefresh)
-                                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "تحديث الأخبار",
-                                        tint = NegmCrimson,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    val syncLabel = if (lastSyncEpochMs > 0L) {
+                                        "آخر تحديث: ${DateFormatters.formatRelativeArabic(lastSyncEpochMs)}"
+                                    } else {
+                                        "مزامنة فورية للأخبار العاجلة والعالمية"
+                                    }
                                     Text(
-                                        text = if (isRefreshing) "جاري التحديث" else "تحديث",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = NegmCrimson,
-                                        fontWeight = FontWeight.Bold
+                                        text = syncLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clickable(enabled = !isRefreshing, onClick = onRefresh)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .testTag("home_refresh_now_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "تحديث الأخبار",
+                                    tint = NegmCrimson,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isRefreshing) "جاري التحديث" else "تحديث",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NegmCrimson,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

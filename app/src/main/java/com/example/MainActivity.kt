@@ -74,7 +74,8 @@ class MainActivity : ComponentActivity() {
 
             NEGMNEWSTheme(
                 darkTheme = prefs.darkTheme,
-                fontScale = prefs.fontScale
+                fontScale = prefs.fontScale,
+                fontOption = prefs.fontStyle
             ) {
                 NegmNewsAppRoot(
                     viewModel = viewModel,
@@ -271,6 +272,7 @@ fun NegmNewsAppRoot(
                     bookmarkedIds = bookmarkedIds,
                     isRefreshing = isRefreshing,
                     isFirebaseConfigured = viewModel.isFirebaseConfigured,
+                    lastSyncEpochMs = preferences.lastSyncEpochMs,
                     onRefresh = viewModel::refreshNewsFeed,
                     onNavigate = navigateSingleTop,
                     onOpenArticle = openArticle,
@@ -466,6 +468,7 @@ fun NegmNewsAppRoot(
                     isFirebaseConfigured = viewModel.isFirebaseConfigured,
                     onToggleDarkTheme = viewModel::setDarkTheme,
                     onSelectFontScale = viewModel::setFontScale,
+                    onSelectFontStyle = viewModel::setFontStyle,
                     onToggleNotifications = viewModel::setNotificationsEnabled,
                     onToggleFavoriteCategory = viewModel::toggleFavoriteCategory,
                     onSignOut = { viewModel.signOut(context) },

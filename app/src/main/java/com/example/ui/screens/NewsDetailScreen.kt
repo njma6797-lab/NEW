@@ -62,6 +62,7 @@ import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.NegmNewsImage
 import com.example.ui.components.NewsHorizontalCard
 import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.VerifiedJournalistBadge
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
@@ -199,9 +200,15 @@ fun NewsDetailScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(6.dp))
+                VerifiedJournalistBadge(
+                    journalistName = article.verifiedJournalistDisplay(),
+                    compact = false,
+                    modifier = Modifier.testTag("detail_verified_journalist")
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "المحرر: ${article.authorName}  •  المصدر: ${article.sourceName}",
+                    text = "المصدر: ${article.sourceName}",
                     style = MaterialTheme.typography.labelLarge,
                     color = NegmCrimson
                 )

@@ -262,7 +262,7 @@ object ImageWatermarkProcessor {
         }
 
         val labelEn = "NEGM NEWS"
-        val labelAr = "نجم نيوز"
+        val labelAr = "نجم نيوز • Mohamed negm"
         val enWidth = brandPaint.measureText(labelEn)
         val arWidth = arabicPaint.measureText(labelAr)
         val starRadius = (textSizeMain * 0.65f)

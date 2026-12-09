@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Category
@@ -85,6 +86,8 @@ import com.example.data.model.NewsArticle
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmCrimsonDeep
+import com.example.ui.theme.NegmGoldAccent
+import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 import kotlin.math.cos
@@ -486,6 +489,48 @@ fun NegmNewsImage(
 }
 
 @Composable
+fun VerifiedJournalistBadge(
+    journalistName: String,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Verified,
+            contentDescription = "صحفي موثق",
+            tint = NegmLiveEmerald,
+            modifier = Modifier.size(if (compact) 14.dp else 17.dp)
+        )
+        Text(
+            text = if (compact) journalistName else "الصحفي: $journalistName",
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Surface(
+            color = NegmLiveEmerald.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(6.dp),
+            border = BorderStroke(0.6.dp, NegmGoldAccent.copy(alpha = 0.65f))
+        ) {
+            Text(
+                text = if (compact) "موثق" else "موثق • المالك",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = NegmLiveEmerald,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = if (compact) 5.dp else 7.dp, vertical = 1.dp)
+            )
+        }
+    }
+}
+
+@Composable
 fun NewsHeroCard(
     article: NewsArticle,
     isBookmarked: Boolean,
@@ -573,7 +618,13 @@ fun NewsHeroCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
+                VerifiedJournalistBadge(
+                    journalistName = article.verifiedJournalistDisplay(),
+                    compact = false,
+                    modifier = Modifier.testTag("hero_verified_journalist")
+                )
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -692,7 +743,12 @@ fun NewsListCard(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
+                VerifiedJournalistBadge(
+                    journalistName = article.verifiedJournalistDisplay(),
+                    compact = true
+                )
+                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -791,7 +847,12 @@ fun NewsHorizontalCard(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
+                VerifiedJournalistBadge(
+                    journalistName = article.verifiedJournalistDisplay(),
+                    compact = true
+                )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "${article.sourceName} • ${DateFormatters.formatRelativeArabic(article.effectivePublishedMs())}",
                     style = MaterialTheme.typography.labelSmall,
