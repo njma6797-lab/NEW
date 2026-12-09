@@ -59,7 +59,7 @@ class RssWireClient {
 
     suspend fun fetchLiveVerifiedNews(maxPerSource: Int = 18): List<NewsArticle> = withContext(Dispatchers.IO) {
         coroutineScope {
-            val all = sources.map { feed ->
+            val allWithWidth = sources.map { feed ->
                 async {
                     try {
                         val request = Request.Builder()
@@ -70,7 +70,7 @@ class RssWireClient {
                         client.newCall(request).execute().use { response ->
                             if (response.isSuccessful) {
                                 val body = response.body?.string().orEmpty()
-                                if (body.isNotBlank()) parseRss(body, feed, maxPerSource) else emptyList()
+                                if (body.isNotBlank()) parseRssWithWidths(body, feed, maxPerSource) else emptyList()
                             } else {
                                 Log.w("RssWireClient", "HTTP ${response.code} from ${feed.sourceName}")
                                 emptyList()
@@ -83,13 +83,13 @@ class RssWireClient {
                 }
             }.awaitAll().flatten()
 
-            val sorted = all.distinctBy { it.id }
-                .sortedByDescending { it.effectivePublishedMs() }
+            val sorted = allWithWidth.distinctBy { it.first.id }
+                .sortedByDescending { it.first.effectivePublishedMs() }
 
-            // Enrich top 16 recent articles if image is missing or looks like a small RSS thumbnail
-            val head = sorted.take(16).map { article ->
+            // Enrich top 24 recent articles with canonical HD og:image when RSS didn't guarantee >= 800px
+            val head = sorted.take(24).map { (article, parsedWidth) ->
                 async {
-                    if (needsHdEnrichment(article.imageUrl) && article.sourceUrl.isNotBlank()) {
+                    if (needsHdEnrichment(article.imageUrl, parsedWidth) && article.sourceUrl.isNotBlank()) {
                         val ogImg = fetchHighResOgImage(article.sourceUrl)
                         if (!ogImg.isNullOrBlank()) {
                             article.copy(imageUrl = ogImg, originalImageUrl = ogImg)
@@ -102,12 +102,15 @@ class RssWireClient {
                 }
             }.awaitAll()
 
-            head + sorted.drop(16)
+            head + sorted.drop(24).map { it.first }
         }
     }
 
-    internal fun parseRss(xml: String, feed: RssFeedSource, limit: Int): List<NewsArticle> {
-        val items = mutableListOf<NewsArticle>()
+    internal fun parseRss(xml: String, feed: RssFeedSource, limit: Int): List<NewsArticle> =
+        parseRssWithWidths(xml, feed, limit).map { it.first }
+
+    private fun parseRssWithWidths(xml: String, feed: RssFeedSource, limit: Int): List<Pair<NewsArticle, Int>> {
+        val items = mutableListOf<Pair<NewsArticle, Int>>()
         try {
             val parser = Xml.newPullParser()
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
@@ -193,30 +196,31 @@ class RssWireClient {
                                 val inferredCategory = classifyCategory(title, description, feed)
                                 val cleanSummary = description.take(280).ifBlank { title }
                                 val id = "wire_" + sha1Short(link)
-                                val bestImage = pickBestCandidateImage(imageCandidates)
-                                items.add(
-                                    NewsArticle(
-                                        id = id,
-                                        title = title,
-                                        summary = cleanSummary,
-                                        content = "$cleanSummary\n\nللاطلاع على التقرير الكامل من المصدر الأصلي (${feed.sourceName})، يُرجى فتح رابط المصدر أدناه.",
-                                        categoryId = inferredCategory.first,
-                                        categoryName = inferredCategory.second,
-                                        imageUrl = bestImage,
-                                        originalImageUrl = bestImage,
-                                        authorName = VERIFIED_JOURNALIST_NAME,
-                                        sourceName = feed.sourceName,
-                                        sourceUrl = link,
-                                        tags = listOf(feed.sourceName, inferredCategory.second),
-                                        viewsCount = 0L,
-                                        breaking = false,
-                                        pinned = false,
-                                        status = ArticleStatus.PUBLISHED.wireValue,
-                                        publishedAt = Timestamp(Date(parsedEpoch)),
-                                        isExternalWire = true,
-                                        localPublishedEpochMs = parsedEpoch
-                                    )
+                                val bestCandidate = pickBestCandidate(imageCandidates)
+                                val bestImage = bestCandidate?.url.orEmpty()
+                                val bestWidth = bestCandidate?.width ?: 0
+                                val article = NewsArticle(
+                                    id = id,
+                                    title = title,
+                                    summary = cleanSummary,
+                                    content = "$cleanSummary\n\nللاطلاع على التقرير الكامل من المصدر الأصلي (${feed.sourceName})، يُرجى فتح رابط المصدر أدناه.",
+                                    categoryId = inferredCategory.first,
+                                    categoryName = inferredCategory.second,
+                                    imageUrl = bestImage,
+                                    originalImageUrl = bestImage,
+                                    authorName = VERIFIED_JOURNALIST_NAME,
+                                    sourceName = feed.sourceName,
+                                    sourceUrl = link,
+                                    tags = listOf(feed.sourceName, inferredCategory.second),
+                                    viewsCount = 0L,
+                                    breaking = false,
+                                    pinned = false,
+                                    status = ArticleStatus.PUBLISHED.wireValue,
+                                    publishedAt = Timestamp(Date(parsedEpoch)),
+                                    isExternalWire = true,
+                                    localPublishedEpochMs = parsedEpoch
                                 )
+                                items.add(article to bestWidth)
                             }
                         }
                     }
@@ -229,15 +233,14 @@ class RssWireClient {
         return items
     }
 
-    private fun pickBestCandidateImage(candidates: List<CandidateImage>): String {
-        if (candidates.isEmpty()) return ""
+    private fun pickBestCandidate(candidates: List<CandidateImage>): CandidateImage? {
+        if (candidates.isEmpty()) return null
         return candidates
             .sortedWith(
                 compareByDescending<CandidateImage> { it.width }
                     .thenByDescending { it.priority }
             )
             .first()
-            .url
     }
 
     private fun extractImageUrlsFromHtml(html: String): List<CandidateImage> {
@@ -273,12 +276,20 @@ class RssWireClient {
             )
         }
 
-        // Sky News Arabia CDN: /images/v1/2026/12/09/1760000/300/169/1760000.jpg -> /1200/675/1760000.jpg
+        // Sky News Arabia CDN: /images/v1/2026/12/09/1760000/300/169/... -> /1200/675/...
         if (url.contains("skynewsarabia.com", ignoreCase = true)) {
-            url = url.replace(
-                Regex("""/([1-9]\d{2})/(\d{2,3})/([^/?#]+\.(?:jpg|jpeg|png|webp))""", RegexOption.IGNORE_CASE),
-                "/1200/675/$3"
+            val replacedPath = url.replace(
+                Regex("""(/images/[^?#]*/\d{4}/\d{2}/\d{2}/[^/]+)/\d{2,3}/\d{2,3}/"""),
+                "$1/1200/675/"
             )
+            url = if (replacedPath != url) {
+                replacedPath
+            } else {
+                url.replace(
+                    Regex("""/([1-9]\d{2})/(\d{2,3})/(?=[^?#]*\.(?:jpg|jpeg|png|webp))""", RegexOption.IGNORE_CASE),
+                    "/1200/675/"
+                )
+            }
             url = url.replace(Regex("""([?&])(w|width)=\d{2,3}(&|$)"""), "$1$2=1200$3")
         }
 
@@ -302,14 +313,22 @@ class RssWireClient {
         return url
     }
 
-    private fun needsHdEnrichment(imageUrl: String): Boolean {
+    private fun needsHdEnrichment(imageUrl: String, parsedWidth: Int): Boolean {
         if (imageUrl.isBlank()) return true
         val lower = imageUrl.lowercase(Locale.ROOT)
-        return lower.contains("/150/") ||
+        // Always enrich Sky News / DW / France24 unless RSS explicitly declared width >= 800
+        if (parsedWidth in 1 until 800) return true
+        if (parsedWidth == 0 && (lower.contains("skynewsarabia.com") || lower.contains("france24.com") || lower.contains("dw.com"))) {
+            return true
+        }
+        return lower.contains("/120/") ||
+            lower.contains("/150/") ||
+            lower.contains("/160/") ||
             lower.contains("/200/") ||
             lower.contains("/240/") ||
             lower.contains("/300/") ||
             lower.contains("/320/") ||
+            lower.contains("/400/") ||
             lower.contains("thumb")
     }
 

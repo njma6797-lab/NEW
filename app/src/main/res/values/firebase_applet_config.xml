@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
     <string name="firestore_database_id" translatable="false">ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966e855728c</string>
+    <string name="negm_project_id" translatable="false">gen-lang-client-0743326320</string>
+    <string name="negm_google_app_id" translatable="false">1:780734535134:android:0f5693725013d6e01bf94f</string>
+    <string name="negm_google_api_key" translatable="false">AIzaSyB1JJrkvnZ4GgsQUq5l__h16jg6EjjA_nU</string>
+    <string name="negm_gcm_sender_id" translatable="false">780734535134</string>
+    <string name="negm_storage_bucket" translatable="false">gen-lang-client-0743326320.firebasestorage.app</string>
+    <string name="negm_default_web_client_id" translatable="false">780734535134-fhim7ut0nn6f8ptsvhmql6dvctjrnvrt.apps.googleusercontent.com</string>
 </resources>

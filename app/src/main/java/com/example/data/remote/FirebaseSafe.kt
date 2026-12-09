@@ -3,6 +3,7 @@ package com.example.data.remote
 import android.content.Context
 import android.util.Log
 import com.example.BuildConfig
+import com.example.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -31,12 +32,12 @@ object FirebaseSafe {
                 return it
             }
 
-            // Explicit fallback from generated google-services string resources
-            val appId = resolveString(appCtx, "google_app_id")
-            val apiKey = resolveString(appCtx, "google_api_key")
-            val projectId = resolveString(appCtx, "project_id")
-            val gcmSenderId = resolveString(appCtx, "gcm_defaultSenderId")
-            val storageBucket = resolveString(appCtx, "google_storage_bucket")
+            // Fallback to generated google-services strings or bundled firebase_applet_config strings
+            val appId = resolveString(appCtx, "google_app_id", "negm_google_app_id")
+            val apiKey = resolveString(appCtx, "google_api_key", "negm_google_api_key")
+            val projectId = resolveString(appCtx, "project_id", "negm_project_id")
+            val gcmSenderId = resolveString(appCtx, "gcm_defaultSenderId", "negm_gcm_sender_id")
+            val storageBucket = resolveString(appCtx, "google_storage_bucket", "negm_storage_bucket")
 
             if (!appId.isNullOrBlank() && !apiKey.isNullOrBlank() && !projectId.isNullOrBlank()) {
                 val builder = FirebaseOptions.Builder()
@@ -108,27 +109,48 @@ object FirebaseSafe {
     }
 
     fun getDefaultWebClientId(context: Context): String? =
-        resolveString(context, "default_web_client_id")
+        resolveString(context, "default_web_client_id", "negm_default_web_client_id")
+            ?: runCatching { context.getString(R.string.negm_default_web_client_id).takeIf { it.isNotBlank() } }.getOrNull()
 
     fun getFirestoreDatabaseId(context: Context): String =
-        resolveString(context, "firestore_database_id")?.takeIf { it.isNotBlank() } ?: DEFAULT_DB_ID
+        runCatching { context.getString(R.string.firestore_database_id).takeIf { it.isNotBlank() } }.getOrNull()
+            ?: resolveString(context, "firestore_database_id")
+            ?: DEFAULT_DB_ID
 
-    private fun resolveString(context: Context, resName: String): String? {
+    private fun resolveString(context: Context, vararg resNames: String): String? {
+        // Direct typed R.string fast-paths for fallback keys that are guaranteed compiled
+        for (name in resNames) {
+            val direct = when (name) {
+                "negm_google_app_id" -> runCatching { context.getString(R.string.negm_google_app_id) }.getOrNull()
+                "negm_google_api_key" -> runCatching { context.getString(R.string.negm_google_api_key) }.getOrNull()
+                "negm_project_id" -> runCatching { context.getString(R.string.negm_project_id) }.getOrNull()
+                "negm_gcm_sender_id" -> runCatching { context.getString(R.string.negm_gcm_sender_id) }.getOrNull()
+                "negm_storage_bucket" -> runCatching { context.getString(R.string.negm_storage_bucket) }.getOrNull()
+                "negm_default_web_client_id" -> runCatching { context.getString(R.string.negm_default_web_client_id) }.getOrNull()
+                else -> null
+            }?.trim()
+            if (!direct.isNullOrBlank()) return direct
+        }
+
         val res = context.resources
-        val candidatePackages = listOf(
+        val rPkg = runCatching { res.getResourcePackageName(R.string.app_name) }.getOrNull()
+        val candidatePackages = listOfNotNull(
             context.packageName,
             BuildConfig.APPLICATION_ID,
+            rPkg,
             "com.example"
         ).distinct()
 
-        for (pkg in candidatePackages) {
-            try {
-                val resId = res.getIdentifier(resName, "string", pkg)
-                if (resId != 0) {
-                    val value = res.getString(resId).trim()
-                    if (value.isNotBlank()) return value
+        for (resName in resNames) {
+            for (pkg in candidatePackages) {
+                try {
+                    val resId = res.getIdentifier(resName, "string", pkg)
+                    if (resId != 0) {
+                        val value = res.getString(resId).trim()
+                        if (value.isNotBlank()) return value
+                    }
+                } catch (_: Throwable) {
                 }
-            } catch (_: Throwable) {
             }
         }
         return null

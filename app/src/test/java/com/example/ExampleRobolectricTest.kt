@@ -182,6 +182,10 @@ class ExampleRobolectricTest {
             parsed[0].imageUrl
         )
         assertEquals(
+            "https://www.skynewsarabia.com/images/v1/2026/12/09/1760000/1200/675/1/photo.jpg",
+            client.upgradeToHighResImageUrl("https://www.skynewsarabia.com/images/v1/2026/12/09/1760000/200/113/1/photo.jpg")
+        )
+        assertEquals(
             "https://ichef.bbci.co.uk/ace/ws/1024/cpsprodpb/photo.jpg",
             client.upgradeToHighResImageUrl("http://ichef.bbci.co.uk/ace/ws/240/cpsprodpb/photo.jpg")
         )

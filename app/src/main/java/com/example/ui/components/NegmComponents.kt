@@ -695,8 +695,8 @@ fun NewsHeroCard(
                         .background(
                             Brush.verticalGradient(
                                 0.0f to Color.Transparent,
-                                0.62f to Color(0x330B0D11),
-                                1.0f to Color(0xCC0B0D11)
+                                0.72f to Color(0x180B0D11),
+                                1.0f to Color(0x990B0D11)
                             )
                         )
                 )
