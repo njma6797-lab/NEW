@@ -5,12 +5,12 @@ import android.net.Uri
 import android.util.Log
 import com.example.data.local.CachedArticleEntity
 import com.example.data.local.NegmDatabase
-import com.example.data.model.AnalyticsSummary
 import com.example.data.model.AppNotification
 import com.example.data.model.AppSettings
 import com.example.data.model.ArticleComment
 import com.example.data.model.ArticleStatus
 import com.example.data.model.BreakingNewsItem
+import com.example.data.model.ContactMessage
 import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
@@ -20,6 +20,7 @@ import com.example.data.remote.OperationType
 import com.example.data.remote.RssWireClient
 import com.example.data.remote.handleFirestoreError
 import com.example.util.ImageWatermarkProcessor
+import com.example.util.ProcessedWatermarkResult
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
@@ -27,16 +28,25 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Date
 import java.util.UUID
+
+data class UploadMediaOutcome(
+    val watermarkedUrl: String,
+    val originalUrl: String,
+    val uploadedToCloud: Boolean
+)
 
 class NewsRepository(
     private val context: Context,
@@ -53,7 +63,9 @@ class NewsRepository(
 
     fun observePublishedNews(limitCount: Long = 100L): Flow<List<NewsArticle>> {
         val db = firestore
-        val roomFlow = dbRoom.articleDao().observePublished().map { list -> list.map { it.toDomain() } }
+        val roomFlow = dbRoom.articleDao().observePublished()
+            .map { list -> list.map { it.toDomain() } }
+            .distinctUntilChanged()
 
         if (db == null) return roomFlow
 
@@ -63,6 +75,16 @@ class NewsRepository(
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(NewsArticle::class.java, ServerTimestampBehavior.ESTIMATE)
+            }
+            .onEach { remote ->
+                if (remote.isNotEmpty()) {
+                    try {
+                        dbRoom.articleDao().upsertAll(
+                            remote.map { CachedArticleEntity.fromDomain(it.copy(isExternalWire = false)) }
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
             }
             .catch { error ->
                 val fsErr = generateSequence(error) { it.cause }
@@ -75,14 +97,18 @@ class NewsRepository(
 
         return combine(firestoreFlow, roomFlow) { remote, cached ->
             val remoteIds = remote.map { it.id }.toSet()
-            val wireOnly = cached.filter { it.isExternalWire && it.id !in remoteIds }
-            (remote + wireOnly)
+            val fallbackCached = if (remote.isEmpty()) {
+                cached
+            } else {
+                cached.filter { it.isExternalWire && it.id !in remoteIds }
+            }
+            (remote + fallbackCached)
                 .distinctBy { it.id }
                 .sortedWith(
                     compareByDescending<NewsArticle> { it.pinned }
                         .thenByDescending { it.effectivePublishedMs() }
                 )
-        }
+        }.distinctUntilChanged()
     }
 
     fun observeAllNewsForAdmin(): Flow<List<NewsArticle>> {
@@ -111,7 +137,10 @@ class NewsRepository(
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(BreakingNewsItem::class.java, ServerTimestampBehavior.ESTIMATE)
-                    .sortedWith(compareBy<BreakingNewsItem> { it.priority }.thenByDescending { it.createdAt ?: Timestamp(0, 0) })
+                    .sortedWith(
+                        compareBy<BreakingNewsItem> { it.priority }
+                            .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    )
             }
             .catch { error ->
                 val fsErr = generateSequence(error) { it.cause }
@@ -219,9 +248,41 @@ class NewsRepository(
             }
     }
 
+    fun observeContactMessagesForAdmin(): Flow<List<ContactMessage>> {
+        val db = firestore ?: return flowOf(emptyList())
+        return db.collection("contact_messages")
+            .limit(100L)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(ContactMessage::class.java, ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                handleFirestoreError(fsErr ?: error, OperationType.LIST, "contact_messages")
+                emit(emptyList())
+            }
+    }
+
+    suspend fun deleteContactMessage(id: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        return try {
+            db.collection("contact_messages").document(id).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "contact_messages/$id")
+            Result.failure(e)
+        }
+    }
+
     suspend fun refreshLiveWireNews(): Result<Int> {
         return try {
-            val articles = rssWireClient.fetchLiveVerifiedNews(maxPerSource = 20)
+            val articles = rssWireClient.fetchLiveVerifiedNews(maxPerSource = 18)
             if (articles.isNotEmpty()) {
                 dbRoom.articleDao().clearExternalWire()
                 dbRoom.articleDao().upsertAll(articles.map { CachedArticleEntity.fromDomain(it) })
@@ -241,7 +302,7 @@ class NewsRepository(
         return try {
             val snap = db.collection("news").document(newsId).get().await()
             snap.toObject(NewsArticle::class.java, ServerTimestampBehavior.ESTIMATE) ?: cached
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             cached
         }
     }
@@ -287,7 +348,7 @@ class NewsRepository(
         }
     }
 
-    // --- SERVER-VERIFIED ADMIN CHECK ---
+    // --- SERVER-VERIFIED ADMIN CHECK & CLOUD BOOTSTRAP ---
     suspend fun verifyServerAdmin(user: FirebaseUser?): Boolean {
         if (user == null) return false
         val isOwnerEmailVerified = user.email.equals(OWNER_EMAIL, ignoreCase = true) && user.isEmailVerified
@@ -304,6 +365,9 @@ class NewsRepository(
             val verified = isOwnerEmailVerified || hasCustomClaim || hasRoleDoc
             if (isOwnerEmailVerified && !hasRoleDoc) {
                 ensureOwnerAdminRoleDoc(user)
+            }
+            if (verified) {
+                bootstrapCloudDefaultsForAdmin()
             }
             verified
         } catch (e: CancellationException) {
@@ -329,14 +393,122 @@ class NewsRepository(
         }
     }
 
+    private suspend fun bootstrapCloudDefaultsForAdmin() {
+        val db = firestore ?: return
+        try {
+            val settingsRef = db.collection("app_settings").document("public")
+            if (!settingsRef.get().await().exists()) {
+                val defaults = AppSettings()
+                settingsRef.set(
+                    mapOf(
+                        "commentsEnabled" to defaults.commentsEnabled,
+                        "breakingTickerEnabled" to defaults.breakingTickerEnabled,
+                        "aboutSummary" to defaults.aboutSummary,
+                        "contactEmail" to OWNER_EMAIL,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            val existingCats = db.collection("categories").limit(1).get().await()
+            if (existingCats.isEmpty) {
+                val batch = db.batch()
+                DefaultCategories.canonical.forEach { cat ->
+                    val ref = db.collection("categories").document(cat.id)
+                    batch.set(
+                        ref,
+                        mapOf(
+                            "name" to cat.name,
+                            "slug" to cat.slug,
+                            "order" to cat.order,
+                            "active" to cat.active,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("NewsRepository", "Cloud defaults bootstrap note: ${e.message}")
+        }
+    }
+
+    // --- SYNC VERIFIED LIVE WIRE ARTICLES TO FIRESTORE ---
+    suspend fun syncWireArticlesToFirestore(existingCloudArticles: List<NewsArticle>): Result<Int> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح حالياً."))
+        val user = auth?.currentUser ?: return Result.failure(IllegalStateException("يجب تسجيل الدخول بحساب المالك."))
+
+        return try {
+            val liveItems = withContext(Dispatchers.IO) {
+                rssWireClient.fetchLiveVerifiedNews(maxPerSource = 10)
+            }
+            if (liveItems.isEmpty()) {
+                return Result.failure(IllegalStateException("تعذر جلب أخبار جديدة من المصادر الرسمية حالياً. تحقق من الاتصال بالإنترنت."))
+            }
+
+            val existingUrls = existingCloudArticles.map { it.sourceUrl.trim().lowercase() }.toSet()
+            val existingTitles = existingCloudArticles.map { it.title.trim().lowercase() }.toSet()
+            val candidates = liveItems.filter { item ->
+                item.title.trim().length >= 3 &&
+                    item.sourceUrl.trim().lowercase() !in existingUrls &&
+                    item.title.trim().lowercase() !in existingTitles
+            }.take(15)
+
+            var syncedCount = 0
+            for (item in candidates) {
+                val docId = item.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(64)
+                val ref = db.collection("news").document(docId)
+                val alreadyExists = try { ref.get().await().exists() } catch (_: Exception) { false }
+                if (!alreadyExists) {
+                    val payload = mapOf(
+                        "title" to item.title.trim().take(300),
+                        "summary" to item.summary.trim().take(1000),
+                        "content" to item.content.trim().take(50000),
+                        "categoryId" to item.categoryId.take(64),
+                        "categoryName" to item.categoryName.take(64),
+                        "imageUrl" to item.imageUrl.take(1500),
+                        "originalImageUrl" to item.originalImageUrl.take(1500),
+                        "additionalImages" to emptyList<String>(),
+                        "authorName" to item.authorName.ifBlank { item.sourceName }.take(120),
+                        "authorUid" to user.uid,
+                        "sourceName" to item.sourceName.ifBlank { "نجم نيوز" }.take(120),
+                        "sourceUrl" to item.sourceUrl.take(1500),
+                        "tags" to item.tags.take(20),
+                        "viewsCount" to 0L,
+                        "breaking" to false,
+                        "pinned" to false,
+                        "status" to ArticleStatus.PUBLISHED.wireValue,
+                        "publishedAt" to FieldValue.serverTimestamp(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    ref.set(payload).await()
+                    syncedCount++
+                }
+            }
+            Result.success(syncedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "news")
+            Result.failure(e)
+        }
+    }
+
     // --- ADMIN IMAGE UPLOAD (ORIGINAL + WATERMARKED) ---
     suspend fun uploadProcessedImages(
         watermarkedFile: File,
         originalFile: File
-    ): Result<Pair<String, String>> {
+    ): UploadMediaOutcome {
         val storageInstance = storage
         if (storageInstance == null) {
-            return Result.success(Uri.fromFile(watermarkedFile).toString() to Uri.fromFile(originalFile).toString())
+            return UploadMediaOutcome(
+                watermarkedUrl = Uri.fromFile(watermarkedFile).toString(),
+                originalUrl = Uri.fromFile(originalFile).toString(),
+                uploadedToCloud = false
+            )
         }
         return try {
             val fileId = UUID.randomUUID().toString().take(12)
@@ -349,13 +521,49 @@ class NewsRepository(
             origRef.putFile(Uri.fromFile(originalFile)).await()
             val origUrl = origRef.downloadUrl.await().toString()
 
-            Result.success(wmUrl to origUrl)
+            UploadMediaOutcome(
+                watermarkedUrl = wmUrl,
+                originalUrl = origUrl,
+                uploadedToCloud = true
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("NewsRepository", "Firebase Storage upload unavailable, falling back to local URI: ${e.message}")
-            Result.success(Uri.fromFile(watermarkedFile).toString() to Uri.fromFile(originalFile).toString())
+            Log.w("NewsRepository", "Firebase Storage upload unavailable: ${e.message}")
+            UploadMediaOutcome(
+                watermarkedUrl = Uri.fromFile(watermarkedFile).toString(),
+                originalUrl = Uri.fromFile(originalFile).toString(),
+                uploadedToCloud = false
+            )
         }
+    }
+
+    suspend fun uploadProcessedGalleryImages(
+        items: List<ProcessedWatermarkResult>
+    ): Pair<List<String>, Boolean> {
+        if (items.isEmpty()) return emptyList<String>() to true
+        val storageInstance = storage
+        val urls = mutableListOf<String>()
+        var allUploaded = storageInstance != null
+
+        for (item in items) {
+            if (storageInstance != null) {
+                try {
+                    val fileId = UUID.randomUUID().toString().take(12)
+                    val wmRef = storageInstance.reference.child("news_images/watermarked/extra_$fileId.jpg")
+                    wmRef.putFile(Uri.fromFile(item.watermarkedFile)).await()
+                    urls.add(wmRef.downloadUrl.await().toString())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    allUploaded = false
+                    urls.add(item.watermarkedUri.toString())
+                }
+            } else {
+                urls.add(item.watermarkedUri.toString())
+            }
+        }
+        return urls to allUploaded
     }
 
     // --- ADMIN NEWS CRUD ---
@@ -376,7 +584,8 @@ class NewsRepository(
         pinned: Boolean,
         status: ArticleStatus,
         scheduledEpochMs: Long?,
-        existingArticles: List<NewsArticle>
+        existingArticles: List<NewsArticle>,
+        preserveExistingPublishDate: Boolean = false
     ): Result<String> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح حالياً."))
         val user = auth?.currentUser ?: return Result.failure(IllegalStateException("يجب تسجيل الدخول بحساب المالك."))
@@ -426,7 +635,7 @@ class NewsRepository(
                 "status" to status.wireValue,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (status == ArticleStatus.PUBLISHED) {
+            if (status == ArticleStatus.PUBLISHED && !preserveExistingPublishDate) {
                 baseMap["publishedAt"] = FieldValue.serverTimestamp()
             }
             if (status == ArticleStatus.SCHEDULED && scheduledEpochMs != null) {
@@ -446,16 +655,12 @@ class NewsRepository(
                 docRef.update(payload).await()
             }
 
-            // Sync breaking ticker entry if marked breaking & published
-            if (breaking && status == ArticleStatus.PUBLISHED) {
-                saveBreakingNewsItem(
-                    existingId = null,
-                    title = cleanTitle,
-                    newsId = docRef.id,
-                    active = true,
-                    priority = 1L
-                )
-            }
+            // Deterministic sync with breaking ticker entry
+            syncDeterministicBreakingEntry(
+                newsId = docRef.id,
+                title = cleanTitle,
+                active = breaking && status == ArticleStatus.PUBLISHED
+            )
 
             Result.success(docRef.id)
         } catch (e: CancellationException) {
@@ -466,11 +671,49 @@ class NewsRepository(
         }
     }
 
+    private suspend fun syncDeterministicBreakingEntry(newsId: String, title: String, active: Boolean) {
+        val db = firestore ?: return
+        val user = auth?.currentUser ?: return
+        val deterministicId = "brk_${newsId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(110)}"
+        val ref = db.collection("breaking_news").document(deterministicId)
+        try {
+            val exists = ref.get().await().exists()
+            if (!exists && !active) return
+            if (!exists) {
+                ref.set(
+                    mapOf(
+                        "title" to title.trim().take(250),
+                        "newsId" to newsId,
+                        "active" to true,
+                        "priority" to 1L,
+                        "authorUid" to user.uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.update(
+                    mapOf(
+                        "title" to title.trim().take(250),
+                        "newsId" to newsId,
+                        "active" to active,
+                        "priority" to 1L,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        } catch (e: Exception) {
+            Log.w("NewsRepository", "Breaking ticker sync note: ${e.message}")
+        }
+    }
+
     suspend fun deleteArticle(newsId: String): Result<Unit> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
         return try {
             db.collection("news").document(newsId).delete().await()
             dbRoom.articleDao().deleteById(newsId)
+            val deterministicId = "brk_${newsId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(110)}"
+            runCatching { db.collection("breaking_news").document(deterministicId).delete().await() }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -481,7 +724,7 @@ class NewsRepository(
     }
 
     suspend fun updateArticleFlags(
-        newsId: String,
+        article: NewsArticle,
         status: ArticleStatus? = null,
         pinned: Boolean? = null,
         breaking: Boolean? = null
@@ -491,16 +734,28 @@ class NewsRepository(
             val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
             if (status != null) {
                 updates["status"] = status.wireValue
-                if (status == ArticleStatus.PUBLISHED) updates["publishedAt"] = FieldValue.serverTimestamp()
+                if (status == ArticleStatus.PUBLISHED && article.publishedAt == null) {
+                    updates["publishedAt"] = FieldValue.serverTimestamp()
+                }
             }
             if (pinned != null) updates["pinned"] = pinned
             if (breaking != null) updates["breaking"] = breaking
-            db.collection("news").document(newsId).update(updates).await()
+            db.collection("news").document(article.id).update(updates).await()
+
+            val effectiveBreaking = breaking ?: article.breaking
+            val effectiveStatus = status?.wireValue ?: article.status
+            if (breaking != null || status != null) {
+                syncDeterministicBreakingEntry(
+                    newsId = article.id,
+                    title = article.title,
+                    active = effectiveBreaking && effectiveStatus == ArticleStatus.PUBLISHED.wireValue
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "news/$newsId")
+            handleFirestoreError(e, OperationType.UPDATE, "news/${article.id}")
             Result.failure(e)
         }
     }
@@ -636,13 +891,18 @@ class NewsRepository(
         }
     }
 
-    suspend fun saveAppSettings(commentsEnabled: Boolean, breakingTickerEnabled: Boolean): Result<Unit> {
+    suspend fun saveAppSettings(
+        commentsEnabled: Boolean,
+        breakingTickerEnabled: Boolean,
+        aboutSummary: String
+    ): Result<Unit> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
         return try {
             db.collection("app_settings").document("public").set(
                 mapOf(
                     "commentsEnabled" to commentsEnabled,
                     "breakingTickerEnabled" to breakingTickerEnabled,
+                    "aboutSummary" to aboutSummary.trim().ifBlank { AppSettings().aboutSummary }.take(2000),
                     "contactEmail" to OWNER_EMAIL,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -671,4 +931,7 @@ class NewsRepository(
 
     suspend fun processLocalImageWithWatermark(uri: Uri) =
         ImageWatermarkProcessor.processPickedImageForPublish(appContext, uri)
+
+    suspend fun processImageUrlWithWatermark(imageUrl: String) =
+        ImageWatermarkProcessor.processImageUrlWithWatermark(appContext, imageUrl)
 }

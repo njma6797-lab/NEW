@@ -103,6 +103,68 @@ object ImageWatermarkProcessor {
         }
     }
 
+    suspend fun processImageUrlWithWatermark(
+        context: Context,
+        imageUrl: String
+    ): Result<ProcessedWatermarkResult> = withContext(Dispatchers.IO) {
+        try {
+            val normalizedUrl = imageUrl.trim()
+            require(normalizedUrl.startsWith("https://") || normalizedUrl.startsWith("http://")) {
+                "يرجى إدخال رابط صورة صحيح يبدأ بـ https://"
+            }
+            val request = Request.Builder()
+                .url(normalizedUrl)
+                .header("User-Agent", "NEGM-NEWS-Android/1.0")
+                .build()
+            val rawBytes = httpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) error("تعذر تحميل الصورة من الرابط (HTTP ${resp.code})")
+                resp.body?.bytes() ?: error("تعذر قراءة بيانات الصورة")
+            }
+            require(rawBytes.isNotEmpty() && rawBytes.size <= MAX_UPLOAD_BYTES) {
+                "حجم الصورة يتجاوز الحد الأقصى المسموح به (10 ميجابايت)."
+            }
+
+            val id = UUID.randomUUID().toString().take(12)
+            val originalsDir = File(context.filesDir, "negm_originals").apply { mkdirs() }
+            val watermarkedDir = File(context.filesDir, "negm_watermarked").apply { mkdirs() }
+
+            val originalFile = File(originalsDir, "orig_$id.jpg")
+            val decodedOriginal = decodeSampledBitmap(rawBytes, maxDimension = 1600)
+                ?: error("الرابط لا يشير إلى صورة صالحة.")
+
+            FileOutputStream(originalFile).use { out ->
+                decodedOriginal.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+
+            val watermarkedBitmap = applyNegmWatermark(context, decodedOriginal)
+            val watermarkedFile = File(watermarkedDir, "wm_$id.jpg")
+            FileOutputStream(watermarkedFile).use { out ->
+                watermarkedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+
+            if (watermarkedBitmap !== decodedOriginal) {
+                watermarkedBitmap.recycle()
+            }
+            decodedOriginal.recycle()
+
+            val authority = "${context.packageName}.fileprovider"
+            val origUri = FileProvider.getUriForFile(context, authority, originalFile)
+            val wmUri = FileProvider.getUriForFile(context, authority, watermarkedFile)
+
+            Result.success(
+                ProcessedWatermarkResult(
+                    originalFile = originalFile,
+                    watermarkedFile = watermarkedFile,
+                    originalUri = origUri,
+                    watermarkedUri = wmUri
+                )
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "URL watermark processing failed", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun prepareShareableWatermarkedImage(
         context: Context,
         imageUrl: String,

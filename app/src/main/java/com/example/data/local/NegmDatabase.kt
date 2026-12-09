@@ -145,6 +145,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM local_bookmarks ORDER BY savedEpochMs DESC")
     fun observeAll(): Flow<List<LocalBookmarkEntity>>
 
+    @Query("SELECT * FROM local_bookmarks ORDER BY savedEpochMs DESC")
+    suspend fun getAllOnce(): List<LocalBookmarkEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: LocalBookmarkEntity)
 

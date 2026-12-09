@@ -13,6 +13,7 @@ import com.example.data.model.ArticleStatus
 import com.example.data.model.AuthUserSession
 import com.example.data.model.BookmarkItem
 import com.example.data.model.BreakingNewsItem
+import com.example.data.model.ContactMessage
 import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
@@ -54,6 +55,9 @@ class NegmMainViewModel @JvmOverloads constructor(
     private val _pageLimit = MutableStateFlow(80L)
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _isSyncingToCloud = MutableStateFlow(false)
+    val isSyncingToCloud: StateFlow<Boolean> = _isSyncingToCloud.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -107,6 +111,13 @@ class NegmMainViewModel @JvmOverloads constructor(
     val adminAllBreakingNews: StateFlow<List<BreakingNewsItem>> = _session
         .flatMapLatest { s ->
             if (s?.isAdminVerified == true) newsRepository.observeAllBreakingNewsForAdmin()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val adminContactMessages: StateFlow<List<ContactMessage>> = _session
+        .flatMapLatest { s ->
+            if (s?.isAdminVerified == true) newsRepository.observeContactMessagesForAdmin()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -167,6 +178,9 @@ class NegmMainViewModel @JvmOverloads constructor(
     fun postStatusMessage(message: String) {
         _statusMessage.value = message
     }
+
+    suspend fun fetchArticleById(newsId: String): NewsArticle? =
+        newsRepository.getArticleById(newsId)
 
     fun searchArticles(query: String, sortMode: SearchSortMode): List<NewsArticle> {
         val q = query.trim().lowercase()
@@ -278,6 +292,27 @@ class NegmMainViewModel @JvmOverloads constructor(
     suspend fun processImageWithWatermark(uri: Uri): Result<ProcessedWatermarkResult> =
         newsRepository.processLocalImageWithWatermark(uri)
 
+    suspend fun processImageUrlWithWatermark(imageUrl: String): Result<ProcessedWatermarkResult> =
+        newsRepository.processImageUrlWithWatermark(imageUrl)
+
+    fun syncWireToFirestore() {
+        if (_isSyncingToCloud.value) return
+        viewModelScope.launch {
+            _isSyncingToCloud.value = true
+            val res = newsRepository.syncWireArticlesToFirestore(adminAllNews.value)
+            res.onSuccess { count ->
+                _statusMessage.value = if (count > 0) {
+                    "تمت مزامنة ونشر $count خبرًا رسميًا في قاعدة بيانات Firebase"
+                } else {
+                    "قاعدة البيانات محدثة بالفعل بآخر أخبار المصادر الرسمية"
+                }
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "تعذر المزامنة مع السحابة"
+            }
+            _isSyncingToCloud.value = false
+        }
+    }
+
     fun saveAdminArticle(
         existingId: String?,
         title: String,
@@ -287,7 +322,8 @@ class NegmMainViewModel @JvmOverloads constructor(
         processedCover: ProcessedWatermarkResult?,
         existingImageUrl: String,
         existingOriginalUrl: String,
-        additionalImages: List<String>,
+        existingAdditionalUrls: List<String>,
+        processedAdditionalImages: List<ProcessedWatermarkResult>,
         authorName: String,
         sourceName: String,
         sourceUrl: String,
@@ -296,21 +332,32 @@ class NegmMainViewModel @JvmOverloads constructor(
         pinned: Boolean,
         status: ArticleStatus,
         scheduledEpochMs: Long?,
-        onSaved: (String) -> Unit
+        preserveExistingPublishDate: Boolean,
+        onComplete: (String?) -> Unit
     ) {
         viewModelScope.launch {
             var finalImageUrl = existingImageUrl
             var finalOrigUrl = existingOriginalUrl
+            var storageWarning = false
+
             if (processedCover != null) {
-                val uploadRes = newsRepository.uploadProcessedImages(
+                val outcome = newsRepository.uploadProcessedImages(
                     watermarkedFile = processedCover.watermarkedFile,
                     originalFile = processedCover.originalFile
                 )
-                uploadRes.onSuccess { (wm, orig) ->
-                    finalImageUrl = wm
-                    finalOrigUrl = orig
+                finalImageUrl = outcome.watermarkedUrl
+                finalOrigUrl = outcome.originalUrl
+                if (!outcome.uploadedToCloud) {
+                    storageWarning = true
                 }
             }
+
+            val (uploadedExtras, extrasOk) = newsRepository.uploadProcessedGalleryImages(processedAdditionalImages)
+            if (processedAdditionalImages.isNotEmpty() && !extrasOk) {
+                storageWarning = true
+            }
+            val finalAdditionalImages = (existingAdditionalUrls + uploadedExtras).distinct().take(10)
+
             val tags = tagsCsv.split(",", "،").map { it.trim() }.filter { it.isNotBlank() }
             val result = newsRepository.saveArticle(
                 existingId = existingId,
@@ -320,7 +367,7 @@ class NegmMainViewModel @JvmOverloads constructor(
                 category = category,
                 imageUrl = finalImageUrl,
                 originalImageUrl = finalOrigUrl,
-                additionalImages = additionalImages,
+                additionalImages = finalAdditionalImages,
                 authorName = authorName,
                 sourceName = sourceName,
                 sourceUrl = sourceUrl,
@@ -329,13 +376,19 @@ class NegmMainViewModel @JvmOverloads constructor(
                 pinned = pinned,
                 status = status,
                 scheduledEpochMs = scheduledEpochMs,
-                existingArticles = adminAllNews.value
+                existingArticles = adminAllNews.value,
+                preserveExistingPublishDate = preserveExistingPublishDate
             )
             result.onSuccess { savedId ->
-                _statusMessage.value = if (existingId == null) "تم حفظ ونشر الخبر بنجاح" else "تم تحديث الخبر بنجاح"
-                onSaved(savedId)
+                _statusMessage.value = when {
+                    storageWarning -> "تم حفظ الخبر، مع تنبيه: فعّل Firebase Storage وانشر storage.rules لرفع الصور سحابياً لكل الأجهزة"
+                    existingId == null -> "تم حفظ ونشر الخبر بنجاح"
+                    else -> "تم تحديث الخبر بنجاح"
+                }
+                onComplete(savedId)
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "تعذر حفظ الخبر"
+                onComplete(null)
             }
         }
     }
@@ -348,9 +401,9 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun updateAdminArticleStatus(newsId: String, status: ArticleStatus) {
+    fun updateAdminArticleStatus(article: NewsArticle, status: ArticleStatus) {
         viewModelScope.launch {
-            newsRepository.updateArticleFlags(newsId, status = status)
+            newsRepository.updateArticleFlags(article, status = status)
                 .onSuccess { _statusMessage.value = "تم تغيير الحالة إلى ${status.arabicLabel}" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل تحديث الحالة" }
         }
@@ -358,13 +411,13 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     fun toggleAdminPinned(article: NewsArticle) {
         viewModelScope.launch {
-            newsRepository.updateArticleFlags(article.id, pinned = !article.pinned)
+            newsRepository.updateArticleFlags(article, pinned = !article.pinned)
         }
     }
 
     fun toggleAdminBreaking(article: NewsArticle) {
         viewModelScope.launch {
-            newsRepository.updateArticleFlags(article.id, breaking = !article.breaking)
+            newsRepository.updateArticleFlags(article, breaking = !article.breaking)
         }
     }
 
@@ -408,9 +461,9 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun updateAppSettings(commentsEnabled: Boolean, breakingTickerEnabled: Boolean) {
+    fun updateAppSettings(commentsEnabled: Boolean, breakingTickerEnabled: Boolean, aboutSummary: String) {
         viewModelScope.launch {
-            newsRepository.saveAppSettings(commentsEnabled, breakingTickerEnabled)
+            newsRepository.saveAppSettings(commentsEnabled, breakingTickerEnabled, aboutSummary)
                 .onSuccess { _statusMessage.value = "تم حفظ إعدادات المنصة" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل حفظ الإعدادات" }
         }
@@ -420,6 +473,14 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             newsRepository.deleteComment(newsId, commentId)
                 .onSuccess { _statusMessage.value = "تم حذف التعليق" }
+        }
+    }
+
+    fun deleteContactMessage(id: String) {
+        viewModelScope.launch {
+            newsRepository.deleteContactMessage(id)
+                .onSuccess { _statusMessage.value = "تم حذف الرسالة" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "تعذر حذف الرسالة" }
         }
     }
 

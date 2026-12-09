@@ -26,10 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -72,6 +74,7 @@ fun AdminNewsEditorScreen(
     existingArticle: NewsArticle?,
     categories: List<NewsCategory>,
     onProcessImageWatermark: suspend (Uri) -> Result<ProcessedWatermarkResult>,
+    onProcessImageUrlWatermark: suspend (String) -> Result<ProcessedWatermarkResult>,
     onSaveArticle: (
         existingId: String?,
         title: String,
@@ -81,7 +84,8 @@ fun AdminNewsEditorScreen(
         processedCover: ProcessedWatermarkResult?,
         existingImageUrl: String,
         existingOriginalUrl: String,
-        additionalImages: List<String>,
+        existingAdditionalUrls: List<String>,
+        processedAdditionalImages: List<ProcessedWatermarkResult>,
         authorName: String,
         sourceName: String,
         sourceUrl: String,
@@ -90,7 +94,8 @@ fun AdminNewsEditorScreen(
         pinned: Boolean,
         status: ArticleStatus,
         scheduledEpochMs: Long?,
-        onSaved: (String) -> Unit
+        preserveExistingPublishDate: Boolean,
+        onComplete: (String?) -> Unit
     ) -> Unit,
     onFeedback: (String) -> Unit,
     onBackAfterSave: (String) -> Unit
@@ -128,18 +133,21 @@ fun AdminNewsEditorScreen(
     var pinned by remember(existingArticle) { mutableStateOf(existingArticle?.pinned ?: false) }
     var scheduleDelayHours by remember { mutableLongStateOf(2L) }
 
+    var remoteImageUrlDraft by remember { mutableStateOf("") }
+    var isProcessingImage by remember { mutableStateOf(false) }
     var processedCover by remember { mutableStateOf<ProcessedWatermarkResult?>(null) }
-    var additionalWatermarkedUrls by remember(existingArticle) {
-        mutableStateOf(existingArticle?.additionalImages.orEmpty())
-    }
+    var processedAdditionalList by remember { mutableStateOf<List<ProcessedWatermarkResult>>(emptyList()) }
+    val existingAdditionalUrls = remember(existingArticle) { existingArticle?.additionalImages.orEmpty() }
     var isSaving by remember { mutableStateOf(false) }
 
     val coverPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            isProcessingImage = true
             scope.launch {
                 val res = onProcessImageWatermark(uri)
+                isProcessingImage = false
                 res.onSuccess {
                     processedCover = it
                     onFeedback("تمت إضافة العلامة المائية لـ NEGM NEWS والاحتفاظ بالنسخة الأصلية")
@@ -154,15 +162,17 @@ fun AdminNewsEditorScreen(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
     ) { uris ->
         if (uris.isNotEmpty()) {
+            isProcessingImage = true
             scope.launch {
-                val processed = mutableListOf<String>()
+                val processed = mutableListOf<ProcessedWatermarkResult>()
                 for (u in uris) {
                     onProcessImageWatermark(u).onSuccess {
-                        processed.add(it.watermarkedUri.toString())
+                        processed.add(it)
                     }
                 }
+                isProcessingImage = false
                 if (processed.isNotEmpty()) {
-                    additionalWatermarkedUrls = additionalWatermarkedUrls + processed
+                    processedAdditionalList = processedAdditionalList + processed
                     onFeedback("تم تجهيز ${processed.size} صور إضافية بعلامة NEGM NEWS")
                 }
             }
@@ -195,7 +205,7 @@ fun AdminNewsEditorScreen(
                             Text("صورة الخبر والعلامة المائية التلقائية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            text = "عند اختيار الصورة، يحتفظ النظام بالنسخة الأصلية وينشئ تلقائياً نسخة مخصصة للنشر تحمل شعار NEGM NEWS واسم نجم نيوز.",
+                            text = "عند اختيار الصورة أو جلبها من رابط، يحتفظ النظام بالنسخة الأصلية وينشئ تلقائياً نسخة مخصصة للنشر تحمل شعار NEGM NEWS واسم نجم نيوز.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -205,6 +215,7 @@ fun AdminNewsEditorScreen(
                                 onClick = {
                                     coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 },
+                                enabled = !isProcessingImage,
                                 colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -216,11 +227,51 @@ fun AdminNewsEditorScreen(
                                 onClick = {
                                     multiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 },
+                                enabled = !isProcessingImage,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("صور إضافية", maxLines = 1)
+                                Text("صور إضافية (${existingAdditionalUrls.size + processedAdditionalList.size})", maxLines = 1)
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = remoteImageUrlDraft,
+                                onValueChange = { remoteImageUrlDraft = it },
+                                label = { Text("أو رابط صورة مباشر (https://...)") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    isProcessingImage = true
+                                    scope.launch {
+                                        val res = onProcessImageUrlWatermark(remoteImageUrlDraft)
+                                        isProcessingImage = false
+                                        res.onSuccess {
+                                            processedCover = it
+                                            remoteImageUrlDraft = ""
+                                            onFeedback("تم تحميل الصورة ودمج العلامة المائية NEGM NEWS بنجاح")
+                                        }.onFailure {
+                                            onFeedback(it.localizedMessage ?: "تعذر جلب الصورة من الرابط")
+                                        }
+                                    }
+                                },
+                                enabled = !isProcessingImage && remoteImageUrlDraft.trim().startsWith("http")
+                            ) {
+                                Icon(Icons.Default.Link, contentDescription = "دمج من رابط", modifier = Modifier.size(18.dp))
+                            }
+                        }
+
+                        if (isProcessingImage) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(Modifier.size(18.dp), color = NegmCrimson, strokeWidth = 2.dp)
+                                Text("جاري تطبيق العلامة المائية...", style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
@@ -417,7 +468,8 @@ fun AdminNewsEditorScreen(
                             processedCover,
                             existingArticle?.imageUrl.orEmpty(),
                             existingArticle?.originalImageUrl.orEmpty(),
-                            additionalWatermarkedUrls,
+                            existingAdditionalUrls,
+                            processedAdditionalList,
                             authorName,
                             sourceName,
                             sourceUrl,
@@ -425,13 +477,16 @@ fun AdminNewsEditorScreen(
                             breaking,
                             pinned,
                             status,
-                            scheduledTime
+                            scheduledTime,
+                            existingArticle?.publishedAt != null
                         ) { savedId ->
                             isSaving = false
-                            onBackAfterSave(savedId)
+                            if (!savedId.isNullOrBlank()) {
+                                onBackAfterSave(savedId)
+                            }
                         }
                     },
-                    enabled = !isSaving && title.trim().length >= 3 && content.trim().isNotEmpty(),
+                    enabled = !isSaving && !isProcessingImage && title.trim().length >= 3 && content.trim().isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -439,11 +494,15 @@ fun AdminNewsEditorScreen(
                         .height(52.dp)
                         .testTag("admin_save_news_btn")
                 ) {
-                    Text(
-                        text = if (status == ArticleStatus.PUBLISHED) "نشر الخبر الآن" else "حفظ (${status.arabicLabel})",
-                        color = NegmWhite,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (isSaving) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = NegmWhite, strokeWidth = 2.dp)
+                    } else {
+                        Text(
+                            text = if (status == ArticleStatus.PUBLISHED) "نشر الخبر الآن" else "حفظ (${status.arabicLabel})",
+                            color = NegmWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

@@ -182,6 +182,18 @@ data class AnalyticsSummary(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class ContactMessage(
+    @DocumentId val id: String = "",
+    val senderName: String = "",
+    val senderEmail: String = "",
+    val subject: String = "",
+    val message: String = "",
+    val userId: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
 data class AuthUserSession(
     val uid: String,
     val email: String,

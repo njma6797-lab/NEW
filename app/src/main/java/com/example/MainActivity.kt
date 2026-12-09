@@ -7,9 +7,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -19,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +34,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.BreakingNewsTicker
@@ -51,6 +56,7 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.NEGMNEWSTheme
+import com.example.ui.theme.NegmCrimson
 import com.example.ui.viewmodel.NegmMainViewModel
 import com.example.util.ShareHelper
 
@@ -108,9 +114,27 @@ fun NegmNewsAppRoot(
     val publicSettings by viewModel.publicSettings.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val isSyncingToCloud by viewModel.isSyncingToCloud.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val adminAllNews by viewModel.adminAllNews.collectAsStateWithLifecycle()
     val adminAllBreaking by viewModel.adminAllBreakingNews.collectAsStateWithLifecycle()
+    val adminContactMessages by viewModel.adminContactMessages.collectAsStateWithLifecycle()
+
+    val effectiveBreakingTicker = remember(breakingItems, publishedNews) {
+        if (breakingItems.isNotEmpty()) {
+            breakingItems
+        } else {
+            publishedNews.filter { it.breaking }.take(10).mapIndexed { index, art ->
+                BreakingNewsItem(
+                    id = "art_${art.id}",
+                    title = art.title,
+                    newsId = art.id,
+                    active = true,
+                    priority = index.toLong()
+                )
+            }
+        }
+    }
 
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.newsId }.toSet() }
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -212,7 +236,7 @@ fun NegmNewsAppRoot(
         bottomBar = {
             Column {
                 BreakingNewsTicker(
-                    items = breakingItems,
+                    items = effectiveBreakingTicker,
                     enabled = publicSettings.breakingTickerEnabled,
                     onItemClick = { item ->
                         if (item.newsId.isNotBlank()) {
@@ -345,33 +369,53 @@ fun NegmNewsAppRoot(
                 arguments = listOf(navArgument("id") { type = NavType.StringType })
             ) { entry ->
                 val newsId = entry.arguments?.getString("id").orEmpty()
-                val article = publishedNews.firstOrNull { it.id == newsId }
+                val inMemoryArticle = publishedNews.firstOrNull { it.id == newsId }
                     ?: adminAllNews.firstOrNull { it.id == newsId }
+                var fetchedArticle by remember(newsId) { mutableStateOf<NewsArticle?>(null) }
+                var isFetchingDeepLink by remember(newsId) { mutableStateOf(inMemoryArticle == null) }
+
+                LaunchedEffect(newsId, inMemoryArticle) {
+                    if (inMemoryArticle == null && newsId.isNotBlank()) {
+                        isFetchingDeepLink = true
+                        fetchedArticle = viewModel.fetchArticleById(newsId)
+                        isFetchingDeepLink = false
+                    } else {
+                        isFetchingDeepLink = false
+                    }
+                }
+
+                val article = inMemoryArticle ?: fetchedArticle
                 val related = if (article != null) {
                     publishedNews.filter { it.categoryId == article.categoryId && it.id != article.id }.take(6)
                 } else emptyList()
                 val comments by viewModel.observeComments(newsId).collectAsStateWithLifecycle()
 
-                NewsDetailScreen(
-                    article = article,
-                    relatedArticles = related,
-                    comments = comments,
-                    commentsEnabled = publicSettings.commentsEnabled,
-                    isBookmarked = newsId in bookmarkedIds,
-                    session = session,
-                    onRecordView = viewModel::recordArticleView,
-                    onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle,
-                    onCopyLink = {
-                        ShareHelper.copyArticleLink(context, it)
-                        viewModel.postStatusMessage("تم نسخ رابط الخبر الدائم")
-                    },
-                    onSubmitComment = viewModel::submitComment,
-                    onDeleteComment = viewModel::deleteComment,
-                    onOpenArticle = openArticle,
-                    onOpenCategory = { navigateSingleTop(NegmRoutes.categoryDetail(it)) },
-                    onNavigateToLogin = { navigateBottomTab(NegmRoutes.SETTINGS) }
-                )
+                if (article == null && isFetchingDeepLink) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = NegmCrimson)
+                    }
+                } else {
+                    NewsDetailScreen(
+                        article = article,
+                        relatedArticles = related,
+                        comments = comments,
+                        commentsEnabled = publicSettings.commentsEnabled,
+                        isBookmarked = newsId in bookmarkedIds,
+                        session = session,
+                        onRecordView = viewModel::recordArticleView,
+                        onToggleBookmark = { viewModel.toggleBookmark(it) },
+                        onShareArticle = shareArticle,
+                        onCopyLink = {
+                            ShareHelper.copyArticleLink(context, it)
+                            viewModel.postStatusMessage("تم نسخ رابط الخبر الدائم")
+                        },
+                        onSubmitComment = viewModel::submitComment,
+                        onDeleteComment = viewModel::deleteComment,
+                        onOpenArticle = openArticle,
+                        onOpenCategory = { navigateSingleTop(NegmRoutes.categoryDetail(it)) },
+                        onNavigateToLogin = { navigateBottomTab(NegmRoutes.SETTINGS) }
+                    )
+                }
             }
 
             composable(NegmRoutes.SEARCH) {
@@ -448,7 +492,10 @@ fun NegmNewsAppRoot(
                     allNews = adminAllNews,
                     breakingItems = adminAllBreaking,
                     categories = categories,
+                    contactMessages = adminContactMessages,
                     appSettings = publicSettings,
+                    isSyncingToCloud = isSyncingToCloud,
+                    onSyncWireToCloud = viewModel::syncWireToFirestore,
                     onAddNews = { navigateSingleTop(NegmRoutes.ADMIN_ADD) },
                     onEditNews = { id -> navigateSingleTop(NegmRoutes.adminEdit(id)) },
                     onDeleteNews = viewModel::deleteAdminArticle,
@@ -460,6 +507,7 @@ fun NegmNewsAppRoot(
                     onSaveCategory = viewModel::saveCategory,
                     onDeleteCategory = viewModel::deleteCategory,
                     onSendNotification = viewModel::sendNotificationBroadcast,
+                    onDeleteContactMessage = viewModel::deleteContactMessage,
                     onSaveAppSettings = viewModel::updateAppSettings
                 )
             }
@@ -470,6 +518,7 @@ fun NegmNewsAppRoot(
                     existingArticle = null,
                     categories = categories,
                     onProcessImageWatermark = viewModel::processImageWithWatermark,
+                    onProcessImageUrlWatermark = viewModel::processImageUrlWithWatermark,
                     onSaveArticle = viewModel::saveAdminArticle,
                     onFeedback = viewModel::postStatusMessage,
                     onBackAfterSave = { navController.popBackStack() }
@@ -487,6 +536,7 @@ fun NegmNewsAppRoot(
                     existingArticle = article,
                     categories = categories,
                     onProcessImageWatermark = viewModel::processImageWithWatermark,
+                    onProcessImageUrlWatermark = viewModel::processImageUrlWithWatermark,
                     onSaveArticle = viewModel::saveAdminArticle,
                     onFeedback = viewModel::postStatusMessage,
                     onBackAfterSave = { navController.popBackStack() }

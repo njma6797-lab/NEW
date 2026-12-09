@@ -86,7 +86,30 @@ class UserRepository(
             }
 
             // Sync any local guest bookmarks into cloud bookmarks
-            // (Safe best-effort upload of local bookmarks)
+            val localBookmarks = dbRoom.bookmarkDao().getAllOnce()
+            val validIdRegex = Regex("^[a-zA-Z0-9_-]{1,128}$")
+            for (local in localBookmarks) {
+                if (!validIdRegex.matches(local.newsId)) continue
+                val bmRef = docRef.collection("bookmarks").document(local.newsId)
+                val existing = try { bmRef.get().await().exists() } catch (_: Exception) { false }
+                if (!existing) {
+                    bmRef.set(
+                        mapOf(
+                            "newsId" to local.newsId,
+                            "userId" to user.uid,
+                            "title" to local.title.ifBlank { "خبر محفوظ" }.take(300),
+                            "summary" to local.summary.take(1000),
+                            "imageUrl" to local.imageUrl.take(1500),
+                            "categoryId" to local.categoryId.ifBlank { "world" }.take(64),
+                            "categoryName" to local.categoryName.ifBlank { "الأخبار العالمية" }.take(64),
+                            "sourceName" to local.sourceName.take(120),
+                            "sourceUrl" to local.sourceUrl.take(1500),
+                            "listName" to local.listName.ifBlank { "المفضلة" }.take(64),
+                            "savedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

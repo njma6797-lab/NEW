@@ -105,13 +105,13 @@ class ExampleRobolectricTest {
     @Test
     fun `rss parser extracts verified news with source url and category`() {
         val sampleXml = """
-            <rss version="2.0">
+            <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
               <channel>
                 <item>
                   <title>ارتفاع مؤشرات أسواق التكنولوجيا العالمية اليوم</title>
                   <link>https://example.com/tech-report</link>
-                  <description>تقرير حول الذكاء الاصطناعي وأسهم التقنية.</description>
-                  <pubDate>Tue, 08 Dec 2026 12:00:00 +0000</pubDate>
+                  <description><![CDATA[<img src="http://example.com/photo.jpg" />تقرير حول الذكاء الاصطناعي وأسهم التقنية.]]></description>
+                  <dc:date>2026-12-08T12:00:00Z</dc:date>
                 </item>
               </channel>
             </rss>
@@ -126,6 +126,7 @@ class ExampleRobolectricTest {
         assertEquals(1, parsed.size)
         assertTrue(parsed[0].isExternalWire)
         assertEquals("https://example.com/tech-report", parsed[0].sourceUrl)
+        assertEquals("https://example.com/photo.jpg", parsed[0].imageUrl)
         assertEquals("tech", parsed[0].categoryId)
     }
 

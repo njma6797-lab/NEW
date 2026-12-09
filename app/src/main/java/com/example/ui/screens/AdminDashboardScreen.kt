@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashOn
@@ -31,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -56,6 +58,7 @@ import com.example.data.model.AppSettings
 import com.example.data.model.ArticleStatus
 import com.example.data.model.AuthUserSession
 import com.example.data.model.BreakingNewsItem
+import com.example.data.model.ContactMessage
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
@@ -64,6 +67,7 @@ import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
+import com.example.util.DateFormatters
 
 @Composable
 fun AdminDashboardScreen(
@@ -71,11 +75,14 @@ fun AdminDashboardScreen(
     allNews: List<NewsArticle>,
     breakingItems: List<BreakingNewsItem>,
     categories: List<NewsCategory>,
+    contactMessages: List<ContactMessage>,
     appSettings: AppSettings,
+    isSyncingToCloud: Boolean,
+    onSyncWireToCloud: () -> Unit,
     onAddNews: () -> Unit,
     onEditNews: (String) -> Unit,
     onDeleteNews: (String) -> Unit,
-    onChangeStatus: (String, ArticleStatus) -> Unit,
+    onChangeStatus: (NewsArticle, ArticleStatus) -> Unit,
     onTogglePinned: (NewsArticle) -> Unit,
     onToggleBreaking: (NewsArticle) -> Unit,
     onSaveBreakingItem: (String?, String, String, Boolean, Long) -> Unit,
@@ -83,7 +90,8 @@ fun AdminDashboardScreen(
     onSaveCategory: (String, String, Long, Boolean) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onSendNotification: (String, String, String, String, String) -> Unit,
-    onSaveAppSettings: (Boolean, Boolean) -> Unit
+    onDeleteContactMessage: (String) -> Unit,
+    onSaveAppSettings: (Boolean, Boolean, String) -> Unit
 ) {
     if (session?.isAdminVerified != true) {
         Box(
@@ -100,7 +108,14 @@ fun AdminDashboardScreen(
         return
     }
 
-    val tabs = listOf("الأخبار", "الشريط العاجل", "الأقسام", "الإشعارات", "الإحصائيات والإعدادات")
+    val tabs = listOf(
+        "الأخبار",
+        "الشريط العاجل",
+        "الأقسام",
+        "الإشعارات",
+        "الرسائل (${contactMessages.size})",
+        "الإعدادات"
+    )
     var selectedTab by remember { mutableIntStateOf(0) }
 
     val totalViews = allNews.sumOf { it.viewsCount }
@@ -122,7 +137,7 @@ fun AdminDashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "لوحة تحكم المالك",
                             style = MaterialTheme.typography.headlineSmall,
@@ -160,6 +175,29 @@ fun AdminDashboardScreen(
                 }
             }
 
+            // Cloud RSS Wire Sync Action
+            item {
+                OutlinedButton(
+                    onClick = onSyncWireToCloud,
+                    enabled = !isSyncingToCloud,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, NegmCrimson),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_sync_wire_cloud_btn")
+                ) {
+                    if (isSyncingToCloud) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = NegmCrimson, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("جاري جلب ومزامنة أخبار الوكالات إلى Firebase...", color = NegmCrimson)
+                    } else {
+                        Icon(Icons.Default.CloudSync, contentDescription = null, tint = NegmCrimson)
+                        Spacer(Modifier.width(8.dp))
+                        Text("مزامنة أخبار الوكالات الرسمية إلى السحابة (Firebase)", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
             // Section Switcher
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,8 +221,8 @@ fun AdminDashboardScreen(
                     if (allNews.isEmpty()) {
                         item {
                             EmptyNewsState(
-                                title = "لا توجد أخبار مضافة بعد",
-                                subtitle = "ابدأ بإضافة أول خبر عبر الزر أعلاه.",
+                                title = "لا توجد أخبار سحابية بعد",
+                                subtitle = "أضف خبراً تحريرياً جديداً أو اضغط على زر المزامنة السحابية أعلاه لنشر أحدث أخبار الوكالات في Firebase.",
                                 actionLabel = "إضافة خبر جديد",
                                 onActionClick = onAddNews
                             )
@@ -198,7 +236,7 @@ fun AdminDashboardScreen(
                                 onTogglePublish = {
                                     val next = if (article.status == ArticleStatus.PUBLISHED.wireValue)
                                         ArticleStatus.PAUSED else ArticleStatus.PUBLISHED
-                                    onChangeStatus(article.id, next)
+                                    onChangeStatus(article, next)
                                 },
                                 onTogglePin = { onTogglePinned(article) },
                                 onToggleBreaking = { onToggleBreaking(article) }
@@ -237,6 +275,52 @@ fun AdminDashboardScreen(
                 }
 
                 4 -> {
+                    item { SectionHeaderRow(title = "رسائل القرّاء الواردة", badge = "${contactMessages.size}") }
+                    if (contactMessages.isEmpty()) {
+                        item {
+                            EmptyNewsState(
+                                title = "صندوق الرسائل فارغ",
+                                subtitle = "ستظهر هنا أي رسائل يرسلها القرّاء من صفحة تواصل معنا."
+                            )
+                        }
+                    } else {
+                        items(contactMessages, key = { "msg_${it.id}" }) { msg ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = "${msg.senderName} • ${msg.senderEmail}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NegmCrimson
+                                            )
+                                        }
+                                        IconButton(onClick = { onDeleteContactMessage(msg.id) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "حذف الرسالة", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                    Text(msg.message, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = DateFormatters.formatDateTime(msg.createdAt?.toDate()?.time ?: 0L),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                5 -> {
                     item {
                         PlatformSettingsAdminSection(
                             appSettings = appSettings,
@@ -550,10 +634,11 @@ private fun NotificationsBroadcastSection(
 private fun PlatformSettingsAdminSection(
     appSettings: AppSettings,
     allNews: List<NewsArticle>,
-    onSaveSettings: (Boolean, Boolean) -> Unit
+    onSaveSettings: (Boolean, Boolean, String) -> Unit
 ) {
     var commentsEnabled by remember(appSettings) { mutableStateOf(appSettings.commentsEnabled) }
     var tickerEnabled by remember(appSettings) { mutableStateOf(appSettings.breakingTickerEnabled) }
+    var aboutSummary by remember(appSettings) { mutableStateOf(appSettings.aboutSummary) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeaderRow(title = "إحصائيات المنصة والتحكم العام")
@@ -580,8 +665,14 @@ private fun PlatformSettingsAdminSection(
                     Text("إظهار شريط الأخبار العاجلة أسفل التطبيق")
                     Switch(checked = tickerEnabled, onCheckedChange = { tickerEnabled = it })
                 }
+                OutlinedTextField(
+                    value = aboutSummary,
+                    onValueChange = { aboutSummary = it },
+                    label = { Text("نبذة عن نجم نيوز (صفحة من نحن)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedButton(
-                    onClick = { onSaveSettings(commentsEnabled, tickerEnabled) },
+                    onClick = { onSaveSettings(commentsEnabled, tickerEnabled, aboutSummary) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("حفظ إعدادات المنصة")

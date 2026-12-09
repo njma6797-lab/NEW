@@ -6,6 +6,9 @@ import com.example.data.model.ArticleStatus
 import com.example.data.model.NewsArticle
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,37 +29,49 @@ data class RssFeedSource(
 
 class RssWireClient {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 
     private val sources = listOf(
         RssFeedSource("BBC عربي", "https://feeds.bbci.co.uk/arabic/rss.xml", "world", "الأخبار العالمية"),
-        RssFeedSource("فرانس 24", "https://www.france24.com/ar/rss", "politics", "السياسة"),
-        RssFeedSource("DW عربية", "https://rss.dw.com/xml/rss-ar-all", "economy", "الاقتصاد")
+        RssFeedSource("BBC الشرق الأوسط", "https://feeds.bbci.co.uk/arabic/middleeast/rss.xml", "local", "الأخبار المحلية"),
+        RssFeedSource("فرانس 24", "https://www.france24.com/ar/top-stories/rss", "politics", "السياسة"),
+        RssFeedSource("DW عربية", "https://rss.dw.com/rdf/rss-ar-all", "economy", "الاقتصاد"),
+        RssFeedSource("سكاي نيوز عربية", "https://www.skynewsarabia.com/rss.xml", "world", "الأخبار العالمية")
     )
 
-    suspend fun fetchLiveVerifiedNews(maxPerSource: Int = 20): List<NewsArticle> = withContext(Dispatchers.IO) {
-        val collected = mutableListOf<NewsArticle>()
-        for (feed in sources) {
-            try {
-                val request = Request.Builder()
-                    .url(feed.url)
-                    .header("User-Agent", "NEGM-NEWS-Android/1.0")
-                    .build()
-                client.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val body = response.body?.string().orEmpty()
-                        if (body.isNotBlank()) {
-                            collected.addAll(parseRss(body, feed, maxPerSource))
+    suspend fun fetchLiveVerifiedNews(maxPerSource: Int = 18): List<NewsArticle> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val all = sources.map { feed ->
+                async {
+                    try {
+                        val request = Request.Builder()
+                            .url(feed.url)
+                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) NEGM-NEWS/1.0")
+                            .header("Accept", "application/rss+xml, application/xml, text/xml, */*")
+                            .build()
+                        client.newCall(request).execute().use { response ->
+                            if (response.isSuccessful) {
+                                val body = response.body?.string().orEmpty()
+                                if (body.isNotBlank()) parseRss(body, feed, maxPerSource) else emptyList()
+                            } else {
+                                Log.w("RssWireClient", "HTTP ${response.code} from ${feed.sourceName}")
+                                emptyList()
+                            }
                         }
+                    } catch (e: Exception) {
+                        Log.w("RssWireClient", "Skipped feed ${feed.sourceName}: ${e.message}")
+                        emptyList()
                     }
                 }
-            } catch (e: Exception) {
-                Log.w("RssWireClient", "Skipped feed ${feed.sourceName}: ${e.message}")
-            }
+            }.awaitAll().flatten()
+
+            all.distinctBy { it.id }
+                .sortedByDescending { it.effectivePublishedMs() }
         }
-        collected.distinctBy { it.id }.sortedByDescending { it.effectivePublishedMs() }
     }
 
     internal fun parseRss(xml: String, feed: RssFeedSource, limit: Int): List<NewsArticle> {
@@ -70,7 +85,7 @@ class RssWireClient {
             var insideItem = false
             var title = ""
             var link = ""
-            var description = ""
+            var rawDescription = ""
             var pubDate = ""
             var imageUrl = ""
 
@@ -82,22 +97,35 @@ class RssWireClient {
                             insideItem = true
                             title = ""
                             link = ""
-                            description = ""
+                            rawDescription = ""
                             pubDate = ""
                             imageUrl = ""
                         } else if (insideItem) {
                             when (tag) {
-                                "title" -> title = parser.nextText().trim()
+                                "title" -> title = decodeHtmlEntities(safeNextText(parser)).trim()
                                 "link" -> {
                                     val href = parser.getAttributeValue(null, "href")
-                                    link = if (!href.isNullOrBlank()) href else parser.nextText().trim()
+                                    link = if (!href.isNullOrBlank()) href.trim() else safeNextText(parser).trim()
                                 }
-                                "description", "summary" -> description = stripHtml(parser.nextText()).trim()
-                                "pubdate", "published", "updated" -> pubDate = parser.nextText().trim()
-                                "media:thumbnail", "media:content", "enclosure" -> {
+                                "description", "summary", "content:encoded" -> {
+                                    val chunk = safeNextText(parser)
+                                    if (imageUrl.isBlank()) {
+                                        extractFirstImageUrl(chunk)?.let { imageUrl = it }
+                                    }
+                                    if (rawDescription.isBlank() || tag == "description") {
+                                        rawDescription = chunk
+                                    }
+                                }
+                                "pubdate", "published", "updated", "dc:date" -> {
+                                    if (pubDate.isBlank()) {
+                                        pubDate = safeNextText(parser).trim()
+                                    }
+                                }
+                                "media:thumbnail", "media:content", "enclosure", "itunes:image" -> {
                                     val urlAttr = parser.getAttributeValue(null, "url")
+                                        ?: parser.getAttributeValue(null, "href")
                                     if (!urlAttr.isNullOrBlank() && imageUrl.isBlank()) {
-                                        imageUrl = urlAttr
+                                        imageUrl = normalizeHttps(urlAttr.trim())
                                     }
                                 }
                             }
@@ -109,9 +137,11 @@ class RssWireClient {
                             insideItem = false
                             if (title.isNotBlank() && link.isNotBlank()) {
                                 val parsedEpoch = parseRfc822Date(pubDate)
+                                val description = stripHtml(rawDescription).trim()
                                 val inferredCategory = classifyCategory(title, description, feed)
                                 val cleanSummary = description.take(280).ifBlank { title }
                                 val id = "wire_" + sha1Short(link)
+                                val normalizedImage = normalizeHttps(imageUrl)
                                 items.add(
                                     NewsArticle(
                                         id = id,
@@ -120,8 +150,8 @@ class RssWireClient {
                                         content = "$cleanSummary\n\nللاطلاع على التقرير الكامل من المصدر الأصلي (${feed.sourceName})، يُرجى فتح رابط المصدر أدناه.",
                                         categoryId = inferredCategory.first,
                                         categoryName = inferredCategory.second,
-                                        imageUrl = imageUrl,
-                                        originalImageUrl = imageUrl,
+                                        imageUrl = normalizedImage,
+                                        originalImageUrl = normalizedImage,
                                         authorName = feed.sourceName,
                                         sourceName = feed.sourceName,
                                         sourceUrl = link,
@@ -147,33 +177,62 @@ class RssWireClient {
         return items
     }
 
+    private fun safeNextText(parser: XmlPullParser): String {
+        return try {
+            parser.nextText()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun extractFirstImageUrl(html: String): String? {
+        val match = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
+        return match?.groupValues?.getOrNull(1)?.trim()?.let(::normalizeHttps)
+    }
+
+    private fun normalizeHttps(url: String): String {
+        val clean = url.trim()
+        return if (clean.startsWith("http://", ignoreCase = true)) {
+            "https://" + clean.removePrefix("http://").removePrefix("HTTP://")
+        } else clean
+    }
+
     private fun classifyCategory(title: String, desc: String, fallback: RssFeedSource): Pair<String, String> {
         val text = "$title $desc"
         return when {
-            text.contains("رياض") || text.contains("كرة") || text.contains("دوري") || text.contains("مباراة") ->
+            text.contains("رياض") || text.contains("كرة") || text.contains("دوري") || text.contains("مباراة") || text.contains("مونديال") ->
                 "sports" to "الرياضة"
-            text.contains("تكنولوج") || text.contains("ذكاء اصطناعي") || text.contains("هاتف") || text.contains("رقمي") ->
+            text.contains("تكنولوج") || text.contains("ذكاء اصطناعي") || text.contains("هاتف") || text.contains("رقمي") || text.contains("برمج") ->
                 "tech" to "التكنولوجيا"
-            text.contains("اقتصاد") || text.contains("نفط") || text.contains("أسهم") || text.contains("دولار") || text.contains("بنك") ->
+            text.contains("اقتصاد") || text.contains("نفط") || text.contains("أسهم") || text.contains("دولار") || text.contains("بنك") || text.contains("بورصة") ->
                 "economy" to "الاقتصاد"
-            text.contains("فن") || text.contains("سينما") || text.contains("مهرجان") || text.contains("موسيق") ->
+            text.contains("فن") || text.contains("سينما") || text.contains("مهرجان") || text.contains("موسيق") || text.contains("ثقاف") ->
                 "art" to "الفن"
-            text.contains("حادث") || text.contains("زلزال") || text.contains("حريق") || text.contains("شرطة") ->
+            text.contains("حادث") || text.contains("زلزال") || text.contains("حريق") || text.contains("شرطة") || text.contains("فيضان") ->
                 "accidents" to "الحوادث"
-            text.contains("محلي") || text.contains("القاهرة") || text.contains("الرياض") || text.contains("بغداد") ->
+            text.contains("محلي") || text.contains("القاهرة") || text.contains("الرياض") || text.contains("بغداد") || text.contains("بيروت") || text.contains("دمشق") || text.contains("عمان") ->
                 "local" to "الأخبار المحلية"
-            text.contains("رئيس") || text.contains("حكوم") || text.contains("برلمان") || text.contains("وزير") ->
+            text.contains("رئيس") || text.contains("حكوم") || text.contains("برلمان") || text.contains("وزير") || text.contains("انتخاب") ->
                 "politics" to "السياسة"
             else -> fallback.categoryId to fallback.categoryName
         }
     }
 
     private fun stripHtml(input: String): String =
-        input.replace(Regex("<[^>]*>"), " ")
-            .replace("&nbsp;", " ")
+        decodeHtmlEntities(input.replace(Regex("<[^>]*>"), " "))
+            .replace(Regex("\\s+"), " ")
+
+    private fun decodeHtmlEntities(input: String): String =
+        input.replace("&nbsp;", " ")
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
-            .replace(Regex("\\s+"), " ")
+            .replace("&#039;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace(Regex("&#(\\d+);")) { m ->
+                m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value
+            }
 
     private fun parseRfc822Date(raw: String): Long {
         if (raw.isBlank()) return System.currentTimeMillis()
@@ -181,7 +240,8 @@ class RssWireClient {
             "EEE, dd MMM yyyy HH:mm:ss Z",
             "EEE, dd MMM yyyy HH:mm:ss zzz",
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
-            "yyyy-MM-dd'T'HH:mm:ssXXX"
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
         )
         for (pattern in formats) {
             try {
