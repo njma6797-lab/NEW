@@ -2,7 +2,9 @@ package com.example.data.remote
 
 import android.content.Context
 import android.util.Log
+import com.example.BuildConfig
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessaging
@@ -12,47 +14,85 @@ object FirebaseSafe {
     private const val TAG = "FirebaseSafe"
     private const val DEFAULT_DB_ID = "ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966e855728c"
 
-    fun isAvailable(context: Context): Boolean {
+    @Volatile
+    var lastInitError: String? = null
+        private set
+
+    fun ensureFirebaseApp(context: Context): FirebaseApp? {
+        val appCtx = context.applicationContext
         return try {
-            val appCtx = context.applicationContext
-            if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
-                true
-            } else {
-                FirebaseApp.initializeApp(appCtx) != null
+            FirebaseApp.getApps(appCtx).firstOrNull()?.also {
+                lastInitError = null
+                return it
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Firebase not initialized (missing google-services.json): ${e.message}")
-            false
+
+            FirebaseApp.initializeApp(appCtx)?.also {
+                lastInitError = null
+                return it
+            }
+
+            // Explicit fallback from generated google-services string resources
+            val appId = resolveString(appCtx, "google_app_id")
+            val apiKey = resolveString(appCtx, "google_api_key")
+            val projectId = resolveString(appCtx, "project_id")
+            val gcmSenderId = resolveString(appCtx, "gcm_defaultSenderId")
+            val storageBucket = resolveString(appCtx, "google_storage_bucket")
+
+            if (!appId.isNullOrBlank() && !apiKey.isNullOrBlank() && !projectId.isNullOrBlank()) {
+                val builder = FirebaseOptions.Builder()
+                    .setApplicationId(appId)
+                    .setApiKey(apiKey)
+                    .setProjectId(projectId)
+                if (!gcmSenderId.isNullOrBlank()) {
+                    builder.setGcmSenderId(gcmSenderId)
+                }
+                if (!storageBucket.isNullOrBlank()) {
+                    builder.setStorageBucket(storageBucket)
+                }
+                FirebaseApp.initializeApp(appCtx, builder.build()).also {
+                    lastInitError = null
+                }
+            } else {
+                lastInitError = "موارد Firebase غير مكتملة داخل الحزمة (appId=${!appId.isNullOrBlank()})."
+                Log.w(TAG, lastInitError!!)
+                null
+            }
+        } catch (t: Throwable) {
+            lastInitError = t.localizedMessage ?: t::class.java.simpleName
+            Log.w(TAG, "Firebase initialization fallback error: $lastInitError", t)
+            null
         }
     }
 
+    fun isAvailable(context: Context): Boolean = ensureFirebaseApp(context) != null
+
     fun getFirestore(context: Context): FirebaseFirestore? {
-        if (!isAvailable(context)) return null
+        val app = ensureFirebaseApp(context) ?: return null
         return try {
             val dbId = getFirestoreDatabaseId(context)
-            FirebaseFirestore.getInstance(dbId)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to obtain named Firestore instance", e)
+            FirebaseFirestore.getInstance(app, dbId)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to obtain named Firestore instance", t)
             null
         }
     }
 
     fun getAuth(context: Context): FirebaseAuth? {
-        if (!isAvailable(context)) return null
+        val app = ensureFirebaseApp(context) ?: return null
         return try {
-            FirebaseAuth.getInstance()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to obtain FirebaseAuth", e)
+            FirebaseAuth.getInstance(app)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to obtain FirebaseAuth", t)
             null
         }
     }
 
     fun getStorage(context: Context): FirebaseStorage? {
-        if (!isAvailable(context)) return null
+        val app = ensureFirebaseApp(context) ?: return null
         return try {
-            FirebaseStorage.getInstance()
-        } catch (e: Exception) {
-            Log.w(TAG, "FirebaseStorage unavailable: ${e.message}")
+            FirebaseStorage.getInstance(app)
+        } catch (t: Throwable) {
+            Log.w(TAG, "FirebaseStorage unavailable: ${t.message}")
             null
         }
     }
@@ -61,35 +101,36 @@ object FirebaseSafe {
         if (!isAvailable(context)) return null
         return try {
             FirebaseMessaging.getInstance()
-        } catch (e: Exception) {
-            Log.w(TAG, "FirebaseMessaging unavailable: ${e.message}")
+        } catch (t: Throwable) {
+            Log.w(TAG, "FirebaseMessaging unavailable: ${t.message}")
             null
         }
     }
 
-    fun getDefaultWebClientId(context: Context): String? {
-        return try {
-            val resId = context.resources.getIdentifier(
-                "default_web_client_id",
-                "string",
-                context.packageName
-            )
-            if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun getDefaultWebClientId(context: Context): String? =
+        resolveString(context, "default_web_client_id")
 
-    fun getFirestoreDatabaseId(context: Context): String {
-        return try {
-            val resId = context.resources.getIdentifier(
-                "firestore_database_id",
-                "string",
-                context.packageName
-            )
-            if (resId != 0) context.getString(resId).ifBlank { DEFAULT_DB_ID } else DEFAULT_DB_ID
-        } catch (_: Exception) {
-            DEFAULT_DB_ID
+    fun getFirestoreDatabaseId(context: Context): String =
+        resolveString(context, "firestore_database_id")?.takeIf { it.isNotBlank() } ?: DEFAULT_DB_ID
+
+    private fun resolveString(context: Context, resName: String): String? {
+        val res = context.resources
+        val candidatePackages = listOf(
+            context.packageName,
+            BuildConfig.APPLICATION_ID,
+            "com.example"
+        ).distinct()
+
+        for (pkg in candidatePackages) {
+            try {
+                val resId = res.getIdentifier(resName, "string", pkg)
+                if (resId != 0) {
+                    val value = res.getString(resId).trim()
+                    if (value.isNotBlank()) return value
+                }
+            } catch (_: Throwable) {
+            }
         }
+        return null
     }
 }

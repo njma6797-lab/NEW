@@ -28,10 +28,23 @@ data class RssFeedSource(
     val categoryName: String
 )
 
+private data class CandidateImage(
+    val url: String,
+    val width: Int,
+    val priority: Int
+)
+
 class RssWireClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private val ogEnrichmentClient = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -70,8 +83,26 @@ class RssWireClient {
                 }
             }.awaitAll().flatten()
 
-            all.distinctBy { it.id }
+            val sorted = all.distinctBy { it.id }
                 .sortedByDescending { it.effectivePublishedMs() }
+
+            // Enrich top 16 recent articles if image is missing or looks like a small RSS thumbnail
+            val head = sorted.take(16).map { article ->
+                async {
+                    if (needsHdEnrichment(article.imageUrl) && article.sourceUrl.isNotBlank()) {
+                        val ogImg = fetchHighResOgImage(article.sourceUrl)
+                        if (!ogImg.isNullOrBlank()) {
+                            article.copy(imageUrl = ogImg, originalImageUrl = ogImg)
+                        } else {
+                            article
+                        }
+                    } else {
+                        article
+                    }
+                }
+            }.awaitAll()
+
+            head + sorted.drop(16)
         }
     }
 
@@ -88,7 +119,7 @@ class RssWireClient {
             var link = ""
             var rawDescription = ""
             var pubDate = ""
-            var imageUrl = ""
+            val imageCandidates = mutableListOf<CandidateImage>()
 
             while (eventType != XmlPullParser.END_DOCUMENT && items.size < limit) {
                 when (eventType) {
@@ -100,7 +131,7 @@ class RssWireClient {
                             link = ""
                             rawDescription = ""
                             pubDate = ""
-                            imageUrl = ""
+                            imageCandidates.clear()
                         } else if (insideItem) {
                             when (tag) {
                                 "title" -> title = decodeHtmlEntities(safeNextText(parser)).trim()
@@ -110,8 +141,8 @@ class RssWireClient {
                                 }
                                 "description", "summary", "content:encoded" -> {
                                     val chunk = safeNextText(parser)
-                                    if (imageUrl.isBlank()) {
-                                        extractFirstImageUrl(chunk)?.let { imageUrl = it }
+                                    extractImageUrlsFromHtml(chunk).forEach { cand ->
+                                        imageCandidates.add(cand)
                                     }
                                     if (rawDescription.isBlank() || tag == "description") {
                                         rawDescription = chunk
@@ -122,11 +153,31 @@ class RssWireClient {
                                         pubDate = safeNextText(parser).trim()
                                     }
                                 }
-                                "media:thumbnail", "media:content", "enclosure", "itunes:image" -> {
+                                "media:content", "enclosure", "itunes:image", "media:thumbnail" -> {
                                     val urlAttr = parser.getAttributeValue(null, "url")
                                         ?: parser.getAttributeValue(null, "href")
-                                    if (!urlAttr.isNullOrBlank() && imageUrl.isBlank()) {
-                                        imageUrl = normalizeHttps(urlAttr.trim())
+                                    val mediumAttr = parser.getAttributeValue(null, "medium")?.lowercase(Locale.ROOT)
+                                    val typeAttr = parser.getAttributeValue(null, "type")?.lowercase(Locale.ROOT)
+                                    val isImageTag = tag == "media:thumbnail" ||
+                                        tag == "itunes:image" ||
+                                        mediumAttr == null ||
+                                        mediumAttr == "image" ||
+                                        (typeAttr != null && typeAttr.startsWith("image/"))
+                                    if (!urlAttr.isNullOrBlank() && isImageTag && !isLikelyTrackingPixel(urlAttr)) {
+                                        val w = parser.getAttributeValue(null, "width")?.toIntOrNull() ?: 0
+                                        val priority = when (tag) {
+                                            "media:content" -> 3
+                                            "enclosure" -> 2
+                                            "itunes:image" -> 2
+                                            else -> 1
+                                        }
+                                        imageCandidates.add(
+                                            CandidateImage(
+                                                url = upgradeToHighResImageUrl(urlAttr),
+                                                width = w,
+                                                priority = priority
+                                            )
+                                        )
                                     }
                                 }
                             }
@@ -142,7 +193,7 @@ class RssWireClient {
                                 val inferredCategory = classifyCategory(title, description, feed)
                                 val cleanSummary = description.take(280).ifBlank { title }
                                 val id = "wire_" + sha1Short(link)
-                                val normalizedImage = normalizeHttps(imageUrl)
+                                val bestImage = pickBestCandidateImage(imageCandidates)
                                 items.add(
                                     NewsArticle(
                                         id = id,
@@ -151,8 +202,8 @@ class RssWireClient {
                                         content = "$cleanSummary\n\nللاطلاع على التقرير الكامل من المصدر الأصلي (${feed.sourceName})، يُرجى فتح رابط المصدر أدناه.",
                                         categoryId = inferredCategory.first,
                                         categoryName = inferredCategory.second,
-                                        imageUrl = normalizedImage,
-                                        originalImageUrl = normalizedImage,
+                                        imageUrl = bestImage,
+                                        originalImageUrl = bestImage,
                                         authorName = VERIFIED_JOURNALIST_NAME,
                                         sourceName = feed.sourceName,
                                         sourceUrl = link,
@@ -178,17 +229,136 @@ class RssWireClient {
         return items
     }
 
+    private fun pickBestCandidateImage(candidates: List<CandidateImage>): String {
+        if (candidates.isEmpty()) return ""
+        return candidates
+            .sortedWith(
+                compareByDescending<CandidateImage> { it.width }
+                    .thenByDescending { it.priority }
+            )
+            .first()
+            .url
+    }
+
+    private fun extractImageUrlsFromHtml(html: String): List<CandidateImage> {
+        val regex = Regex("""<img[^>]+src=["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
+        val widthRegex = Regex("""width=["']?(\d{2,4})""", RegexOption.IGNORE_CASE)
+        return regex.findAll(html).mapNotNull { match ->
+            val src = match.groupValues.getOrNull(1)?.trim() ?: return@mapNotNull null
+            if (isLikelyTrackingPixel(src)) return@mapNotNull null
+            val width = widthRegex.find(match.value)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+            if (width in 1..60) return@mapNotNull null
+            CandidateImage(url = upgradeToHighResImageUrl(src), width = width, priority = 0)
+        }.toList()
+    }
+
+    private fun isLikelyTrackingPixel(url: String): Boolean {
+        val lower = url.lowercase(Locale.ROOT)
+        return lower.contains("1x1") ||
+            lower.contains("pixel") ||
+            lower.contains("beacon") ||
+            lower.contains("spacer") ||
+            lower.endsWith(".svg")
+    }
+
+    internal fun upgradeToHighResImageUrl(rawUrl: String): String {
+        var url = normalizeHttps(rawUrl)
+        if (url.isBlank()) return ""
+
+        // BBC News CDN: ichef.bbci.co.uk/ace/ws/240/... or /news/320/... -> 1024
+        if (url.contains("ichef.bbci.co.uk", ignoreCase = true)) {
+            url = url.replace(
+                Regex("""/(ws|news|standard|cps)/(\d{2,3})/"""),
+                "/$1/1024/"
+            )
+        }
+
+        // Sky News Arabia CDN: /images/v1/2026/12/09/1760000/300/169/1760000.jpg -> /1200/675/1760000.jpg
+        if (url.contains("skynewsarabia.com", ignoreCase = true)) {
+            url = url.replace(
+                Regex("""/([1-9]\d{2})/(\d{2,3})/([^/?#]+\.(?:jpg|jpeg|png|webp))""", RegexOption.IGNORE_CASE),
+                "/1200/675/$3"
+            )
+            url = url.replace(Regex("""([?&])(w|width)=\d{2,3}(&|$)"""), "$1$2=1200$3")
+        }
+
+        // France 24 / RFI CDN: s.france24.com/.../w:400/... -> w:1280
+        if (url.contains("france24.com", ignoreCase = true)) {
+            url = url.replace(Regex("""/w:\d{2,3}/"""), "/w:1280/")
+            url = url.replace(Regex("""([?&])w=\d{2,3}(&|$)"""), "$1w=1280$2")
+        }
+
+        // DW Arabic CDN: static.dw.com/image/12345_302.jpg -> _605.jpg
+        if (url.contains("dw.com", ignoreCase = true)) {
+            url = url.replace(
+                Regex("""_(?:10[0-9]|20[0-9]|30[0-9]|40[0-9])\.(jpg|jpeg|png|webp)""", RegexOption.IGNORE_CASE),
+                "_605.$1"
+            )
+        }
+
+        // Generic small width query parameter upgrades (?w=300 or ?width=320)
+        url = url.replace(Regex("""([?&])(w|width)=([1-4]\d{2})(\b)"""), "$1$2=1200$4")
+
+        return url
+    }
+
+    private fun needsHdEnrichment(imageUrl: String): Boolean {
+        if (imageUrl.isBlank()) return true
+        val lower = imageUrl.lowercase(Locale.ROOT)
+        return lower.contains("/150/") ||
+            lower.contains("/200/") ||
+            lower.contains("/240/") ||
+            lower.contains("/300/") ||
+            lower.contains("/320/") ||
+            lower.contains("thumb")
+    }
+
+    private fun fetchHighResOgImage(articleUrl: String): String? {
+        return try {
+            val req = Request.Builder()
+                .url(normalizeHttps(articleUrl))
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                )
+                .header("Accept", "text/html,application/xhtml+xml")
+                .build()
+            ogEnrichmentClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val reader = resp.body?.charStream() ?: return null
+                val buf = CharArray(49152)
+                val read = reader.read(buf)
+                if (read <= 0) return null
+                val headSnippet = String(buf, 0, read)
+                extractMetaImageFromHtml(headSnippet)?.let(::upgradeToHighResImageUrl)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun extractMetaImageFromHtml(html: String): String? {
+        val patterns = listOf(
+            Regex("""<meta[^>]+(?:property|name)=["']og:image:secure_url["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:image["']""", RegexOption.IGNORE_CASE),
+            Regex("""<meta[^>]+(?:property|name)=["']twitter:image(?::src)?["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        )
+        for (pattern in patterns) {
+            val found = pattern.find(html)?.groupValues?.getOrNull(1)?.trim()
+            if (!found.isNullOrBlank() && !isLikelyTrackingPixel(found)) {
+                return found
+            }
+        }
+        return null
+    }
+
     private fun safeNextText(parser: XmlPullParser): String {
         return try {
             parser.nextText()
         } catch (_: Exception) {
             ""
         }
-    }
-
-    private fun extractFirstImageUrl(html: String): String? {
-        val match = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
-        return match?.groupValues?.getOrNull(1)?.trim()?.let(::normalizeHttps)
     }
 
     private fun normalizeHttps(url: String): String {

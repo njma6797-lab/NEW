@@ -1,12 +1,14 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,15 +32,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.FormatLineSpacing
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
@@ -57,7 +67,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,29 +77,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.local.ImageQualityMode
 import com.example.data.local.UserPreferences
 import com.example.data.model.AuthUserSession
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.NegmBrandLogo
 import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.VerifiedJournalistBadge
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
+import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
+import com.example.util.DateFormatters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -96,9 +119,18 @@ fun SettingsScreen(
     preferences: UserPreferences,
     categories: List<NewsCategory>,
     isFirebaseConfigured: Boolean,
+    isRefreshing: Boolean = false,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onToggleAmoledBlack: (Boolean) -> Unit = {},
     onSelectFontScale: (FontScaleOption) -> Unit,
     onSelectFontStyle: (ArabicFontOption) -> Unit = {},
+    onSelectLineSpacing: (LineSpacingOption) -> Unit = {},
+    onSelectImageQuality: (ImageQualityMode) -> Unit = {},
+    onToggleShowSummaries: (Boolean) -> Unit = {},
+    onToggleAutoSync: (Boolean) -> Unit = {},
+    onSyncNow: () -> Unit = {},
+    onComputeCacheSizeBytes: () -> Long = { 0L },
+    onClearImageCache: (onCleared: () -> Unit) -> Unit = { it() },
     onToggleNotifications: (Boolean) -> Unit,
     onToggleFavoriteCategory: (String) -> Unit,
     onSignOut: () -> Unit,
@@ -108,6 +140,11 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isSigningIn by remember { mutableStateOf(false) }
+    var cacheSizeBytes by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(Unit) {
+        cacheSizeBytes = withContext(Dispatchers.IO) { onComputeCacheSizeBytes() }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -125,27 +162,57 @@ fun SettingsScreen(
                 .widthIn(max = 820.dp)
                 .testTag("settings_screen"),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Google Sign-In / Profile Card
+            // 1. Account & Cloud Sync Card
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (session == null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "تسجيل الدخول الاختياري وحساب القارئ",
+                                text = "حساب القارئ والمزامنة السحابية",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
+                            Surface(
+                                color = if (isFirebaseConfigured) NegmLiveEmerald.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudDone,
+                                        contentDescription = null,
+                                        tint = if (isFirebaseConfigured) NegmLiveEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (isFirebaseConfigured) "السحابة نشطة" else "تصفح مباشر",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isFirebaseConfigured) NegmLiveEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        if (session == null) {
                             Text(
-                                text = "التطبيق يعمل 100% أونلاين ودون تسجيل دخول إلزامي. يمكنك تسجيل الدخول اختيارياً عبر Google لمزامنة محفوظاتك، التعليقات، أو دخول لوحة المالك.",
+                                text = "يمكنك قراءة كافة الأخبار أونلاين دون تسجيل دخول. سجل الدخول اختيارياً بحساب Google لمزامنة محفوظاتك، التعليقات، أو فتح لوحة تحكم المالك.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -157,7 +224,7 @@ fun SettingsScreen(
                                         scope = scope,
                                         onAuthSuccess = {
                                             isSigningIn = false
-                                            onAuthFeedback("مرحباً بك في NEGM NEWS")
+                                            onAuthFeedback("تم تسجيل الدخول بنجاح — مرحباً بك في NEGM NEWS")
                                         },
                                         onAuthError = { err ->
                                             isSigningIn = false
@@ -194,7 +261,7 @@ fun SettingsScreen(
                                         model = session.photoUrl,
                                         contentDescription = session.displayName,
                                         modifier = Modifier
-                                            .size(52.dp)
+                                            .size(54.dp)
                                             .clip(CircleShape),
                                         contentScale = ContentScale.Crop
                                     )
@@ -202,7 +269,7 @@ fun SettingsScreen(
                                     Surface(
                                         color = NegmCrimson,
                                         shape = CircleShape,
-                                        modifier = Modifier.size(52.dp)
+                                        modifier = Modifier.size(54.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(Icons.Default.Person, contentDescription = null, tint = NegmWhite)
@@ -257,14 +324,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-
-                        if (!isFirebaseConfigured) {
-                            Text(
-                                text = "ملاحظة: ملف google-services.json غير مضمّن في هذه النسخة، لذا تعمل المزايا المحلية بدون مصادقة سحابية.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }
@@ -312,16 +371,17 @@ fun SettingsScreen(
                 }
             }
 
-            // Appearance & Reading Preferences
+            // 2. Reading & Arabic Font Studio
             item {
-                SectionHeaderRow(title = "المظهر وتفضيلات القراءة")
+                SectionHeaderRow(title = "استوديو القراءة والخطوط", badge = preferences.fontStyle.arabicName)
                 Spacer(Modifier.height(6.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        // Dark mode switch
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -329,7 +389,10 @@ fun SettingsScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.DarkMode, contentDescription = null, tint = NegmCrimson)
-                                Text("الوضع الليلي الداكن", style = MaterialTheme.typography.titleSmall)
+                                Column {
+                                    Text("الوضع الليلي الداكن", style = MaterialTheme.typography.titleSmall)
+                                    Text("تباين مريح للقراءة الليلية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             Switch(
                                 checked = preferences.darkTheme,
@@ -338,58 +401,177 @@ fun SettingsScreen(
                             )
                         }
 
+                        if (preferences.darkTheme) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black)
+                                    )
+                                    Column {
+                                        Text("وضع AMOLED الأسود النقي", style = MaterialTheme.typography.titleSmall)
+                                        Text("خلفية سوداء بالكامل لتوفير البطارية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Switch(
+                                    checked = preferences.amoledBlack,
+                                    onCheckedChange = onToggleAmoledBlack,
+                                    modifier = Modifier.testTag("amoled_mode_switch")
+                                )
+                            }
+                        }
+
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Font Selection + Live Newspaper Preview
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.FontDownload, contentDescription = null, tint = NegmCrimson)
                                 Column {
                                     Text("نوع الخط العربي", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "اختر من خطوط القاهرة، الرقعة، النسخ، الأميري، والكوفي",
+                                        text = "اختر من 8 خطوط عربية أصلية (القاهرة، الرقعة، النسخ، الأميري، الكوفي، تجوال)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
+
+                            // Live interactive newspaper preview card
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("font_live_preview_card")
                             ) {
-                                Text(
-                                    text = "نجم نيوز • الصحفي الموثق Mohamed negm — تغطية إخبارية عاجلة مباشر على مدار الساعة",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = preferences.fontStyle.fontFamily),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(12.dp)
-                                )
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ArabicFontOption.entries.forEach { fontOpt ->
-                                    FilterChip(
-                                        selected = preferences.fontStyle == fontOpt,
-                                        onClick = { onSelectFontStyle(fontOpt) },
-                                        label = {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(color = NegmCrimson, shape = RoundedCornerShape(6.dp)) {
                                             Text(
-                                                text = fontOpt.arabicName,
-                                                fontFamily = fontOpt.fontFamily
+                                                text = "معاينة مباشرة",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NegmWhite,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = NegmCrimson,
-                                            selectedLabelColor = NegmWhite
-                                        ),
-                                        modifier = Modifier.testTag("font_style_chip_${fontOpt.name}")
+                                        }
+                                        Text(
+                                            text = "${preferences.fontStyle.arabicName} • ${preferences.fontScale.label}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = "تغطية خاصة: انطلاق قمة التكنولوجيا والاقتصاد العربي بمشاركة دولية واسعة",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
+                                    VerifiedJournalistBadge(
+                                        journalistName = VERIFIED_JOURNALIST_NAME,
+                                        compact = false
+                                    )
+                                    Text(
+                                        text = "هكذا سيظهر نص الأخبار والتقارير التحليلية داخل التطبيق بالخط وحجم القراءة وتباعد الأسطر الذي اخترته.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            // Visual 2-column Font Grid with authentic calligraphy previews
+                            val fontRows = remember { ArabicFontOption.entries.chunked(2) }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                fontRows.forEach { rowFonts ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowFonts.forEach { fontOpt ->
+                                            val selected = preferences.fontStyle == fontOpt
+                                            Surface(
+                                                color = if (selected) NegmCrimson.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                shape = RoundedCornerShape(12.dp),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.5.dp else 1.dp,
+                                                    color = if (selected) NegmCrimson else MaterialTheme.colorScheme.outline
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { onSelectFontStyle(fontOpt) }
+                                                    .testTag("font_style_chip_${fontOpt.name}")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = fontOpt.arabicName,
+                                                            fontFamily = fontOpt.fontFamily,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = (15f * fontOpt.opticalScale).sp,
+                                                            color = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (selected) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.CheckCircle,
+                                                                contentDescription = "مختار",
+                                                                tint = NegmCrimson,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = fontOpt.samplePhrase,
+                                                        fontFamily = fontOpt.fontFamily,
+                                                        fontSize = (13f * fontOpt.opticalScale).sp,
+                                                        lineHeight = (19f * fontOpt.opticalScale * fontOpt.lineHeightRatio).sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = fontOpt.description,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (rowFonts.size == 1) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
                                 }
                             }
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
+                        // Font Size Chips
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.FormatSize, contentDescription = null, tint = NegmCrimson)
@@ -404,7 +586,8 @@ fun SettingsScreen(
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = NegmCrimson,
                                             selectedLabelColor = NegmWhite
-                                        )
+                                        ),
+                                        modifier = Modifier.testTag("font_scale_chip_${opt.name}")
                                     )
                                 }
                             }
@@ -412,23 +595,187 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
+                        // Line Spacing Chips
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.FormatLineSpacing, contentDescription = null, tint = NegmCrimson)
+                                Text("تباعد الأسطر", style = MaterialTheme.typography.titleSmall)
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LineSpacingOption.entries.forEach { opt ->
+                                    FilterChip(
+                                        selected = preferences.lineSpacing == opt,
+                                        onClick = { onSelectLineSpacing(opt) },
+                                        label = { Text(opt.label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NegmCrimson,
+                                            selectedLabelColor = NegmWhite
+                                        ),
+                                        modifier = Modifier.testTag("line_spacing_chip_${opt.name}")
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                        // Show Article Summary in Feed Switch
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Icons.Default.Sync, contentDescription = null, tint = NegmLiveEmerald)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Article, contentDescription = null, tint = NegmCrimson)
                                 Column {
-                                    Text("المزامنة التلقائية أونلاين", style = MaterialTheme.typography.titleSmall)
+                                    Text("إظهار الملخص في البطاقات", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "جلب أخبار الواقع تلقائياً كل 15 دقيقة",
+                                        text = "عرض مقتطف مختصر أسفل عنوان الخبر",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            Text("كل 15 دقيقة", style = MaterialTheme.typography.labelLarge, color = NegmLiveEmerald)
+                            Switch(
+                                checked = preferences.showSummariesInFeed,
+                                onCheckedChange = onToggleShowSummaries,
+                                modifier = Modifier.testTag("show_summaries_switch")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Image Quality, Online Sync & Cache Control
+            item {
+                SectionHeaderRow(title = "جودة الصور والمزامنة أونلاين")
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.HighQuality, contentDescription = null, tint = NegmCrimson)
+                                Column {
+                                    Text("دقة وجودة عرض الصور", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = preferences.imageQuality.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ImageQualityMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = preferences.imageQuality == mode,
+                                        onClick = { onSelectImageQuality(mode) },
+                                        label = { Text(mode.label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NegmCrimson,
+                                            selectedLabelColor = NegmWhite
+                                        ),
+                                        modifier = Modifier.testTag("image_quality_chip_${mode.name}")
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                        // Auto-sync every 15 minutes
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Sync, contentDescription = null, tint = NegmLiveEmerald)
+                                Column {
+                                    Text("المزامنة التلقائية كل 15 دقيقة", style = MaterialTheme.typography.titleSmall)
+                                    val lastSyncText = if (preferences.lastSyncEpochMs > 0L) {
+                                        "آخر تحديث: ${DateFormatters.formatRelativeArabic(preferences.lastSyncEpochMs)}"
+                                    } else {
+                                        "جلب أخبار الواقع والوكالات تلقائياً"
+                                    }
+                                    Text(
+                                        text = lastSyncText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = preferences.autoSyncEnabled,
+                                onCheckedChange = onToggleAutoSync,
+                                modifier = Modifier.testTag("auto_sync_switch")
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onSyncNow,
+                            enabled = !isRefreshing,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_sync_now_btn")
+                        ) {
+                            if (isRefreshing) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NegmCrimson)
+                                Spacer(Modifier.width(8.dp))
+                                Text("جاري جلب أحدث الأخبار...")
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("مزامنة الأخبار والصور عالية الدقة الآن", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                        // Image Cache cleaner
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CleaningServices, contentDescription = null, tint = NegmCrimson)
+                                Column {
+                                    Text("ذاكرة الصور المؤقتة", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = "المساحة المستخدمة: ${formatSizeMb(cacheSizeBytes)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onClearImageCache {
+                                        cacheSizeBytes = 0L
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("clear_cache_btn")
+                            ) {
+                                Text("مسح الكاش")
+                            }
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -455,7 +802,8 @@ fun SettingsScreen(
                                     } else {
                                         onToggleNotifications(enable)
                                     }
-                                }
+                                },
+                                modifier = Modifier.testTag("notifications_switch")
                             )
                         }
 
@@ -476,7 +824,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Favorite Categories
+            // 4. Favorite Categories
             item {
                 SectionHeaderRow(title = "الأقسام المفضلة")
                 Spacer(Modifier.height(6.dp))
@@ -499,25 +847,36 @@ fun SettingsScreen(
                 }
             }
 
-            // About, Contact, Legal, Version
+            // 5. About, Share, Contact, Legal, Version
             item {
-                SectionHeaderRow(title = "عن نجم نيوز والقانونية")
+                SectionHeaderRow(title = "عن نجم نيوز والدعم والقانونية")
                 Spacer(Modifier.height(6.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ) {
                     Column {
                         SettingsLinkRow("إعدادات الإشعارات التفصيلية", Icons.Default.Notifications) {
                             onNavigate(NegmRoutes.NOTIFICATIONS)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsLinkRow("مشاركة تطبيق NEGM NEWS", Icons.Default.Share) {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "تابع أحدث الأخبار العربية والعالمية العاجلة لحظة بلحظة عبر تطبيق NEGM NEWS | نجم نيوز:\nhttps://negmnews.app/"
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "مشاركة نجم نيوز"))
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         SettingsLinkRow("من نحن", Icons.Default.Info) {
                             onNavigate(NegmRoutes.ABOUT)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        SettingsLinkRow("تواصل معنا", Icons.Default.Mail) {
+                        SettingsLinkRow("تواصل معنا ($OWNER_EMAIL)", Icons.Default.Mail) {
                             onNavigate(NegmRoutes.CONTACT)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -545,6 +904,12 @@ fun SettingsScreen(
     }
 }
 
+private fun formatSizeMb(bytes: Long): String {
+    if (bytes <= 0L) return "0.0 ميجابايت"
+    val mb = bytes / (1024.0 * 1024.0)
+    return String.format(Locale.US, "%.1f ميجابايت", mb)
+}
+
 @Composable
 private fun SettingsLinkRow(
     title: String,
@@ -559,9 +924,13 @@ private fun SettingsLinkRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
             Icon(icon, contentDescription = null, tint = NegmCrimson)
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }

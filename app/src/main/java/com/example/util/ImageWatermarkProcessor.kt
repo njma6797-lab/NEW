@@ -67,17 +67,17 @@ object ImageWatermarkProcessor {
             val watermarkedDir = File(context.filesDir, "negm_watermarked").apply { mkdirs() }
 
             val originalFile = File(originalsDir, "orig_$id.jpg")
-            val decodedOriginal = decodeSampledBitmap(rawBytes, maxDimension = 1600)
+            val decodedOriginal = decodeSampledBitmap(rawBytes, maxDimension = 2048)
                 ?: error("تعذر معالجة بيانات الصورة.")
 
             FileOutputStream(originalFile).use { out ->
-                decodedOriginal.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                decodedOriginal.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
 
             val watermarkedBitmap = applyNegmWatermark(context, decodedOriginal)
             val watermarkedFile = File(watermarkedDir, "wm_$id.jpg")
             FileOutputStream(watermarkedFile).use { out ->
-                watermarkedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                watermarkedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
 
             if (watermarkedBitmap !== decodedOriginal) {
@@ -114,7 +114,10 @@ object ImageWatermarkProcessor {
             }
             val request = Request.Builder()
                 .url(normalizedUrl)
-                .header("User-Agent", "NEGM-NEWS-Android/1.0")
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                )
                 .build()
             val rawBytes = httpClient.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) error("تعذر تحميل الصورة من الرابط (HTTP ${resp.code})")
@@ -129,17 +132,17 @@ object ImageWatermarkProcessor {
             val watermarkedDir = File(context.filesDir, "negm_watermarked").apply { mkdirs() }
 
             val originalFile = File(originalsDir, "orig_$id.jpg")
-            val decodedOriginal = decodeSampledBitmap(rawBytes, maxDimension = 1600)
+            val decodedOriginal = decodeSampledBitmap(rawBytes, maxDimension = 2048)
                 ?: error("الرابط لا يشير إلى صورة صالحة.")
 
             FileOutputStream(originalFile).use { out ->
-                decodedOriginal.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                decodedOriginal.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
 
             val watermarkedBitmap = applyNegmWatermark(context, decodedOriginal)
             val watermarkedFile = File(watermarkedDir, "wm_$id.jpg")
             FileOutputStream(watermarkedFile).use { out ->
-                watermarkedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                watermarkedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
 
             if (watermarkedBitmap !== decodedOriginal) {
@@ -182,10 +185,16 @@ object ImageWatermarkProcessor {
                     }
                 }
                 imageUrl.startsWith("http://") || imageUrl.startsWith("https://") -> {
-                    val request = Request.Builder().url(imageUrl).build()
+                    val request = Request.Builder()
+                        .url(imageUrl)
+                        .header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                        )
+                        .build()
                     httpClient.newCall(request).execute().use { resp ->
                         if (resp.isSuccessful) {
-                            resp.body?.bytes()?.let { decodeSampledBitmap(it, 1280) }
+                            resp.body?.bytes()?.let { decodeSampledBitmap(it, 1920) }
                         } else null
                     }
                 }
@@ -197,7 +206,7 @@ object ImageWatermarkProcessor {
             val safeId = articleId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(40).ifBlank { "article" }
             val outFile = File(sharedDir, "negm_share_$safeId.jpg")
             FileOutputStream(outFile).use { out ->
-                watermarked.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                watermarked.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
             if (watermarked !== bitmap) watermarked.recycle()
             bitmap.recycle()

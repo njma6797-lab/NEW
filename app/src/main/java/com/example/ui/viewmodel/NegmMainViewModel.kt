@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil.imageLoader
+import com.example.data.local.ImageQualityMode
 import com.example.data.local.PreferencesStore
 import com.example.data.local.UserPreferences
 import com.example.data.model.AppNotification
@@ -23,10 +25,12 @@ import com.example.data.repository.NewsRepository
 import com.example.data.repository.UserRepository
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
+import com.example.ui.theme.LineSpacingOption
 import com.example.util.DateFormatters
 import com.example.util.ProcessedWatermarkResult
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +43,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 enum class SearchSortMode(val label: String) {
     LATEST("الأحدث"),
@@ -139,16 +145,25 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             while (isActive) {
                 delay(NewsSyncScheduler.REFRESH_INTERVAL_MS)
-                performOnlineRefresh(showSpinner = false)
+                if (preferences.value.autoSyncEnabled) {
+                    performOnlineRefresh(showSpinner = false)
+                }
             }
         }
     }
 
-    private suspend fun performOnlineRefresh(showSpinner: Boolean) {
+    private suspend fun performOnlineRefresh(showSpinner: Boolean, notifyOnDone: Boolean = false) {
         if (showSpinner) _isRefreshing.value = true
         val res = newsRepository.refreshLiveWireNews()
-        res.onSuccess {
+        res.onSuccess { count ->
             preferencesStore.setLastSyncEpochMs(System.currentTimeMillis())
+            if (notifyOnDone) {
+                _statusMessage.value = "تم تحديث $count خبرًا من المصادر الرسمية الحية"
+            }
+        }.onFailure {
+            if (notifyOnDone) {
+                _statusMessage.value = "تعذر الاتصال بالمصادر الحية حالياً"
+            }
         }
         if (showSpinner) _isRefreshing.value = false
     }
@@ -181,9 +196,9 @@ class NegmMainViewModel @JvmOverloads constructor(
         auth.addAuthStateListener(listener)
     }
 
-    fun refreshNewsFeed() {
+    fun refreshNewsFeed(notifyOnDone: Boolean = false) {
         viewModelScope.launch {
-            performOnlineRefresh(showSpinner = true)
+            performOnlineRefresh(showSpinner = true, notifyOnDone = notifyOnDone)
         }
     }
 
@@ -258,12 +273,69 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch { preferencesStore.setDarkTheme(enabled) }
     }
 
+    fun setAmoledBlack(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAmoledBlack(enabled) }
+    }
+
     fun setFontScale(option: FontScaleOption) {
         viewModelScope.launch { preferencesStore.setFontScale(option) }
     }
 
     fun setFontStyle(option: ArabicFontOption) {
         viewModelScope.launch { preferencesStore.setFontStyle(option) }
+    }
+
+    fun setLineSpacing(option: LineSpacingOption) {
+        viewModelScope.launch { preferencesStore.setLineSpacing(option) }
+    }
+
+    fun setImageQuality(mode: ImageQualityMode) {
+        viewModelScope.launch {
+            preferencesStore.setImageQuality(mode)
+            _statusMessage.value = "تم ضبط جودة الصور على: ${mode.label}"
+        }
+    }
+
+    fun setShowSummariesInFeed(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowSummariesInFeed(enabled) }
+    }
+
+    fun setAutoSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setAutoSyncEnabled(enabled)
+            if (enabled) {
+                NewsSyncScheduler.schedulePeriodicSync(getApplication())
+            } else {
+                NewsSyncScheduler.cancelPeriodicSync(getApplication())
+            }
+        }
+    }
+
+    fun computeImageCacheSizeBytes(): Long {
+        val app = getApplication<Application>()
+        val imgDir = File(app.cacheDir, "negm_image_cache")
+        val sharedDir = File(app.cacheDir, "shared")
+        return dirSize(imgDir) + dirSize(sharedDir)
+    }
+
+    private fun dirSize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    fun clearImageCache(onCleared: () -> Unit = {}) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                runCatching {
+                    app.imageLoader.memoryCache?.clear()
+                    app.imageLoader.diskCache?.clear()
+                }
+                runCatching { File(app.cacheDir, "shared").deleteRecursively() }
+            }
+            _statusMessage.value = "تم مسح ذاكرة الصور المؤقتة بنجاح"
+            onCleared()
+        }
     }
 
     fun toggleFavoriteCategory(categoryId: String) {

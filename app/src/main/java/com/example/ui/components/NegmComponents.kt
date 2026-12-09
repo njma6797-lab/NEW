@@ -33,12 +33,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -63,27 +65,36 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.R
+import com.example.data.local.ImageQualityMode
+import com.example.data.model.AuthUserSession
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.LocalImageQualityMode
+import com.example.ui.theme.LocalShowSummariesInFeed
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmCrimsonDeep
 import com.example.ui.theme.NegmGoldAccent
@@ -168,10 +179,12 @@ fun NegmBrandLogo(
 fun NegmTopAppBar(
     pageTitle: String? = null,
     showBack: Boolean = false,
+    session: AuthUserSession? = null,
     onBackClick: () -> Unit = {},
     onLogoClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
     onNotificationsClick: () -> Unit = {},
+    onAccountClick: () -> Unit = {},
     unreadNotificationsCount: Int = 0
 ) {
     Surface(
@@ -183,7 +196,7 @@ fun NegmTopAppBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(60.dp)
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -214,14 +227,14 @@ fun NegmTopAppBar(
                             .testTag("brand_logo_header")
                     )
                     if (!pageTitle.isNullOrBlank()) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(4.dp))
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
                                 .height(20.dp)
                                 .background(MaterialTheme.colorScheme.outline)
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = pageTitle,
                             style = MaterialTheme.typography.titleMedium,
@@ -233,7 +246,10 @@ fun NegmTopAppBar(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     IconButton(
                         onClick = onSearchClick,
                         modifier = Modifier
@@ -268,6 +284,88 @@ fun NegmTopAppBar(
                                     .clip(CircleShape)
                                     .background(NegmCrimson)
                             )
+                        }
+                    }
+
+                    // Prominent optional Sign-In / Profile button
+                    if (session == null) {
+                        Surface(
+                            color = NegmCrimson.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .clickable(onClick = onAccountClick)
+                                .testTag("top_account_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = if (pageTitle == null) 10.dp else 8.dp,
+                                    vertical = 6.dp
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountCircle,
+                                    contentDescription = "تسجيل الدخول",
+                                    tint = NegmCrimson,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                if (pageTitle == null) {
+                                    Text(
+                                        text = "دخول",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NegmCrimson
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = onAccountClick)
+                                .padding(4.dp)
+                                .testTag("top_account_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (session.photoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = session.photoUrl,
+                                    contentDescription = "حسابي: ${session.displayName}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, if (session.isAdminVerified) NegmLiveEmerald else NegmCrimson, CircleShape)
+                                )
+                            } else {
+                                Surface(
+                                    color = if (session.isAdminVerified) NegmLiveEmerald else NegmCrimson,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Person,
+                                            contentDescription = "الملف الشخصي",
+                                            tint = NegmWhite,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (session.isAdminVerified) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(NegmLiveEmerald)
+                                        .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                )
+                            }
                         }
                     }
                 }
@@ -437,6 +535,29 @@ fun NegmNewsImage(
     modifier: Modifier = Modifier,
     showWatermarkChip: Boolean = true
 ) {
+    val context = LocalContext.current
+    val qualityMode = LocalImageQualityMode.current
+    val imageRequest = remember(imageUrl, qualityMode) {
+        val builder = ImageRequest.Builder(context)
+            .data(imageUrl)
+            .allowHardware(true)
+            .crossfade(200)
+        when (qualityMode) {
+            ImageQualityMode.HIGH -> builder.size(Size.ORIGINAL)
+            ImageQualityMode.BALANCED -> builder.size(960, 720)
+            ImageQualityMode.DATA_SAVER -> builder.size(560, 420)
+        }
+        builder.build()
+    }
+
+    val shimmerTransition = rememberInfiniteTransition(label = "imgShimmer")
+    val shimmerAlpha by shimmerTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse),
+        label = "imgShimmerAlpha"
+    )
+
     Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (imageUrl.isBlank()) {
             Image(
@@ -447,10 +568,18 @@ fun NegmNewsImage(
             )
         } else {
             SubcomposeAsyncImage(
-                model = imageUrl,
+                model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
                 modifier = Modifier.fillMaxSize(),
+                loading = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = shimmerAlpha))
+                    )
+                },
                 error = {
                     Image(
                         painter = painterResource(id = R.drawable.img_news_fallback),
@@ -464,22 +593,23 @@ fun NegmNewsImage(
 
         if (showWatermarkChip) {
             Surface(
-                color = Color(0xCC0B0D11),
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(0.5.dp, NegmWhite.copy(alpha = 0.25f)),
+                color = Color(0xD90E1117),
+                shape = RoundedCornerShape(7.dp),
+                border = BorderStroke(0.8.dp, NegmWhite.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     NegmStarEmblem(size = 11.dp)
                     Text(
                         text = "NEGM NEWS • نجم نيوز",
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = NegmWhite
                     )
                 }
@@ -564,7 +694,9 @@ fun NewsHeroCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0x990B0D11), Color(0xEE0B0D11))
+                                0.0f to Color.Transparent,
+                                0.62f to Color(0x330B0D11),
+                                1.0f to Color(0xCC0B0D11)
                             )
                         )
                 )
@@ -608,7 +740,7 @@ fun NewsHeroCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (article.summary.isNotBlank()) {
+                if (LocalShowSummariesInFeed.current && article.summary.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = article.summary,
@@ -743,6 +875,16 @@ fun NewsListCard(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                if (LocalShowSummariesInFeed.current && article.summary.isNotBlank() && article.summary != article.title) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = article.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 VerifiedJournalistBadge(
                     journalistName = article.verifiedJournalistDisplay(),

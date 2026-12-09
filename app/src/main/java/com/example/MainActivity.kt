@@ -7,14 +7,27 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -39,6 +55,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.NegmBottomBar
+import com.example.ui.components.NegmBrandLogo
 import com.example.ui.components.NegmTopAppBar
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.screens.AboutScreen
@@ -57,6 +74,7 @@ import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.NegmMainViewModel
 import com.example.util.ShareHelper
 
@@ -74,8 +92,12 @@ class MainActivity : ComponentActivity() {
 
             NEGMNEWSTheme(
                 darkTheme = prefs.darkTheme,
+                amoledBlack = prefs.amoledBlack,
                 fontScale = prefs.fontScale,
-                fontOption = prefs.fontStyle
+                fontOption = prefs.fontStyle,
+                lineSpacing = prefs.lineSpacing,
+                imageQuality = prefs.imageQuality,
+                showSummariesInFeed = prefs.showSummariesInFeed
             ) {
                 NegmNewsAppRoot(
                     viewModel = viewModel,
@@ -93,6 +115,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NegmNewsAppRoot(
     viewModel: NegmMainViewModel,
@@ -103,6 +126,8 @@ fun NegmNewsAppRoot(
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showSignInSheet by remember { mutableStateOf(false) }
+    var isSigningInModal by remember { mutableStateOf(false) }
 
     val session by viewModel.session.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
@@ -227,10 +252,18 @@ fun NegmNewsAppRoot(
             NegmTopAppBar(
                 pageTitle = pageTitle,
                 showBack = showBack,
+                session = session,
                 onBackClick = { navController.popBackStack() },
                 onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
                 onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
                 onNotificationsClick = { navigateSingleTop(NegmRoutes.NOTIFICATIONS) },
+                onAccountClick = {
+                    if (session == null) {
+                        showSignInSheet = true
+                    } else {
+                        navigateSingleTop(NegmRoutes.PROFILE)
+                    }
+                },
                 unreadNotificationsCount = notifications.size
             )
         },
@@ -415,7 +448,7 @@ fun NegmNewsAppRoot(
                         onDeleteComment = viewModel::deleteComment,
                         onOpenArticle = openArticle,
                         onOpenCategory = { navigateSingleTop(NegmRoutes.categoryDetail(it)) },
-                        onNavigateToLogin = { navigateBottomTab(NegmRoutes.SETTINGS) }
+                        onNavigateToLogin = { showSignInSheet = true }
                     )
                 }
             }
@@ -446,7 +479,7 @@ fun NegmNewsAppRoot(
                         )
                         viewModel.toggleBookmark(fallback)
                     },
-                    onNavigateToSettings = { navigateBottomTab(NegmRoutes.SETTINGS) }
+                    onNavigateToSettings = { showSignInSheet = true }
                 )
             }
 
@@ -466,9 +499,18 @@ fun NegmNewsAppRoot(
                     preferences = preferences,
                     categories = categories,
                     isFirebaseConfigured = viewModel.isFirebaseConfigured,
+                    isRefreshing = isRefreshing,
                     onToggleDarkTheme = viewModel::setDarkTheme,
+                    onToggleAmoledBlack = viewModel::setAmoledBlack,
                     onSelectFontScale = viewModel::setFontScale,
                     onSelectFontStyle = viewModel::setFontStyle,
+                    onSelectLineSpacing = viewModel::setLineSpacing,
+                    onSelectImageQuality = viewModel::setImageQuality,
+                    onToggleShowSummaries = viewModel::setShowSummariesInFeed,
+                    onToggleAutoSync = viewModel::setAutoSyncEnabled,
+                    onSyncNow = { viewModel.refreshNewsFeed(notifyOnDone = true) },
+                    onComputeCacheSizeBytes = viewModel::computeImageCacheSizeBytes,
+                    onClearImageCache = { cb -> viewModel.clearImageCache(cb) },
                     onToggleNotifications = viewModel::setNotificationsEnabled,
                     onToggleFavoriteCategory = viewModel::toggleFavoriteCategory,
                     onSignOut = { viewModel.signOut(context) },
@@ -577,6 +619,75 @@ fun NegmNewsAppRoot(
                         "يُحظر نشر أو محاولة تعديل المحتوى الإداري إلا من قبل الإدارة المخولة عبر نظام الصلاحيات الرسمي."
                     )
                 )
+            }
+        }
+    }
+
+    if (showSignInSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { if (!isSigningInModal) showSignInSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NegmBrandLogo()
+                Text(
+                    text = "تسجيل الدخول عبر Google",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "التصفح مفتوح بالكامل أونلاين دون قيود. يمنحك تسجيل الدخول الاختياري مزامنة المحفوظات بين أجهزتك، المشاركة بالتعليقات، ودخول لوحة تحكم المالك.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = {
+                        isSigningInModal = true
+                        GoogleAuthManager.signInInteractive(
+                            context = context,
+                            scope = scope,
+                            onAuthSuccess = {
+                                isSigningInModal = false
+                                showSignInSheet = false
+                                viewModel.postStatusMessage("مرحباً بك في NEGM NEWS")
+                            },
+                            onAuthError = { err ->
+                                isSigningInModal = false
+                                showSignInSheet = false
+                                viewModel.postStatusMessage(err)
+                            },
+                            onAuthCancelled = {
+                                isSigningInModal = false
+                            }
+                        )
+                    },
+                    enabled = !isSigningInModal,
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("modal_google_sign_in_btn")
+                ) {
+                    if (isSigningInModal) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = NegmWhite, strokeWidth = 2.dp)
+                    } else {
+                        Text("المتابعة بحساب Google", color = NegmWhite, fontWeight = FontWeight.Bold)
+                    }
+                }
+                TextButton(
+                    onClick = { showSignInSheet = false },
+                    enabled = !isSigningInModal
+                ) {
+                    Text("المتابعة كزائر الآن", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

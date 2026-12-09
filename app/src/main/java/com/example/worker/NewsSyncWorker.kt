@@ -82,4 +82,13 @@ object NewsSyncScheduler {
             Log.w("NewsSyncScheduler", "Immediate sync note: ${e.message}")
         }
     }
+
+    fun cancelPeriodicSync(context: Context) {
+        try {
+            WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(UNIQUE_PERIODIC_WORK_NAME)
+        } catch (e: Exception) {
+            Log.w("NewsSyncScheduler", "Cancel sync note: ${e.message}")
+        }
+    }
 }

@@ -9,35 +9,39 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.ImageQualityMode
 import com.example.data.local.UserPreferences
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.RssFeedSource
 import com.example.data.remote.RssWireClient
 import com.example.ui.components.BreakingNewsTicker
+import com.example.ui.components.NegmTopAppBar
 import com.example.ui.components.NewsHeroCard
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.ArabicFontOption
+import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.negmTypography
 import com.example.util.ImageWatermarkProcessor
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,6 +64,18 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("NEGM NEWS", context.getString(R.string.app_name))
         assertEquals("نجم نيوز", context.getString(R.string.app_name_ar))
+    }
+
+    @Test
+    fun `firebase safe initializes with bundled google-services resources`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue("FirebaseSafe.isAvailable should be true", FirebaseSafe.isAvailable(context))
+        assertNotNull("FirebaseAuth should resolve", FirebaseSafe.getAuth(context))
+        assertFalse(
+            "default_web_client_id should resolve",
+            FirebaseSafe.getDefaultWebClientId(context).isNullOrBlank()
+        )
+        assertTrue(FirebaseSafe.getFirestoreDatabaseId(context).isNotBlank())
     }
 
     @Test
@@ -88,12 +104,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `arabic font suite includes cairo ruqah naskh amiri kufi and tajawal`() {
+    fun `arabic font suite includes cairo ruqah naskh amiri kufi tajawal and line spacing`() {
         assertTrue(ArabicFontOption.entries.size >= 8)
         ArabicFontOption.entries.forEach { opt ->
-            val typo = negmTypography(scale = 1.0f, fontOption = opt)
-            assertNotNull(typo.headlineMedium.fontFamily)
-            assertNotNull(typo.bodyLarge.fontFamily)
+            LineSpacingOption.entries.forEach { spacing ->
+                val typo = negmTypography(scale = 1.0f, fontOption = opt, lineSpacing = spacing)
+                assertNotNull(typo.headlineMedium.fontFamily)
+                assertNotNull(typo.bodyLarge.fontFamily)
+            }
         }
         assertEquals(ArabicFontOption.RUQAH, ArabicFontOption.fromName("RUQAH"))
         assertEquals(ArabicFontOption.NASKH, ArabicFontOption.fromName("NASKH"))
@@ -134,33 +152,67 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `rss parser extracts verified news with source url category and Mohamed negm credit`() {
+    fun `rss parser selects highest resolution image and upgrades cdn urls to hd`() {
+        val client = RssWireClient()
         val sampleXml = """
-            <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
               <channel>
                 <item>
                   <title>ارتفاع مؤشرات أسواق التكنولوجيا العالمية اليوم</title>
                   <link>https://example.com/tech-report</link>
-                  <description><![CDATA[<img src="http://example.com/photo.jpg" />تقرير حول الذكاء الاصطناعي وأسهم التقنية.]]></description>
-                  <dc:date>2026-12-08T12:00:00Z</dc:date>
+                  <description>تقرير حول الذكاء الاصطناعي وأسهم التقنية.</description>
+                  <media:thumbnail width="240" url="http://ichef.bbci.co.uk/ace/ws/240/cpsprodpb/small.jpg" />
+                  <media:content width="1200" medium="image" url="https://www.skynewsarabia.com/images/v1/2026/12/09/1760000/300/169/1760000.jpg" />
                 </item>
               </channel>
             </rss>
         """.trimIndent()
 
-        val parsed = RssWireClient().parseRss(
+        val parsed = client.parseRss(
             sampleXml,
-            RssFeedSource("BBC عربي", "https://feeds.bbci.co.uk/arabic/rss.xml", "world", "الأخبار العالمية"),
+            RssFeedSource("سكاي نيوز عربية", "https://www.skynewsarabia.com/rss.xml", "world", "الأخبار العالمية"),
             10
         )
 
         assertEquals(1, parsed.size)
         assertTrue(parsed[0].isExternalWire)
         assertEquals("https://example.com/tech-report", parsed[0].sourceUrl)
-        assertEquals("https://example.com/photo.jpg", parsed[0].imageUrl)
+        assertEquals(
+            "https://www.skynewsarabia.com/images/v1/2026/12/09/1760000/1200/675/1760000.jpg",
+            parsed[0].imageUrl
+        )
+        assertEquals(
+            "https://ichef.bbci.co.uk/ace/ws/1024/cpsprodpb/photo.jpg",
+            client.upgradeToHighResImageUrl("http://ichef.bbci.co.uk/ace/ws/240/cpsprodpb/photo.jpg")
+        )
+        assertEquals(
+            "https://static.dw.com/image/69123456_605.jpg",
+            client.upgradeToHighResImageUrl("https://static.dw.com/image/69123456_302.jpg")
+        )
+        assertEquals(
+            "https://cdn.example.com/hero-hd.jpg",
+            client.extractMetaImageFromHtml("""<html><head><meta property="og:image" content="https://cdn.example.com/hero-hd.jpg" /></head></html>""")
+        )
         assertEquals("tech", parsed[0].categoryId)
         assertEquals(VERIFIED_JOURNALIST_NAME, parsed[0].authorName)
         assertEquals(VERIFIED_JOURNALIST_NAME, parsed[0].verifiedJournalistDisplay())
+    }
+
+    @Test
+    fun `top app bar shows prominent optional sign-in button when logged out`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true) {
+                NegmTopAppBar(
+                    pageTitle = null,
+                    showBack = false,
+                    session = null,
+                    onAccountClick = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_account_button").assertIsDisplayed()
+        composeTestRule.onNodeWithText("دخول", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -255,9 +307,13 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `settings screen shows Arabic font chips and optional google sign-in`() {
+    fun `settings screen shows reading studio fonts image quality and cache controls`() {
         composeTestRule.setContent {
-            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.RUQAH) {
+            NEGMNEWSTheme(
+                darkTheme = true,
+                fontOption = ArabicFontOption.RUQAH,
+                imageQuality = ImageQualityMode.HIGH
+            ) {
                 SettingsScreen(
                     session = null,
                     preferences = UserPreferences(fontStyle = ArabicFontOption.RUQAH),
@@ -278,9 +334,17 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("google_sign_in_btn").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_screen")
-            .performScrollToNode(hasText("نوع الخط العربي"))
+            .performScrollToNode(hasTestTag("font_live_preview_card"))
+        composeTestRule.onNodeWithTag("font_live_preview_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_screen")
+            .performScrollToNode(hasTestTag("font_style_chip_NASKH"))
         composeTestRule.onNodeWithTag("font_style_chip_CAIRO").assertIsDisplayed()
         composeTestRule.onNodeWithTag("font_style_chip_RUQAH").assertIsDisplayed()
         composeTestRule.onNodeWithTag("font_style_chip_NASKH").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_screen")
+            .performScrollToNode(hasTestTag("clear_cache_btn"))
+        composeTestRule.onNodeWithTag("image_quality_chip_HIGH").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_sync_now_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("clear_cache_btn").assertIsDisplayed()
     }
 }

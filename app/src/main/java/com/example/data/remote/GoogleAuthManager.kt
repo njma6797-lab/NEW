@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -41,8 +42,12 @@ object GoogleAuthManager {
             onUnauthenticated()
             return
         }
+        val activity = context.findActivity() ?: run {
+            onUnauthenticated()
+            return
+        }
 
-        val credentialManager = CredentialManager.create(context)
+        val credentialManager = CredentialManager.create(activity)
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(true)
             .setServerClientId(clientId)
@@ -54,7 +59,7 @@ object GoogleAuthManager {
 
         scope.launch {
             try {
-                val cred = credentialManager.getCredential(context, request).credential
+                val cred = credentialManager.getCredential(activity, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                     auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -76,19 +81,20 @@ object GoogleAuthManager {
         onAuthCancelled: () -> Unit
     ) {
         val auth = FirebaseSafe.getAuth(context) ?: run {
-            onAuthError("خدمة Firebase Auth غير مهيأة حالياً (تأكد من وجود google-services.json).")
+            val detail = FirebaseSafe.lastInitError?.let { " ($it)" }.orEmpty()
+            onAuthError("تعذر تهيئة خدمة تسجيل الدخول السحابية حالياً$detail.")
             return
         }
         val clientId = FirebaseSafe.getDefaultWebClientId(context) ?: run {
             onAuthError("معرّف Google Sign-In غير متوفر في إعدادات Firebase.")
             return
         }
-        val activity = context as? Activity ?: run {
+        val activity = context.findActivity() ?: run {
             onAuthError("تعذر بدء نافذة تسجيل الدخول من هذا السياق.")
             return
         }
 
-        val credentialManager = CredentialManager.create(context)
+        val credentialManager = CredentialManager.create(activity)
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(signInOption)
@@ -138,5 +144,11 @@ object GoogleAuthManager {
                 }
             }
         }
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
     }
 }
