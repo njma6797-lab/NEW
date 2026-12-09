@@ -37,6 +37,8 @@ data class UserPreferences(
     val autoSyncEnabled: Boolean = true,
     val favoriteCategories: Set<String> = emptySet(),
     val notificationsEnabled: Boolean = true,
+    val notificationPermissionPrompted: Boolean = false,
+    val lastNotifiedArticleId: String = "",
     val subscribedTopics: Set<String> = setOf("breaking_news"),
     val languageLabel: String = "العربية (RTL)",
     val liveWireFeedsEnabled: Boolean = true,
@@ -56,6 +58,8 @@ class PreferencesStore(private val context: Context) {
         val AUTO_SYNC_ENABLED = booleanPreferencesKey("auto_sync_enabled")
         val FAVORITE_CATEGORIES = stringSetPreferencesKey("favorite_categories")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")
+        val LAST_NOTIFIED_ARTICLE_ID = stringPreferencesKey("last_notified_article_id")
         val SUBSCRIBED_TOPICS = stringSetPreferencesKey("subscribed_topics")
         val LIVE_WIRE_ENABLED = booleanPreferencesKey("live_wire_enabled")
         val LAST_SYNC_EPOCH_MS = longPreferencesKey("last_sync_epoch_ms")
@@ -73,6 +77,8 @@ class PreferencesStore(private val context: Context) {
             autoSyncEnabled = prefs[Keys.AUTO_SYNC_ENABLED] ?: true,
             favoriteCategories = prefs[Keys.FAVORITE_CATEGORIES] ?: emptySet(),
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            notificationPermissionPrompted = prefs[Keys.NOTIFICATION_PERMISSION_PROMPTED] ?: false,
+            lastNotifiedArticleId = prefs[Keys.LAST_NOTIFIED_ARTICLE_ID] ?: "",
             subscribedTopics = prefs[Keys.SUBSCRIBED_TOPICS] ?: setOf("breaking_news"),
             liveWireFeedsEnabled = prefs[Keys.LIVE_WIRE_ENABLED] ?: true,
             lastSyncEpochMs = prefs[Keys.LAST_SYNC_EPOCH_MS] ?: 0L
@@ -121,6 +127,14 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.negmDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setNotificationPermissionPrompted(prompted: Boolean) {
+        context.negmDataStore.edit { it[Keys.NOTIFICATION_PERMISSION_PROMPTED] = prompted }
+    }
+
+    suspend fun setLastNotifiedArticleId(articleId: String) {
+        context.negmDataStore.edit { it[Keys.LAST_NOTIFIED_ARTICLE_ID] = articleId }
     }
 
     suspend fun toggleTopicSubscription(topic: String) {

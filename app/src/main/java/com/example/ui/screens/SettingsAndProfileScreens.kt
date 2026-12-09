@@ -98,6 +98,7 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.remote.GoogleAuthManager
+import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.NegmBrandLogo
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.VerifiedJournalistBadge
@@ -244,6 +245,11 @@ fun SettingsScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
+                                }
+                                if (GoogleAuthManager.isCertificateHashErrorMessage(localAuthMessage)) {
+                                    ApkFingerprintCopyCard(
+                                        onCopied = onAuthFeedback
+                                    )
                                 }
                             }
                             Button(

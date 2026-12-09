@@ -269,6 +269,13 @@ object GoogleAuthManager {
         }
     }
 
+    data class ApkSigningFingerprints(
+        val sha1Hex: String,
+        val sha1Colon: String,
+        val sha256Colon: String,
+        val matchesRegisteredDebugKey: Boolean
+    )
+
     internal fun isLikelyTokenOrConfigCancellation(message: String?): Boolean {
         val m = message.orEmpty().lowercase()
         return m.contains("16:") ||
@@ -284,13 +291,26 @@ object GoogleAuthManager {
             m.contains("internal")
     }
 
+    fun isCertificateHashErrorMessage(message: String?): Boolean {
+        val m = message.orEmpty().lowercase()
+        return m.contains("certificate hash") ||
+            m.contains("بصمة توقيع") ||
+            m.contains("sha-1") ||
+            m.contains("10:") ||
+            m.contains("developer") ||
+            m.contains("authorized")
+    }
+
     fun isApkSigningShaMismatch(context: Context): Boolean {
         val sha = getApkSigningSha1Hex(context) ?: return false
         return !sha.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true)
     }
 
+    fun getApkSigningSha1Hex(context: Context): String? =
+        getApkSigningFingerprints(context)?.sha1Hex
+
     @Suppress("DEPRECATION")
-    fun getApkSigningSha1Hex(context: Context): String? {
+    fun getApkSigningFingerprints(context: Context): ApkSigningFingerprints? {
         return try {
             val pm = context.packageManager
             val pkgName = context.packageName
@@ -308,8 +328,17 @@ object GoogleAuthManager {
                 info.signatures?.firstOrNull()?.toByteArray()
             }
             if (certBytes == null) return null
-            val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
-            digest.joinToString("") { "%02x".format(it) }
+            val sha1Bytes = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            val sha256Bytes = MessageDigest.getInstance("SHA-256").digest(certBytes)
+            val sha1Hex = sha1Bytes.joinToString("") { "%02x".format(it) }
+            val sha1Colon = sha1Bytes.joinToString(":") { "%02X".format(it) }
+            val sha256Colon = sha256Bytes.joinToString(":") { "%02X".format(it) }
+            ApkSigningFingerprints(
+                sha1Hex = sha1Hex,
+                sha1Colon = sha1Colon,
+                sha256Colon = sha256Colon,
+                matchesRegisteredDebugKey = sha1Hex.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true)
+            )
         } catch (_: Throwable) {
             null
         }
@@ -319,6 +348,9 @@ object GoogleAuthManager {
         val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()
         val msg = error.localizedMessage.orEmpty()
         return when {
+            msg.contains("package certificate hash", ignoreCase = true) ||
+                msg.contains("INVALID_CERT_HASH", ignoreCase = true) ->
+                "بصمة توقيع هذه النسخة (SHA-1) غير مضافة في Firebase Console لحزمة ${BuildConfigPackageNote}. انسخ البصمة الظاهرة بالأسفل وأضفها في إعدادات مشروع Firebase ليعمل الدخول مباشرة."
             code == "ERROR_NETWORK_REQUEST_FAILED" || msg.contains("network", ignoreCase = true) ->
                 "تعذر الاتصال بخوادم المصادقة. تأكد من اتصالك بالإنترنت ثم أعد المحاولة."
             code == "ERROR_OPERATION_NOT_ALLOWED" ->
@@ -330,6 +362,8 @@ object GoogleAuthManager {
                 else "تعذر إتمام تسجيل الدخول عبر Google حالياً."
         }
     }
+
+    private const val BuildConfigPackageNote = "com.aistudio.negmnews.k7v4qx"
 
     private tailrec fun Context.findActivity(): Activity? = when (this) {
         is Activity -> this

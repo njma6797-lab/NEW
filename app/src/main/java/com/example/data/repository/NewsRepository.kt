@@ -297,6 +297,9 @@ class NewsRepository(
         }
     }
 
+    suspend fun getLatestPublishedArticleOnce(): NewsArticle? =
+        dbRoom.articleDao().getLatestPublishedOnce()?.toDomain()
+
     suspend fun getArticleById(newsId: String): NewsArticle? {
         val cached = dbRoom.articleDao().getById(newsId)?.toDomain()
         val db = firestore ?: return cached

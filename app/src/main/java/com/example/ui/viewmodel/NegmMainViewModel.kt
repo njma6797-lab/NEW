@@ -27,6 +27,7 @@ import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
 import com.example.util.DateFormatters
+import com.example.util.NewsNotificationHelper
 import com.example.util.ProcessedWatermarkResult
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
@@ -157,6 +158,15 @@ class NegmMainViewModel @JvmOverloads constructor(
         val res = newsRepository.refreshLiveWireNews()
         res.onSuccess { count ->
             preferencesStore.setLastSyncEpochMs(System.currentTimeMillis())
+            val prefs = preferences.value
+            if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
+                val latest = newsRepository.getLatestPublishedArticleOnce()
+                if (latest != null && latest.id != prefs.lastNotifiedArticleId) {
+                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest)) {
+                        preferencesStore.setLastNotifiedArticleId(latest.id)
+                    }
+                }
+            }
             if (notifyOnDone) {
                 _statusMessage.value = "تم تحديث $count خبرًا من المصادر الرسمية الحية"
             }
@@ -346,6 +356,22 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             preferencesStore.setNotificationsEnabled(enabled)
             userRepository.updateTopicSubscription("breaking_news", enabled)
+            if (enabled) {
+                NewsNotificationHelper.ensureLatestChannel(getApplication())
+                NewsSyncScheduler.schedulePeriodicSync(getApplication())
+                val latest = publishedNews.value.firstOrNull() ?: newsRepository.getLatestPublishedArticleOnce()
+                if (latest != null && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
+                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest)) {
+                        preferencesStore.setLastNotifiedArticleId(latest.id)
+                    }
+                }
+            }
+        }
+    }
+
+    fun markNotificationPermissionPrompted() {
+        viewModelScope.launch {
+            preferencesStore.setNotificationPermissionPrompted(true)
         }
     }
 

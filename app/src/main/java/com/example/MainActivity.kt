@@ -1,10 +1,14 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -26,10 +30,12 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -37,6 +43,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,9 +69,11 @@ import androidx.navigation.navArgument
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
 import com.example.data.remote.GoogleAuthManager
+import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.NegmBottomBar
 import com.example.ui.components.NegmBrandLogo
+import com.example.ui.components.NegmEditorialDrawerSheet
 import com.example.ui.components.NegmTopAppBar
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.screens.AboutScreen
@@ -85,7 +94,9 @@ import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.NegmMainViewModel
+import com.example.util.NewsNotificationHelper
 import com.example.util.ShareHelper
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val pendingDeepLinkRoute = mutableStateOf<String?>(null)
@@ -135,12 +146,36 @@ fun NegmNewsAppRoot(
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showSignInSheet by remember { mutableStateOf(false) }
     var isSigningInModal by remember { mutableStateOf(false) }
     var modalAuthMessage by remember { mutableStateOf<String?>(null) }
 
     val session by viewModel.session.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    var notificationsPermissionGranted by remember {
+        mutableStateOf(NewsNotificationHelper.hasNotificationPermission(context))
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsPermissionGranted = granted || NewsNotificationHelper.hasNotificationPermission(context)
+        viewModel.markNotificationPermissionPrompted()
+        viewModel.setNotificationsEnabled(notificationsPermissionGranted)
+        if (notificationsPermissionGranted) {
+            viewModel.postStatusMessage("تم تفعيل إشعارات آخر خبر كل 15 دقيقة")
+        } else {
+            viewModel.postStatusMessage("يمكنك تفعيل إذن الإشعارات لاحقاً من الإعدادات")
+        }
+    }
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notificationsPermissionGranted = true
+            viewModel.setNotificationsEnabled(true)
+        }
+    }
     val publishedNews by viewModel.publishedNews.collectAsStateWithLifecycle()
     val todayTop50 by viewModel.todayTop50News.collectAsStateWithLifecycle()
     val mostRead by viewModel.mostReadNews.collectAsStateWithLifecycle()
@@ -178,6 +213,7 @@ fun NegmNewsAppRoot(
 
     // Recover pending web OAuth result or perform silent Google Sign-In attempt at startup
     LaunchedEffect(Unit) {
+        NewsNotificationHelper.ensureLatestChannel(context)
         GoogleAuthManager.handlePendingWebAuthResult(
             context = context,
             scope = scope,
@@ -198,6 +234,16 @@ fun NegmNewsAppRoot(
             onAuthSuccess = {},
             onUnauthenticated = {}
         )
+    }
+
+    LaunchedEffect(preferences.notificationPermissionPrompted) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !preferences.notificationPermissionPrompted &&
+            !NewsNotificationHelper.hasNotificationPermission(context)
+        ) {
+            viewModel.markNotificationPermissionPrompted()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     LaunchedEffect(session) {
@@ -277,74 +323,103 @@ fun NegmNewsAppRoot(
     }
 
     val showBack = currentRoute != null && currentRoute !in NegmRoutes.bottomNavRoutes
+    val articleCountsByCategory = remember(publishedNews) {
+        publishedNews.groupingBy { it.categoryId }.eachCount()
+    }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            NegmTopAppBar(
-                pageTitle = pageTitle,
-                showBack = showBack,
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !showBack,
+        drawerContent = {
+            NegmEditorialDrawerSheet(
+                currentRoute = currentRoute,
                 session = session,
-                onBackClick = { navController.popBackStack() },
-                onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
-                onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
-                onNotificationsClick = { navigateSingleTop(NegmRoutes.NOTIFICATIONS) },
-                onAccountClick = {
-                    if (session == null) {
-                        showSignInSheet = true
-                    } else {
-                        navigateSingleTop(NegmRoutes.PROFILE)
-                    }
+                categories = categories,
+                articleCountsByCategory = articleCountsByCategory,
+                todayCount = todayTop50.size,
+                onNavigateRoute = { route ->
+                    scope.launch { drawerState.close() }
+                    if (route in NegmRoutes.bottomNavRoutes) navigateBottomTab(route)
+                    else navigateSingleTop(route)
                 },
-                unreadNotificationsCount = notifications.size
+                onOpenAccount = {
+                    scope.launch { drawerState.close() }
+                    if (session == null) showSignInSheet = true
+                    else navigateSingleTop(NegmRoutes.PROFILE)
+                }
             )
-        },
-        bottomBar = {
-            Column {
-                BreakingNewsTicker(
-                    items = effectiveBreakingTicker,
-                    enabled = publicSettings.breakingTickerEnabled,
-                    onItemClick = { item ->
-                        if (item.newsId.isNotBlank()) {
-                            navigateSingleTop(NegmRoutes.newsDetail(item.newsId))
-                        } else {
-                            navigateSingleTop(NegmRoutes.BREAKING)
+        }
+    ) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                Column {
+                    NegmTopAppBar(
+                        pageTitle = pageTitle,
+                        showBack = showBack,
+                        session = session,
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onBackClick = { navController.popBackStack() },
+                        onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
+                        onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
+                        onNotificationsClick = { navigateSingleTop(NegmRoutes.NOTIFICATIONS) },
+                        onAccountClick = {
+                            if (session == null) {
+                                showSignInSheet = true
+                            } else {
+                                navigateSingleTop(NegmRoutes.PROFILE)
+                            }
+                        },
+                        unreadNotificationsCount = notifications.size
+                    )
+                    BreakingNewsTicker(
+                        items = effectiveBreakingTicker,
+                        enabled = publicSettings.breakingTickerEnabled,
+                        onItemClick = { item ->
+                            if (item.newsId.isNotBlank()) {
+                                navigateSingleTop(NegmRoutes.newsDetail(item.newsId))
+                            } else {
+                                navigateSingleTop(NegmRoutes.BREAKING)
+                            }
                         }
-                    }
-                )
+                    )
+                }
+            },
+            bottomBar = {
                 NegmBottomBar(
                     currentRoute = currentRoute,
                     onNavigate = navigateBottomTab
                 )
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = NegmRoutes.HOME,
-            enterTransition = { fadeIn() },
-            exitTransition = { fadeOut() },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            composable(NegmRoutes.HOME) {
-                HomeScreen(
-                    publishedNews = publishedNews,
-                    todayTop50News = todayTop50,
-                    mostReadNews = mostRead,
-                    categories = categories,
-                    bookmarkedIds = bookmarkedIds,
-                    isRefreshing = isRefreshing,
-                    isFirebaseConfigured = viewModel.isFirebaseConfigured,
-                    lastSyncEpochMs = preferences.lastSyncEpochMs,
-                    onRefresh = viewModel::refreshNewsFeed,
-                    onNavigate = navigateSingleTop,
-                    onOpenArticle = openArticle,
-                    onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle
-                )
-            }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = NegmRoutes.HOME,
+                enterTransition = { fadeIn() },
+                exitTransition = { fadeOut() },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                composable(NegmRoutes.HOME) {
+                    HomeScreen(
+                        publishedNews = publishedNews,
+                        todayTop50News = todayTop50,
+                        mostReadNews = mostRead,
+                        categories = categories,
+                        bookmarkedIds = bookmarkedIds,
+                        isRefreshing = isRefreshing,
+                        isFirebaseConfigured = viewModel.isFirebaseConfigured,
+                        lastSyncEpochMs = preferences.lastSyncEpochMs,
+                        notificationsPermissionGranted = notificationsPermissionGranted,
+                        onRequestNotificationPermission = requestNotificationPermission,
+                        onRefresh = viewModel::refreshNewsFeed,
+                        onNavigate = navigateSingleTop,
+                        onOpenArticle = openArticle,
+                        onToggleBookmark = { viewModel.toggleBookmark(it) },
+                        onShareArticle = shareArticle
+                    )
+                }
 
             composable(NegmRoutes.LATEST) {
                 ArticleFeedListScreen(
@@ -654,6 +729,7 @@ fun NegmNewsAppRoot(
             }
         }
     }
+    }
 
     if (showSignInSheet) {
         ModalBottomSheet(
@@ -711,6 +787,11 @@ fun NegmNewsAppRoot(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                    }
+                    if (GoogleAuthManager.isCertificateHashErrorMessage(modalAuthMessage)) {
+                        ApkFingerprintCopyCard(
+                            onCopied = { viewModel.postStatusMessage(it) }
+                        )
                     }
                 }
 

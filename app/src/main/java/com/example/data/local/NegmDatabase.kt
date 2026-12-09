@@ -124,6 +124,9 @@ interface ArticleDao {
     @Query("SELECT * FROM cached_articles WHERE status = 'published' ORDER BY publishedEpochMs DESC")
     fun observePublished(): Flow<List<CachedArticleEntity>>
 
+    @Query("SELECT * FROM cached_articles WHERE status = 'published' ORDER BY publishedEpochMs DESC LIMIT 1")
+    suspend fun getLatestPublishedOnce(): CachedArticleEntity?
+
     @Query("SELECT * FROM cached_articles WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): CachedArticleEntity?
 

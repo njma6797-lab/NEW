@@ -12,6 +12,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.data.local.PreferencesStore
 import com.example.data.repository.NewsRepository
+import com.example.util.NewsNotificationHelper
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 class NewsSyncWorker(
@@ -26,6 +28,15 @@ class NewsSyncWorker(
             val prefsStore = PreferencesStore(applicationContext)
             if (wireResult.isSuccess) {
                 prefsStore.setLastSyncEpochMs(System.currentTimeMillis())
+                val prefs = prefsStore.preferences.first()
+                if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(applicationContext)) {
+                    val latestArticle = repository.getLatestPublishedArticleOnce()
+                    if (latestArticle != null && latestArticle.id != prefs.lastNotifiedArticleId) {
+                        if (NewsNotificationHelper.showLatestNewsNotification(applicationContext, latestArticle)) {
+                            prefsStore.setLastNotifiedArticleId(latestArticle.id)
+                        }
+                    }
+                }
                 Result.success()
             } else {
                 Result.retry()

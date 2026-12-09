@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -61,15 +66,26 @@ fun HomeScreen(
     isRefreshing: Boolean,
     isFirebaseConfigured: Boolean,
     lastSyncEpochMs: Long = 0L,
+    notificationsPermissionGranted: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
     onRefresh: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenArticle: (NewsArticle) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit
 ) {
-    val heroArticle = publishedNews.firstOrNull { it.pinned } ?: publishedNews.firstOrNull()
+    var selectedCategoryId by remember { mutableStateOf("all") }
+
+    val filteredFeed = remember(publishedNews, selectedCategoryId) {
+        when (selectedCategoryId) {
+            "all" -> publishedNews
+            "breaking" -> publishedNews.filter { it.breaking || it.categoryId == "breaking" }
+            else -> publishedNews.filter { it.categoryId == selectedCategoryId }
+        }
+    }
+    val heroArticle = filteredFeed.firstOrNull { it.pinned } ?: filteredFeed.firstOrNull()
     val breakingSection = publishedNews.filter { it.breaking || it.categoryId == "breaking" }.take(6)
-    val latestSection = publishedNews.filter { it.id != heroArticle?.id }.take(8)
+    val latestSection = filteredFeed.filter { it.id != heroArticle?.id }.take(8)
     val popularSection = mostReadNews.take(6)
 
     PullToRefreshBox(
@@ -122,9 +138,9 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     val syncLabel = if (lastSyncEpochMs > 0L) {
-                                        "آخر تحديث: ${DateFormatters.formatRelativeArabic(lastSyncEpochMs)}"
+                                        "آخر تحديث: ${DateFormatters.formatRelativeArabic(lastSyncEpochMs)} • اليوم ${todayTop50News.size} خبرًا"
                                     } else {
-                                        "مزامنة فورية للأخبار العاجلة والعالمية"
+                                        "مزامنة فورية للأخبار العاجلة والعالمية كل 15 دقيقة"
                                     }
                                     Text(
                                         text = syncLabel,
@@ -158,25 +174,110 @@ fun HomeScreen(
                     }
                 }
 
-                // Quick Category Bar
+                if (!notificationsPermissionGranted) {
+                    item {
+                        Surface(
+                            color = NegmCrimson.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_notification_permission_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = NegmCrimson,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "تفعيل إشعارات آخر خبر كل 15 دقيقة",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "اسمح بالإشعارات لتصلك الأخبار العاجلة فور تحديثها.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = onRequestNotificationPermission,
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("home_enable_notifications_btn")
+                                ) {
+                                    Text("السماح", color = NegmWhite, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick Category Filter Bar
                 item {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.testTag("home_categories_row")
                     ) {
-                        items(categories, key = { it.id }) { cat ->
+                        item(key = "cat_all") {
+                            val isSelected = selectedCategoryId == "all"
                             Surface(
-                                color = MaterialTheme.colorScheme.surface,
+                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
                                 shape = RoundedCornerShape(20.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
+                                ),
                                 modifier = Modifier
-                                    .clickable { onNavigate(NegmRoutes.categoryDetail(cat.id)) }
+                                    .clickable { selectedCategoryId = "all" }
+                                    .testTag("home_cat_chip_all")
+                            ) {
+                                Text(
+                                    text = "الكل",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        items(categories, key = { it.id }) { cat ->
+                            val isSelected = selectedCategoryId == cat.id
+                            Surface(
+                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier
+                                    .clickable {
+                                        selectedCategoryId = if (isSelected) "all" else cat.id
+                                    }
                                     .testTag("home_cat_chip_${cat.id}")
                             ) {
                                 Text(
                                     text = cat.name,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
                             }
@@ -186,13 +287,20 @@ fun HomeScreen(
 
                 if (isRefreshing && publishedNews.isEmpty()) {
                     item { SkeletonNewsLoader() }
-                } else if (publishedNews.isEmpty()) {
+                } else if (filteredFeed.isEmpty()) {
                     item {
+                        val activeCatName = categories.firstOrNull { it.id == selectedCategoryId }?.name
                         EmptyNewsState(
-                            title = "لا توجد أخبار منشورة حالياً",
-                            subtitle = "اسحب للتحديث لجلب أحدث الأخبار من المصادر الموثوقة، أو قم بنشر أخبار جديدة من لوحة تحكم المالك.",
-                            actionLabel = "تحديث الآن",
-                            onActionClick = onRefresh
+                            title = if (activeCatName != null) "لا توجد أخبار في قسم $activeCatName حالياً" else "لا توجد أخبار منشورة حالياً",
+                            subtitle = if (activeCatName != null) {
+                                "اضغط على «الكل» لعرض جميع الأخبار أو افتح صفحة القسم."
+                            } else {
+                                "اسحب للتحديث لجلب أحدث الأخبار من المصادر الموثوقة، أو قم بنشر أخبار جديدة من لوحة تحكم المالك."
+                            },
+                            actionLabel = if (selectedCategoryId != "all") "عرض كل الأخبار" else "تحديث الآن",
+                            onActionClick = {
+                                if (selectedCategoryId != "all") selectedCategoryId = "all" else onRefresh()
+                            }
                         )
                     }
                 } else {
@@ -210,7 +318,7 @@ fun HomeScreen(
                     }
 
                     // 11. Breaking News Section
-                    if (breakingSection.isNotEmpty()) {
+                    if (breakingSection.isNotEmpty() && selectedCategoryId == "all") {
                         item {
                             SectionHeaderRow(
                                 title = "الأخبار العاجلة",
@@ -231,13 +339,20 @@ fun HomeScreen(
 
                     // 9. Latest News Section
                     if (latestSection.isNotEmpty()) {
+                        val selectedCat = categories.firstOrNull { it.id == selectedCategoryId }
                         item {
                             SectionHeaderRow(
-                                title = "آخر الأخبار",
-                                onMoreClick = { onNavigate(NegmRoutes.LATEST) }
+                                title = if (selectedCat != null) "أخبار ${selectedCat.name}" else "آخر الأخبار",
+                                onMoreClick = {
+                                    if (selectedCat != null) {
+                                        onNavigate(NegmRoutes.categoryDetail(selectedCat.id))
+                                    } else {
+                                        onNavigate(NegmRoutes.LATEST)
+                                    }
+                                }
                             )
                         }
-                        items(latestSection.take(5), key = { "latest_${it.id}" }) { article ->
+                        items(latestSection.take(6), key = { "latest_${it.id}" }) { article ->
                             NewsListCard(
                                 article = article,
                                 isBookmarked = article.id in bookmarkedIds,

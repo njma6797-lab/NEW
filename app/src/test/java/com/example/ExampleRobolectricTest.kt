@@ -39,6 +39,7 @@ import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.negmTypography
 import com.example.util.ImageWatermarkProcessor
+import com.example.util.NewsNotificationHelper
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuthException
@@ -90,6 +91,10 @@ class ExampleRobolectricTest {
             FirebaseAuthException("ERROR_NETWORK_REQUEST_FAILED", "network timeout")
         )
         assertTrue(netMsg.contains("الإنترنت"))
+        assertTrue(GoogleAuthManager.isCertificateHashErrorMessage("There was an error while trying to get your package certificate hash."))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val mgr = NewsNotificationHelper.ensureLatestChannel(context)
+        assertNotNull(mgr.getNotificationChannel(NewsNotificationHelper.CHANNEL_ID_LATEST_15MIN))
     }
 
     @Test
@@ -217,18 +222,20 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `top app bar shows prominent optional sign-in button when logged out`() {
+    fun `top app bar shows prominent optional sign-in and menu button when logged out`() {
         composeTestRule.setContent {
             NEGMNEWSTheme(darkTheme = true) {
                 NegmTopAppBar(
                     pageTitle = null,
                     showBack = false,
                     session = null,
+                    onMenuClick = {},
                     onAccountClick = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_menu_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("top_account_button").assertIsDisplayed()
         composeTestRule.onNodeWithText("دخول", useUnmergedTree = true).assertIsDisplayed()
     }
@@ -263,6 +270,8 @@ class ExampleRobolectricTest {
                             isRefreshing = false,
                             isFirebaseConfigured = true,
                             lastSyncEpochMs = System.currentTimeMillis(),
+                            notificationsPermissionGranted = false,
+                            onRequestNotificationPermission = {},
                             onRefresh = {},
                             onNavigate = {},
                             onOpenArticle = {},
@@ -281,6 +290,9 @@ class ExampleRobolectricTest {
 
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("online_live_status_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_notification_permission_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_enable_notifications_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_cat_chip_all").assertIsDisplayed()
         composeTestRule.onNodeWithTag("breaking_news_ticker").assertIsDisplayed()
         composeTestRule.onNodeWithTag("hero_news_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("hero_verified_journalist", useUnmergedTree = true).assertExists()

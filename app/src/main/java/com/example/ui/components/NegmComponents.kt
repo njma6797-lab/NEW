@@ -31,19 +31,29 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -57,9 +67,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -76,9 +90,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -92,6 +109,9 @@ import com.example.data.local.ImageQualityMode
 import com.example.data.model.AuthUserSession
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
+import com.example.data.model.NewsCategory
+import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.remote.GoogleAuthManager
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.LocalImageQualityMode
 import com.example.ui.theme.LocalShowSummariesInFeed
@@ -180,6 +200,7 @@ fun NegmTopAppBar(
     pageTitle: String? = null,
     showBack: Boolean = false,
     session: AuthUserSession? = null,
+    onMenuClick: (() -> Unit)? = null,
     onBackClick: () -> Unit = {},
     onLogoClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -215,6 +236,19 @@ fun NegmTopAppBar(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "رجوع",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else if (onMenuClick != null) {
+                        IconButton(
+                            onClick = onMenuClick,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_menu_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "القائمة",
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -1145,3 +1179,267 @@ fun EmptyNewsState(
         }
     }
 }
+
+@Composable
+fun NegmEditorialDrawerSheet(
+    currentRoute: String?,
+    session: AuthUserSession?,
+    categories: List<NewsCategory>,
+    articleCountsByCategory: Map<String, Int>,
+    todayCount: Int,
+    onNavigateRoute: (String) -> Unit,
+    onOpenAccount: () -> Unit
+) {
+    ModalDrawerSheet(
+        drawerContainerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .width(305.dp)
+            .testTag("editorial_navigation_drawer")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NegmBrandLogo()
+                Surface(
+                    color = NegmLiveEmerald.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "مباشر 15د",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NegmLiveEmerald,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenAccount)
+                    .padding(bottom = 4.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = session?.displayName ?: "تسجيل الدخول عبر Google",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = session?.email ?: "اضغط للدخول الاختياري ومزامنة المحفوظات",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    VerifiedJournalistBadge(journalistName = VERIFIED_JOURNALIST_NAME, compact = true)
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+
+            val drawerItemColors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = NegmCrimson.copy(alpha = 0.16f),
+                selectedIconColor = NegmCrimson,
+                selectedTextColor = NegmCrimson,
+                unselectedContainerColor = Color.Transparent,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurface
+            )
+
+            NavigationDrawerItem(
+                label = { Text("الصفحة الرئيسية", fontWeight = FontWeight.Bold) },
+                selected = currentRoute == NegmRoutes.HOME,
+                onClick = { onNavigateRoute(NegmRoutes.HOME) },
+                icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("الأخبار العاجلة") },
+                selected = currentRoute == NegmRoutes.BREAKING,
+                onClick = { onNavigateRoute(NegmRoutes.BREAKING) },
+                icon = { Icon(Icons.Default.FlashOn, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("آخر الأخبار") },
+                selected = currentRoute == NegmRoutes.LATEST,
+                onClick = { onNavigateRoute(NegmRoutes.LATEST) },
+                icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("آخر 50 خبرًا اليوم ($todayCount)") },
+                selected = currentRoute == NegmRoutes.TODAY,
+                onClick = { onNavigateRoute(NegmRoutes.TODAY) },
+                icon = { Icon(Icons.Default.Today, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("الأكثر قراءة") },
+                selected = currentRoute == NegmRoutes.POPULAR,
+                onClick = { onNavigateRoute(NegmRoutes.POPULAR) },
+                icon = { Icon(Icons.Default.TrendingUp, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("المحفوظات") },
+                selected = currentRoute == NegmRoutes.BOOKMARKS,
+                onClick = { onNavigateRoute(NegmRoutes.BOOKMARKS) },
+                icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("الإشعارات والتنبيهات") },
+                selected = currentRoute == NegmRoutes.NOTIFICATIONS,
+                onClick = { onNavigateRoute(NegmRoutes.NOTIFICATIONS) },
+                icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                colors = drawerItemColors
+            )
+
+            if (session?.isAdminVerified == true) {
+                NavigationDrawerItem(
+                    label = { Text("لوحة تحكم المالك", fontWeight = FontWeight.Bold) },
+                    selected = currentRoute == NegmRoutes.ADMIN,
+                    onClick = { onNavigateRoute(NegmRoutes.ADMIN) },
+                    icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
+                    colors = drawerItemColors
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+            )
+            Text(
+                text = "التصنيفات الإخبارية",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = NegmCrimson,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+            categories.forEach { cat ->
+                val count = articleCountsByCategory[cat.id] ?: 0
+                NavigationDrawerItem(
+                    label = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(cat.name)
+                            if (count > 0) {
+                                Text(
+                                    text = "$count",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    selected = false,
+                    onClick = { onNavigateRoute(NegmRoutes.categoryDetail(cat.id)) },
+                    icon = { Icon(Icons.Default.Category, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    colors = drawerItemColors
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+            )
+            NavigationDrawerItem(
+                label = { Text("الإعدادات والخطوط") },
+                selected = currentRoute == NegmRoutes.SETTINGS,
+                onClick = { onNavigateRoute(NegmRoutes.SETTINGS) },
+                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("من نحن") },
+                selected = currentRoute == NegmRoutes.ABOUT,
+                onClick = { onNavigateRoute(NegmRoutes.ABOUT) },
+                icon = { Icon(Icons.Default.Info, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text("اتصل بنا") },
+                selected = currentRoute == NegmRoutes.CONTACT,
+                onClick = { onNavigateRoute(NegmRoutes.CONTACT) },
+                icon = { Icon(Icons.Default.Mail, contentDescription = null) },
+                colors = drawerItemColors
+            )
+        }
+    }
+}
+
+@Composable
+fun ApkFingerprintCopyCard(
+    onCopied: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val fingerprints = remember(context) { GoogleAuthManager.getApkSigningFingerprints(context) } ?: return
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("apk_fingerprint_copy_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "بصمة التوقيع الحالية للتطبيق (${context.packageName}):",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "SHA-1: ${fingerprints.sha1Colon}",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = {
+                    clipboard.setText(
+                        AnnotatedString("SHA-1: ${fingerprints.sha1Colon}\nSHA-256: ${fingerprints.sha256Colon}")
+                    )
+                    onCopied("تم نسخ بصمة SHA-1 و SHA-256 بنجاح")
+                },
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmCrimson)
+                Spacer(Modifier.width(6.dp))
+                Text("نسخ بصمة التوقيع (SHA-1 / SHA-256)", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
