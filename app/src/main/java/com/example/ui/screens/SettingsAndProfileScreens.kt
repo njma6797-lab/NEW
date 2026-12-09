@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Refresh
@@ -140,6 +141,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isSigningIn by remember { mutableStateOf(false) }
+    var localAuthMessage by remember { mutableStateOf<String?>(null) }
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
@@ -216,22 +218,57 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (!localAuthMessage.isNullOrBlank()) {
+                                Surface(
+                                    color = NegmCrimson.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_auth_feedback_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = null,
+                                            tint = NegmCrimson,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = localAuthMessage.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
                             Button(
                                 onClick = {
+                                    localAuthMessage = null
                                     isSigningIn = true
                                     GoogleAuthManager.signInInteractive(
                                         context = context,
                                         scope = scope,
                                         onAuthSuccess = {
                                             isSigningIn = false
+                                            localAuthMessage = null
                                             onAuthFeedback("تم تسجيل الدخول بنجاح — مرحباً بك في NEGM NEWS")
                                         },
                                         onAuthError = { err ->
                                             isSigningIn = false
+                                            localAuthMessage = err
                                             onAuthFeedback(err)
                                         },
-                                        onAuthCancelled = {
+                                        onAuthCancelled = { hint ->
                                             isSigningIn = false
+                                            val msg = hint
+                                                ?: "لم يكتمل تسجيل الدخول السريع. جرّب «الدخول عبر متصفح Google» بالأسفل."
+                                            localAuthMessage = msg
+                                            onAuthFeedback(msg)
                                         }
                                     )
                                 },
@@ -247,6 +284,44 @@ fun SettingsScreen(
                                 } else {
                                     Text("تسجيل الدخول عبر Google", color = NegmWhite, fontWeight = FontWeight.Bold)
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    localAuthMessage = null
+                                    isSigningIn = true
+                                    GoogleAuthManager.signInWithGoogleWebOAuth(
+                                        context = context,
+                                        scope = scope,
+                                        onAuthSuccess = {
+                                            isSigningIn = false
+                                            localAuthMessage = null
+                                            onAuthFeedback("تم تسجيل الدخول بنجاح — مرحباً بك في NEGM NEWS")
+                                        },
+                                        onAuthError = { err ->
+                                            isSigningIn = false
+                                            localAuthMessage = err
+                                            onAuthFeedback(err)
+                                        },
+                                        onAuthCancelled = { hint ->
+                                            isSigningIn = false
+                                            localAuthMessage = hint
+                                        }
+                                    )
+                                },
+                                enabled = !isSigningIn,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("google_web_oauth_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.OpenInBrowser,
+                                    contentDescription = null,
+                                    tint = NegmCrimson,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("الدخول عبر متصفح Google (بديل موثق)", fontWeight = FontWeight.SemiBold)
                             }
                         } else {
                             Row(

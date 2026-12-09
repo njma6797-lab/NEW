@@ -7,25 +7,34 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -128,6 +137,7 @@ fun NegmNewsAppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     var showSignInSheet by remember { mutableStateOf(false) }
     var isSigningInModal by remember { mutableStateOf(false) }
+    var modalAuthMessage by remember { mutableStateOf<String?>(null) }
 
     val session by viewModel.session.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
@@ -166,14 +176,36 @@ fun NegmNewsAppRoot(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // Optional silent Google Sign-In attempt at startup
+    // Recover pending web OAuth result or perform silent Google Sign-In attempt at startup
     LaunchedEffect(Unit) {
+        GoogleAuthManager.handlePendingWebAuthResult(
+            context = context,
+            scope = scope,
+            onAuthSuccess = {
+                isSigningInModal = false
+                showSignInSheet = false
+                modalAuthMessage = null
+                viewModel.postStatusMessage("مرحباً بك في NEGM NEWS")
+            },
+            onAuthError = { err ->
+                isSigningInModal = false
+                viewModel.postStatusMessage(err)
+            }
+        )
         GoogleAuthManager.attemptAutoSignIn(
             context = context,
             scope = scope,
             onAuthSuccess = {},
             onUnauthenticated = {}
         )
+    }
+
+    LaunchedEffect(session) {
+        if (session != null && showSignInSheet) {
+            isSigningInModal = false
+            showSignInSheet = false
+            modalAuthMessage = null
+        }
     }
 
     LaunchedEffect(pendingDeepLinkRoute) {
@@ -625,7 +657,12 @@ fun NegmNewsAppRoot(
 
     if (showSignInSheet) {
         ModalBottomSheet(
-            onDismissRequest = { if (!isSigningInModal) showSignInSheet = false },
+            onDismissRequest = {
+                if (!isSigningInModal) {
+                    showSignInSheet = false
+                    modalAuthMessage = null
+                }
+            },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -647,9 +684,40 @@ fun NegmNewsAppRoot(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(4.dp))
+
+                if (!modalAuthMessage.isNullOrBlank()) {
+                    Surface(
+                        color = NegmCrimson.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("modal_auth_feedback_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = NegmCrimson,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = modalAuthMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
                 Button(
                     onClick = {
+                        modalAuthMessage = null
                         isSigningInModal = true
                         GoogleAuthManager.signInInteractive(
                             context = context,
@@ -657,15 +725,17 @@ fun NegmNewsAppRoot(
                             onAuthSuccess = {
                                 isSigningInModal = false
                                 showSignInSheet = false
+                                modalAuthMessage = null
                                 viewModel.postStatusMessage("مرحباً بك في NEGM NEWS")
                             },
                             onAuthError = { err ->
                                 isSigningInModal = false
-                                showSignInSheet = false
-                                viewModel.postStatusMessage(err)
+                                modalAuthMessage = err
                             },
-                            onAuthCancelled = {
+                            onAuthCancelled = { hint ->
                                 isSigningInModal = false
+                                modalAuthMessage = hint
+                                    ?: "لم يكتمل تسجيل الدخول السريع. جرّب «الدخول عبر متصفح Google» بالأسفل."
                             }
                         )
                     },
@@ -682,8 +752,51 @@ fun NegmNewsAppRoot(
                         Text("المتابعة بحساب Google", color = NegmWhite, fontWeight = FontWeight.Bold)
                     }
                 }
+
+                OutlinedButton(
+                    onClick = {
+                        modalAuthMessage = null
+                        isSigningInModal = true
+                        GoogleAuthManager.signInWithGoogleWebOAuth(
+                            context = context,
+                            scope = scope,
+                            onAuthSuccess = {
+                                isSigningInModal = false
+                                showSignInSheet = false
+                                modalAuthMessage = null
+                                viewModel.postStatusMessage("مرحباً بك في NEGM NEWS")
+                            },
+                            onAuthError = { err ->
+                                isSigningInModal = false
+                                modalAuthMessage = err
+                            },
+                            onAuthCancelled = { hint ->
+                                isSigningInModal = false
+                                modalAuthMessage = hint
+                            }
+                        )
+                    },
+                    enabled = !isSigningInModal,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("modal_google_web_oauth_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.OpenInBrowser,
+                        contentDescription = null,
+                        tint = NegmCrimson,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("الدخول عبر متصفح Google (بديل موثق)", fontWeight = FontWeight.SemiBold)
+                }
+
                 TextButton(
-                    onClick = { showSignInSheet = false },
+                    onClick = {
+                        showSignInSheet = false
+                        modalAuthMessage = null
+                    },
                     enabled = !isSigningInModal
                 ) {
                     Text("المتابعة كزائر الآن", color = MaterialTheme.colorScheme.onSurfaceVariant)

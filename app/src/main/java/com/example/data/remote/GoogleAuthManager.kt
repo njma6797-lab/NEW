@@ -3,26 +3,39 @@ package com.example.data.remote
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialCustomException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnknownException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 object GoogleAuthManager {
     private const val TAG = "Auth"
+    private const val REGISTERED_DEBUG_SHA1 = "425afbadc70bfe9643d58cab12018d2b0ae85d36"
 
     fun attemptAutoSignIn(
         context: Context,
@@ -73,24 +86,46 @@ object GoogleAuthManager {
         }
     }
 
+    fun handlePendingWebAuthResult(
+        context: Context,
+        scope: CoroutineScope,
+        onAuthSuccess: () -> Unit,
+        onAuthError: (String) -> Unit
+    ) {
+        val auth = FirebaseSafe.getAuth(context) ?: return
+        val pendingTask = auth.pendingAuthResult ?: return
+        scope.launch {
+            try {
+                pendingTask.await()
+                if (auth.currentUser != null) {
+                    onAuthSuccess()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Pending Google OAuth result failed: ${e.message}", e)
+                onAuthError(formatFirebaseAuthError(e))
+            }
+        }
+    }
+
     fun signInInteractive(
         context: Context,
         scope: CoroutineScope,
         onAuthSuccess: () -> Unit,
         onAuthError: (String) -> Unit,
-        onAuthCancelled: () -> Unit
+        onAuthCancelled: (String?) -> Unit
     ) {
         val auth = FirebaseSafe.getAuth(context) ?: run {
             val detail = FirebaseSafe.lastInitError?.let { " ($it)" }.orEmpty()
             onAuthError("تعذر تهيئة خدمة تسجيل الدخول السحابية حالياً$detail.")
             return
         }
-        val clientId = FirebaseSafe.getDefaultWebClientId(context) ?: run {
-            onAuthError("معرّف Google Sign-In غير متوفر في إعدادات Firebase.")
-            return
-        }
         val activity = context.findActivity() ?: run {
             onAuthError("تعذر بدء نافذة تسجيل الدخول من هذا السياق.")
+            return
+        }
+        val clientId = FirebaseSafe.getDefaultWebClientId(context)
+        if (clientId.isNullOrBlank()) {
+            signInWithGoogleWebOAuth(context, scope, onAuthSuccess, onAuthError, { onAuthCancelled(null) })
             return
         }
 
@@ -101,6 +136,7 @@ object GoogleAuthManager {
             .build()
 
         scope.launch {
+            val startedAtMs = SystemClock.elapsedRealtime()
             try {
                 val cred = credentialManager.getCredential(activity, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -108,17 +144,104 @@ object GoogleAuthManager {
                     auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                     onAuthSuccess()
                 } else {
-                    onAuthError("نوع بيانات الاعتماد غير مدعوم.")
+                    Log.w(TAG, "Unsupported credential type: ${cred.type}, switching to Google Web OAuth")
+                    launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
                 }
             } catch (e: GetCredentialCancellationException) {
-                Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-                onAuthCancelled()
+                val elapsedMs = SystemClock.elapsedRealtime() - startedAtMs
+                val shaMismatch = isApkSigningShaMismatch(context)
+                val configFailure = isLikelyTokenOrConfigCancellation(e.message)
+                Log.w(
+                    TAG,
+                    "CredentialManager cancelled after ${elapsedMs}ms (shaMismatch=$shaMismatch, msg=${e.message})",
+                    e
+                )
+                if (configFailure || shaMismatch) {
+                    launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
+                } else {
+                    onAuthCancelled(
+                        "لم يكتمل تسجيل الدخول السريع. يمكنك المحاولة مرة أخرى أو استخدام زر «الدخول عبر متصفح Google» بالأسفل."
+                    )
+                }
             } catch (e: NoCredentialException) {
-                Log.w(TAG, "No Google credential found on device: ${e.message}", e)
-                onAuthError("لا يوجد حساب Google مضاف على هذا الجهاز. أضف حسابك في إعدادات النظام ثم أعد المحاولة.")
+                Log.w(TAG, "No Google credential via Play Services (${e.message}), trying Google Web OAuth")
+                launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
+            } catch (e: GetCredentialProviderConfigurationException) {
+                Log.w(TAG, "Credential provider config error (${e.message}), trying Google Web OAuth")
+                launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
+            } catch (e: GetCredentialUnsupportedException) {
+                Log.w(TAG, "Credential Manager unsupported (${e.message}), trying Google Web OAuth")
+                launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
+            } catch (e: GetCredentialCustomException) {
+                Log.w(TAG, "Custom credential error (${e.message}), trying Google Web OAuth")
+                launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
+            } catch (e: GetCredentialUnknownException) {
+                Log.w(TAG, "Unknown credential error (${e.message}), trying Google Web OAuth")
+                launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
+            } catch (e: GetCredentialException) {
+                Log.w(TAG, "CredentialException (${e.type}: ${e.message}), trying Google Web OAuth")
+                launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
             } catch (e: Exception) {
                 Log.e(TAG, "Google Sign-In failed", e)
-                onAuthError(e.localizedMessage ?: "فشل تسجيل الدخول عبر Google")
+                onAuthError(formatFirebaseAuthError(e))
+            }
+        }
+    }
+
+    fun signInWithGoogleWebOAuth(
+        context: Context,
+        scope: CoroutineScope,
+        onAuthSuccess: () -> Unit,
+        onAuthError: (String) -> Unit,
+        onAuthCancelled: (String?) -> Unit = {}
+    ) {
+        val auth = FirebaseSafe.getAuth(context) ?: run {
+            val detail = FirebaseSafe.lastInitError?.let { " ($it)" }.orEmpty()
+            onAuthError("تعذر تهيئة خدمة تسجيل الدخول السحابية حالياً$detail.")
+            return
+        }
+        val activity = context.findActivity() ?: run {
+            onAuthError("تعذر فتح متصفح تسجيل الدخول من هذا السياق.")
+            return
+        }
+        scope.launch {
+            launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
+        }
+    }
+
+    private suspend fun launchGoogleWebOAuthSuspend(
+        activity: Activity,
+        auth: FirebaseAuth,
+        onAuthSuccess: () -> Unit,
+        onAuthError: (String) -> Unit,
+        onAuthCancelled: (String?) -> Unit
+    ) {
+        try {
+            val pending = auth.pendingAuthResult
+            if (pending != null) {
+                pending.await()
+                if (auth.currentUser != null) {
+                    onAuthSuccess()
+                    return
+                }
+            }
+            val provider = OAuthProvider.newBuilder("google.com")
+                .addCustomParameter("prompt", "select_account")
+                .build()
+            val result = auth.startActivityForSignInWithProvider(activity, provider).await()
+            if (result.user != null || auth.currentUser != null) {
+                onAuthSuccess()
+            } else {
+                onAuthError("تعذر استلام بيانات الحساب من Google.")
+            }
+        } catch (e: Exception) {
+            val msg = e.message.orEmpty().lowercase()
+            if (msg.contains("cancel") || msg.contains("web context was canceled")) {
+                Log.w(TAG, "Google Web OAuth cancelled by user", e)
+                onAuthCancelled("تم إغلاق نافذة تسجيل الدخول عبر Google قبل إتمام العملية.")
+            } else {
+                Log.e(TAG, "Google Web OAuth failed", e)
+                onAuthError(formatFirebaseAuthError(e))
             }
         }
     }
@@ -143,6 +266,68 @@ object GoogleAuthManager {
                     onSignOutComplete()
                 }
             }
+        }
+    }
+
+    internal fun isLikelyTokenOrConfigCancellation(message: String?): Boolean {
+        val m = message.orEmpty().lowercase()
+        return m.contains("16:") ||
+            m.contains("10:") ||
+            m.contains("developer") ||
+            m.contains("authorized") ||
+            m.contains("caller") ||
+            m.contains("reauth") ||
+            m.contains("sha") ||
+            m.contains("config") ||
+            m.contains("token") ||
+            m.contains("credential") ||
+            m.contains("internal")
+    }
+
+    fun isApkSigningShaMismatch(context: Context): Boolean {
+        val sha = getApkSigningSha1Hex(context) ?: return false
+        return !sha.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true)
+    }
+
+    @Suppress("DEPRECATION")
+    fun getApkSigningSha1Hex(context: Context): String? {
+        return try {
+            val pm = context.packageManager
+            val pkgName = context.packageName
+            val certBytes: ByteArray? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signingInfo = info.signingInfo
+                val sigs = if (signingInfo?.hasMultipleSigners() == true) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo?.signingCertificateHistory
+                }
+                sigs?.firstOrNull()?.toByteArray()
+            } else {
+                val info = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNATURES)
+                info.signatures?.firstOrNull()?.toByteArray()
+            }
+            if (certBytes == null) return null
+            val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            digest.joinToString("") { "%02x".format(it) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    internal fun formatFirebaseAuthError(error: Throwable): String {
+        val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()
+        val msg = error.localizedMessage.orEmpty()
+        return when {
+            code == "ERROR_NETWORK_REQUEST_FAILED" || msg.contains("network", ignoreCase = true) ->
+                "تعذر الاتصال بخوادم المصادقة. تأكد من اتصالك بالإنترنت ثم أعد المحاولة."
+            code == "ERROR_OPERATION_NOT_ALLOWED" ->
+                "تسجيل الدخول بحساب Google غير مفعّل في إعدادات Firebase Auth."
+            code == "ERROR_INVALID_CREDENTIAL" ->
+                "انتهت صلاحية رمز المصادقة، يرجى المحاولة مرة أخرى."
+            else ->
+                if (msg.isNotBlank()) "تعذر إتمام تسجيل الدخول: $msg"
+                else "تعذر إتمام تسجيل الدخول عبر Google حالياً."
         }
     }
 

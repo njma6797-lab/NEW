@@ -25,6 +25,7 @@ import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.remote.FirebaseSafe
+import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.RssFeedSource
 import com.example.data.remote.RssWireClient
 import com.example.ui.components.BreakingNewsTicker
@@ -40,6 +41,7 @@ import com.example.ui.theme.negmTypography
 import com.example.util.ImageWatermarkProcessor
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuthException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -76,6 +78,18 @@ class ExampleRobolectricTest {
             FirebaseSafe.getDefaultWebClientId(context).isNullOrBlank()
         )
         assertTrue(FirebaseSafe.getFirestoreDatabaseId(context).isNotBlank())
+    }
+
+    @Test
+    fun `google auth manager detects token cancellation hints and formats auth errors cleanly`() {
+        assertTrue(GoogleAuthManager.isLikelyTokenOrConfigCancellation("16: Cannot find a matching credential"))
+        assertTrue(GoogleAuthManager.isLikelyTokenOrConfigCancellation("Caller is not authorized"))
+        assertFalse(GoogleAuthManager.isLikelyTokenOrConfigCancellation("User pressed back"))
+
+        val netMsg = GoogleAuthManager.formatFirebaseAuthError(
+            FirebaseAuthException("ERROR_NETWORK_REQUEST_FAILED", "network timeout")
+        )
+        assertTrue(netMsg.contains("الإنترنت"))
     }
 
     @Test
@@ -337,6 +351,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("google_sign_in_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("google_web_oauth_btn").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_screen")
             .performScrollToNode(hasTestTag("font_live_preview_card"))
         composeTestRule.onNodeWithTag("font_live_preview_card").assertIsDisplayed()
