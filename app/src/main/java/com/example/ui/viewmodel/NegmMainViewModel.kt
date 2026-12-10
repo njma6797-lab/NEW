@@ -20,9 +20,11 @@ import com.example.data.model.BreakingNewsItem
 import com.example.data.model.CategoryAnalyticsPoint
 import com.example.data.model.ContactMessage
 import com.example.data.model.DefaultCategories
+import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
+import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.localizedName
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
@@ -32,8 +34,10 @@ import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
 import com.example.util.DateFormatters
+import com.example.util.ImageWatermarkProcessor
 import com.example.util.NewsNotificationHelper
 import com.example.util.ProcessedWatermarkResult
+import com.example.util.ShareHelper
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +63,16 @@ enum class SearchSortMode(val label: String) {
     LATEST("الأحدث"),
     MOST_VIEWED("الأكثر مشاهدة")
 }
+
+data class FacebookPostStudioState(
+    val article: NewsArticle? = null,
+    val headlineDraft: String = "",
+    val captionDraft: String = "",
+    val posterFile: File? = null,
+    val posterUri: Uri? = null,
+    val isGenerating: Boolean = false,
+    val error: String? = null
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NegmMainViewModel @JvmOverloads constructor(
@@ -86,6 +100,9 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     private val _isLoadingVideos = MutableStateFlow(false)
     val isLoadingVideos: StateFlow<Boolean> = _isLoadingVideos.asStateFlow()
+
+    private val _facebookPostStudio = MutableStateFlow(FacebookPostStudioState())
+    val facebookPostStudio: StateFlow<FacebookPostStudioState> = _facebookPostStudio.asStateFlow()
 
     val isFirebaseConfigured: Boolean
         get() = newsRepository.isFirebaseConfigured
@@ -156,6 +173,13 @@ class NegmMainViewModel @JvmOverloads constructor(
     val adminAllComments: StateFlow<List<ArticleComment>> = _session
         .flatMapLatest { s ->
             if (s?.isAdminVerified == true) newsRepository.observeAllCommentsForAdmin()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val adminModerators: StateFlow<List<ModeratorAccess>> = _session
+        .flatMapLatest { s ->
+            if (s?.isPrimaryOwner == true) newsRepository.observeModerators()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -274,14 +298,16 @@ class NegmMainViewModel @JvmOverloads constructor(
                 _session.value = null
             } else {
                 viewModelScope.launch {
-                    val isAdmin = newsRepository.verifyServerAdmin(user)
+                    val verification = newsRepository.verifyServerAdminRole(user)
                     _session.value = AuthUserSession(
                         uid = user.uid,
                         email = user.email.orEmpty(),
                         displayName = user.displayName ?: "قارئ نجم نيوز",
                         photoUrl = user.photoUrl?.toString().orEmpty(),
                         isEmailVerified = user.isEmailVerified,
-                        isAdminVerified = isAdmin
+                        isAdminVerified = verification.isAdmin,
+                        isPrimaryOwner = verification.isPrimaryOwner,
+                        staffRole = verification.staffRole
                     )
                     userRepository.syncUserProfileOnSignIn(
                         user,
@@ -315,6 +341,9 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     suspend fun fetchArticleById(newsId: String): NewsArticle? =
         newsRepository.getArticleById(newsId)
+
+    suspend fun enrichArticleFullContent(article: NewsArticle): NewsArticle =
+        newsRepository.enrichArticleFullContentIfNeeded(article, preferences.value.appLanguage)
 
     fun searchArticles(query: String, sortMode: SearchSortMode): List<NewsArticle> {
         val q = query.trim().lowercase()
@@ -367,6 +396,15 @@ class NegmMainViewModel @JvmOverloads constructor(
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "تعذر تحديث المحفوظات"
             }
+        }
+    }
+
+    fun moveBookmarkToList(newsId: String, newListName: String) {
+        viewModelScope.launch {
+            userRepository.moveBookmarkToList(newsId, newListName)
+                .onSuccess {
+                    _statusMessage.value = "تم نقل الخبر إلى قائمة: $newListName"
+                }
         }
     }
 
@@ -874,6 +912,187 @@ class NegmMainViewModel @JvmOverloads constructor(
                 .onSuccess { _statusMessage.value = "تم حذف الرسالة" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "تعذر حذف الرسالة" }
         }
+    }
+
+    // --- OWNER MODERATORS MANAGEMENT ---
+    fun addOrUpdateModerator(email: String, displayName: String, role: String) {
+        viewModelScope.launch {
+            newsRepository.addOrUpdateModerator(email, displayName, role, active = true)
+                .onSuccess {
+                    _statusMessage.value = "تم تفعيل صلاحيات المشرف ($email) بنجاح"
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "تعذر إضافة المشرف"
+                }
+        }
+    }
+
+    fun toggleModeratorActive(emailId: String, active: Boolean) {
+        viewModelScope.launch {
+            newsRepository.toggleModeratorActive(emailId, active)
+                .onSuccess {
+                    _statusMessage.value = if (active) "تم تفعيل المشرف" else "تم إيقاف صلاحيات المشرف مؤقتاً"
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "تعذر تحديث حالة المشرف"
+                }
+        }
+    }
+
+    fun deleteModerator(emailId: String) {
+        viewModelScope.launch {
+            newsRepository.deleteModerator(emailId)
+                .onSuccess { _statusMessage.value = "تمت إزالة المشرف نهائياً" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "تعذر حذف المشرف" }
+        }
+    }
+
+    // --- OWNER 1-TAP BREAKING DISPATCH ---
+    fun quickPublishBreakingDispatch(
+        title: String,
+        summary: String,
+        sendPushNotification: Boolean
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 3) {
+            _statusMessage.value = "يرجى كتابة عنوان العاجل أولاً (3 أحرف على الأقل)."
+            return
+        }
+        val cleanBody = summary.trim().ifBlank { cleanTitle }
+        viewModelScope.launch {
+            val breakingCat = categories.value.firstOrNull { it.id == "breaking" }
+                ?: DefaultCategories.canonical.first()
+            val result = newsRepository.saveArticle(
+                existingId = null,
+                title = cleanTitle,
+                summary = cleanBody.take(280),
+                content = "$cleanBody\n\nتغطية عاجلة ومباشرة عبر غرفة أخبار نجم نيوز.",
+                category = breakingCat,
+                imageUrl = "",
+                originalImageUrl = "",
+                additionalImages = emptyList(),
+                authorName = VERIFIED_JOURNALIST_NAME,
+                sourceName = "نجم نيوز • عاجل",
+                sourceUrl = "",
+                tags = listOf("عاجل", "نجم نيوز"),
+                breaking = true,
+                pinned = true,
+                status = ArticleStatus.PUBLISHED,
+                scheduledEpochMs = null,
+                existingArticles = adminAllNews.value,
+                preserveExistingPublishDate = false
+            )
+            result.onSuccess { savedId ->
+                if (sendPushNotification) {
+                    newsRepository.sendNotificationBroadcast(
+                        title = "🔴 عاجل | $cleanTitle",
+                        body = cleanBody,
+                        newsId = savedId,
+                        categoryId = "breaking",
+                        targetTopic = "breaking_news"
+                    )
+                    val app = getApplication<Application>()
+                    if (NewsNotificationHelper.hasNotificationPermission(app)) {
+                        NewsNotificationHelper.showLatestNewsNotification(
+                            context = app,
+                            article = NewsArticle(
+                                id = savedId,
+                                title = cleanTitle,
+                                summary = cleanBody,
+                                categoryId = "breaking",
+                                categoryName = breakingCat.name,
+                                sourceName = "NEGM NEWS",
+                                breaking = true,
+                                languageCode = preferences.value.appLanguage.code
+                            ),
+                            language = preferences.value.appLanguage,
+                            forceBreakingLabel = true
+                        )
+                    }
+                }
+                _statusMessage.value = "تم نشر الخبر العاجل وتفعيله في الشريط فوراً"
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "تعذر نشر العاجل"
+            }
+        }
+    }
+
+    // --- OWNER FACEBOOK POST STUDIO ---
+    fun openFacebookPostStudio(article: NewsArticle) {
+        val lang = preferences.value.appLanguage
+        val initialCaption = ShareHelper.buildFacebookPostCaption(article, article.title, lang)
+        _facebookPostStudio.value = FacebookPostStudioState(
+            article = article,
+            headlineDraft = article.title,
+            captionDraft = initialCaption,
+            posterFile = null,
+            posterUri = null,
+            isGenerating = true,
+            error = null
+        )
+        viewModelScope.launch {
+            val res = ImageWatermarkProcessor.generateBrandedFacebookPoster(
+                context = getApplication(),
+                article = article,
+                headlineOverride = article.title,
+                language = lang
+            )
+            res.onSuccess { poster ->
+                _facebookPostStudio.value = _facebookPostStudio.value.copy(
+                    posterFile = poster.file,
+                    posterUri = poster.uri,
+                    isGenerating = false,
+                    error = null
+                )
+            }.onFailure { err ->
+                _facebookPostStudio.value = _facebookPostStudio.value.copy(
+                    isGenerating = false,
+                    error = err.localizedMessage ?: "تعذر تصميم بوستر الخبر"
+                )
+            }
+        }
+    }
+
+    fun regenerateFacebookPoster(newHeadline: String) {
+        val current = _facebookPostStudio.value
+        val article = current.article ?: return
+        val lang = preferences.value.appLanguage
+        val updatedCaption = ShareHelper.buildFacebookPostCaption(article, newHeadline, lang)
+        _facebookPostStudio.value = current.copy(
+            headlineDraft = newHeadline,
+            captionDraft = updatedCaption,
+            isGenerating = true,
+            error = null
+        )
+        viewModelScope.launch {
+            val res = ImageWatermarkProcessor.generateBrandedFacebookPoster(
+                context = getApplication(),
+                article = article,
+                headlineOverride = newHeadline,
+                language = lang
+            )
+            res.onSuccess { poster ->
+                _facebookPostStudio.value = _facebookPostStudio.value.copy(
+                    posterFile = poster.file,
+                    posterUri = poster.uri,
+                    isGenerating = false,
+                    error = null
+                )
+            }.onFailure { err ->
+                _facebookPostStudio.value = _facebookPostStudio.value.copy(
+                    isGenerating = false,
+                    error = err.localizedMessage
+                )
+            }
+        }
+    }
+
+    fun updateFacebookCaption(caption: String) {
+        _facebookPostStudio.value = _facebookPostStudio.value.copy(captionDraft = caption)
+    }
+
+    fun closeFacebookPostStudio() {
+        _facebookPostStudio.value = FacebookPostStudioState()
     }
 
     override fun onCleared() {

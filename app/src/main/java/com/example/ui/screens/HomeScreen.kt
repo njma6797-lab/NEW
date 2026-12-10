@@ -6,18 +6,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +30,8 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +56,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.localizedName
 import com.example.ui.components.EmptyNewsState
+import com.example.ui.components.NegmNewsImage
 import com.example.ui.components.NewsHeroCard
 import com.example.ui.components.NewsHorizontalCard
 import com.example.ui.components.NewsListCard
@@ -56,7 +66,10 @@ import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmCyanAccent
+import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 
@@ -72,12 +85,14 @@ fun HomeScreen(
     isFirebaseConfigured: Boolean,
     lastSyncEpochMs: Long = 0L,
     notificationsPermissionGranted: Boolean = true,
+    isOwnerStaff: Boolean = false,
     onRequestNotificationPermission: () -> Unit = {},
     onRefresh: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenArticle: (NewsArticle) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
-    onShareArticle: (NewsArticle) -> Unit
+    onShareArticle: (NewsArticle) -> Unit,
+    onFacebookPost: (NewsArticle) -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -106,34 +121,219 @@ fun HomeScreen(
                     .fillMaxSize()
                     .widthIn(max = 820.dp)
                     .testTag("home_feed_list"),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 0. BROADCAST NEWSROOM MASTHEAD: On-Air Desk Bar + Story Counter
                 item {
                     Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                        modifier = Modifier.testTag("online_live_status_banner")
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.horizontalGradient(listOf(NegmCrimson.copy(alpha = 0.55f), NegmCyanAccent.copy(alpha = 0.45f)))
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_newsroom_masthead")
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .background(NegmLiveEmerald, CircleShape)
+                                Surface(
+                                    color = NegmCrimson,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (strings.isEnglish) "ON AIR" else "على الهواء",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = NegmWhite,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (strings.isEnglish) {
+                                        "NEGM NEWSROOM • 24/7 Wire"
+                                    } else {
+                                        "غرفة أخبار نجم نيوز • بث إخباري 24 ساعة"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Column {
+                            }
+                            Surface(
+                                color = NegmCyanAccent.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.6.dp, NegmCyanAccent.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NegmCyanAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 1. FIRST: Quick Category Filter Bar right at the top for instant topic switching
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("home_categories_row")
+                    ) {
+                        item(key = "cat_all") {
+                            val isSelected = selectedCategoryId == "all"
+                            Surface(
+                                color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) NegmCyanAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.background(
+                                                Brush.horizontalGradient(listOf(NegmSapphire, NegmCyanAccent))
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clickable { selectedCategoryId = "all" }
+                                    .testTag("home_cat_chip_all")
+                            ) {
+                                Text(
+                                    text = strings.allLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                        items(categories, key = { it.id }) { cat ->
+                            val isSelected = selectedCategoryId == cat.id
+                            Surface(
+                                color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.background(
+                                                Brush.horizontalGradient(listOf(NegmCrimson, NegmGoldAccent))
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clickable {
+                                        selectedCategoryId = if (isSelected) "all" else cat.id
+                                    }
+                                    .testTag("home_cat_chip_${cat.id}")
+                            ) {
+                                Text(
+                                    text = cat.localizedName(lang),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. SECOND: News-First Immersive Magazine Cover Hero
+                if (isRefreshing && publishedNews.isEmpty()) {
+                    item { SkeletonNewsLoader() }
+                } else if (filteredFeed.isEmpty()) {
+                    item {
+                        val activeCatName = categories.firstOrNull { it.id == selectedCategoryId }?.localizedName(lang)
+                        EmptyNewsState(
+                            title = if (activeCatName != null) {
+                                if (strings.isEnglish) "No stories in $activeCatName right now" else "لا توجد أخبار في قسم $activeCatName حالياً"
+                            } else {
+                                if (strings.isEnglish) "No stories loaded yet" else "لا توجد أخبار منشورة حالياً"
+                            },
+                            subtitle = if (activeCatName != null) {
+                                if (strings.isEnglish) "Tap All to see every section or open the category page." else "اضغط على «الكل» لعرض جميع الأخبار أو افتح صفحة القسم."
+                            } else {
+                                if (strings.isEnglish) "Pull down to refresh live news agencies or publish from Owner Dashboard." else "اسحب للتحديث لجلب أحدث الأخبار من المصادر الموثوقة، أو قم بنشر أخبار جديدة من لوحة تحكم المالك."
+                            },
+                            actionLabel = if (selectedCategoryId != "all") strings.allLabel else strings.refresh,
+                            onActionClick = {
+                                if (selectedCategoryId != "all") selectedCategoryId = "all" else onRefresh()
+                            }
+                        )
+                    }
+                } else {
+                    if (heroArticle != null) {
+                        item {
+                            NewsHeroCard(
+                                article = heroArticle,
+                                isBookmarked = heroArticle.id in bookmarkedIds,
+                                onClick = { onOpenArticle(heroArticle) },
+                                onBookmarkClick = { onToggleBookmark(heroArticle) },
+                                onShareClick = { onShareArticle(heroArticle) },
+                                isOwnerStaff = isOwnerStaff,
+                                onFacebookPostClick = { onFacebookPost(heroArticle) }
+                            )
+                        }
+                    }
+                }
+
+                // 3. THIRD: 2-Column Split Bento Dashboard Row (Live Wire Status + 24/7 Live TV)
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Left Bento: Online Live Status & 15-min Auto-Sync
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("online_live_status_banner")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(NegmLiveEmerald, CircleShape)
+                                    )
                                     Text(
                                         text = if (isFirebaseConfigured) {
                                             strings.liveOnlineBannerTitle
@@ -142,126 +342,145 @@ fun HomeScreen(
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    val syncLabel = if (lastSyncEpochMs > 0L) {
-                                        if (strings.isEnglish) {
-                                            "Updated: ${DateFormatters.formatRelative(lastSyncEpochMs, lang)} • ${todayTop50News.size} today"
-                                        } else {
-                                            "آخر تحديث: ${DateFormatters.formatRelative(lastSyncEpochMs, lang)} • اليوم ${todayTop50News.size} خبرًا"
-                                        }
-                                    } else {
-                                        strings.syncEvery15MinSubtitle
-                                    }
-                                    Text(
-                                        text = syncLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clickable(enabled = !isRefreshing, onClick = onRefresh)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    .testTag("home_refresh_now_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = strings.refresh,
-                                    tint = NegmCrimson,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Spacer(Modifier.height(6.dp))
+                                val syncLabel = if (lastSyncEpochMs > 0L) {
+                                    if (strings.isEnglish) {
+                                        "${DateFormatters.formatRelative(lastSyncEpochMs, lang)} • ${todayTop50News.size} today"
+                                    } else {
+                                        "آخر تحديث: ${DateFormatters.formatRelative(lastSyncEpochMs, lang)}"
+                                    }
+                                } else {
+                                    strings.syncEvery15MinSubtitle
+                                }
                                 Text(
-                                    text = if (isRefreshing) strings.refreshing else strings.refresh,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = NegmCrimson,
-                                    fontWeight = FontWeight.Bold
+                                    text = syncLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-                    }
-                }
-
-                // 24/7 Live News TV & Video Reports Banner
-                item {
-                    Surface(
-                        color = NegmCrimson.copy(alpha = 0.13f),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onNavigate(NegmRoutes.LIVE) }
-                            .testTag("home_live_tv_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
+                                Spacer(Modifier.height(8.dp))
                                 Surface(
-                                    color = NegmCrimson,
-                                    shape = CircleShape,
-                                    modifier = Modifier.size(36.dp)
+                                    color = NegmCyanAccent.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .clickable(enabled = !isRefreshing, onClick = onRefresh)
+                                        .testTag("home_refresh_now_btn")
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Default.LiveTv,
-                                            contentDescription = strings.navLive,
-                                            tint = NegmWhite,
-                                            modifier = Modifier.size(20.dp)
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = strings.refresh,
+                                            tint = NegmCyanAccent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (isRefreshing) strings.refreshing else strings.refresh,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NegmCyanAccent,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
-                                Column {
+                            }
+                        }
+
+                        // Right Bento: 24/7 Live TV Quick Launch
+                        Surface(
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            NegmCrimson.copy(alpha = 0.24f),
+                                            NegmSapphire.copy(alpha = 0.20f)
+                                        )
+                                    )
+                                )
+                                .clickable { onNavigate(NegmRoutes.LIVE) }
+                                .testTag("home_live_tv_banner")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        color = NegmCrimson,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.LiveTv,
+                                                contentDescription = strings.navLive,
+                                                tint = NegmWhite,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = strings.live247BannerTitle,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = strings.live247BannerSubtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                            Surface(
-                                color = NegmCrimson,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = strings.watchNow,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NegmWhite,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    text = strings.live247BannerSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                Spacer(Modifier.height(8.dp))
+                                Surface(
+                                    color = NegmCrimson,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = strings.watchNow,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NegmWhite,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
+                // 4. FOURTH: Notification Permission Card (if ungranted)
                 if (!notificationsPermissionGranted) {
                     item {
                         Surface(
-                            color = NegmCrimson.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                            color = NegmGoldAccent.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.55f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("home_notification_permission_card")
@@ -281,7 +500,7 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.Default.NotificationsActive,
                                         contentDescription = null,
-                                        tint = NegmCrimson,
+                                        tint = NegmGoldAccent,
                                         modifier = Modifier.size(22.dp)
                                     )
                                     Column {
@@ -322,96 +541,52 @@ fun HomeScreen(
                     }
                 }
 
-                // Quick Category Filter Bar
-                item {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.testTag("home_categories_row")
-                    ) {
-                        item(key = "cat_all") {
-                            val isSelected = selectedCategoryId == "all"
-                            Surface(
-                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(20.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
-                                ),
-                                modifier = Modifier
-                                    .clickable { selectedCategoryId = "all" }
-                                    .testTag("home_cat_chip_all")
-                            ) {
-                                Text(
-                                    text = strings.allLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                        items(categories, key = { it.id }) { cat ->
-                            val isSelected = selectedCategoryId == cat.id
-                            Surface(
-                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(20.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
-                                ),
-                                modifier = Modifier
-                                    .clickable {
-                                        selectedCategoryId = if (isSelected) "all" else cat.id
-                                    }
-                                    .testTag("home_cat_chip_${cat.id}")
-                            ) {
-                                Text(
-                                    text = cat.localizedName(lang),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (isRefreshing && publishedNews.isEmpty()) {
-                    item { SkeletonNewsLoader() }
-                } else if (filteredFeed.isEmpty()) {
+                if (filteredFeed.isNotEmpty()) {
+                    // 5. FIFTH: Today's Top 50 Numbered Editorial Digest
                     item {
-                        val activeCatName = categories.firstOrNull { it.id == selectedCategoryId }?.localizedName(lang)
-                        EmptyNewsState(
-                            title = if (activeCatName != null) {
-                                if (strings.isEnglish) "No stories in $activeCatName right now" else "لا توجد أخبار في قسم $activeCatName حالياً"
-                            } else {
-                                if (strings.isEnglish) "No stories loaded yet" else "لا توجد أخبار منشورة حالياً"
-                            },
-                            subtitle = if (activeCatName != null) {
-                                if (strings.isEnglish) "Tap All to see every section or open the category page." else "اضغط على «الكل» لعرض جميع الأخبار أو افتح صفحة القسم."
-                            } else {
-                                if (strings.isEnglish) "Pull down to refresh live news agencies or publish from Owner Dashboard." else "اسحب للتحديث لجلب أحدث الأخبار من المصادر الموثوقة، أو قم بنشر أخبار جديدة من لوحة تحكم المالك."
-                            },
-                            actionLabel = if (selectedCategoryId != "all") strings.allLabel else strings.refresh,
-                            onActionClick = {
-                                if (selectedCategoryId != "all") selectedCategoryId = "all" else onRefresh()
-                            }
+                        SectionHeaderRow(
+                            title = strings.todayTop50Title,
+                            badge = if (strings.isEnglish) "${todayTop50News.size} / 50" else "متاح ${todayTop50News.size} من 50",
+                            onMoreClick = { onNavigate(NegmRoutes.TODAY) }
                         )
                     }
-                } else {
-                    if (heroArticle != null) {
+                    if (todayTop50News.isEmpty()) {
                         item {
-                            NewsHeroCard(
-                                article = heroArticle,
-                                isBookmarked = heroArticle.id in bookmarkedIds,
-                                onClick = { onOpenArticle(heroArticle) },
-                                onBookmarkClick = { onToggleBookmark(heroArticle) },
-                                onShareClick = { onShareArticle(heroArticle) }
+                            EmptyNewsState(
+                                title = if (strings.isEnglish) "No stories published today yet (0 / 50)" else "لا توجد أخبار منشورة اليوم بعد (0 من 50)",
+                                subtitle = if (strings.isEnglish) "This feed tracks real articles published today without placeholders." else "يعرض هذا القسم آخر 50 خبرًا منشورًا فعليًا خلال اليوم دون اختلاق أي أخبار.",
+                                actionLabel = strings.latestNewsTitle,
+                                onActionClick = { onNavigate(NegmRoutes.LATEST) }
                             )
+                        }
+                    } else {
+                        itemsIndexed(todayTop50News.take(5), key = { _, art -> "today_rank_${art.id}" }) { index, article ->
+                            RankedEditorialDigestCard(
+                                rank = index + 1,
+                                article = article,
+                                onClick = { onOpenArticle(article) }
+                            )
+                        }
+                        item {
+                            Button(
+                                onClick = { onNavigate(NegmRoutes.TODAY) },
+                                colors = ButtonDefaults.buttonColors(containerColor = NegmSapphire),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish)
+                                        "View All Today's Stories (${todayTop50News.size})"
+                                    else
+                                        "عرض كافة أخبار اليوم (${todayTop50News.size})",
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
 
+                    // 6. SIXTH: Breaking News Immersive Poster Carousel
                     if (breakingSection.isNotEmpty() && selectedCategoryId == "all") {
                         item {
                             SectionHeaderRow(
@@ -419,7 +594,7 @@ fun HomeScreen(
                                 badge = "${breakingSection.size}",
                                 onMoreClick = { onNavigate(NegmRoutes.BREAKING) }
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(breakingSection, key = { "brk_${it.id}" }) { article ->
                                     NewsHorizontalCard(
@@ -431,6 +606,7 @@ fun HomeScreen(
                         }
                     }
 
+                    // 7. SEVENTH: Latest Wire Asymmetric Feed
                     if (latestSection.isNotEmpty()) {
                         val selectedCat = categories.firstOrNull { it.id == selectedCategoryId }
                         item {
@@ -451,63 +627,21 @@ fun HomeScreen(
                                 isBookmarked = article.id in bookmarkedIds,
                                 onClick = { onOpenArticle(article) },
                                 onBookmarkClick = { onToggleBookmark(article) },
-                                onShareClick = { onShareArticle(article) }
+                                onShareClick = { onShareArticle(article) },
+                                isOwnerStaff = isOwnerStaff,
+                                onFacebookPostClick = { onFacebookPost(article) }
                             )
                         }
                     }
 
-                    item {
-                        SectionHeaderRow(
-                            title = strings.todayTop50Title,
-                            badge = if (strings.isEnglish) "${todayTop50News.size} / 50" else "متاح ${todayTop50News.size} من 50",
-                            onMoreClick = { onNavigate(NegmRoutes.TODAY) }
-                        )
-                    }
-                    if (todayTop50News.isEmpty()) {
-                        item {
-                            EmptyNewsState(
-                                title = if (strings.isEnglish) "No stories published today yet (0 / 50)" else "لا توجد أخبار منشورة اليوم بعد (0 من 50)",
-                                subtitle = if (strings.isEnglish) "This feed tracks real articles published today without placeholders." else "يعرض هذا القسم آخر 50 خبرًا منشورًا فعليًا خلال اليوم دون اختلاق أي أخبار.",
-                                actionLabel = strings.latestNewsTitle,
-                                onActionClick = { onNavigate(NegmRoutes.LATEST) }
-                            )
-                        }
-                    } else {
-                        items(todayTop50News.take(6), key = { "today_${it.id}" }) { article ->
-                            NewsListCard(
-                                article = article,
-                                isBookmarked = article.id in bookmarkedIds,
-                                onClick = { onOpenArticle(article) },
-                                onBookmarkClick = { onToggleBookmark(article) },
-                                onShareClick = { onShareArticle(article) }
-                            )
-                        }
-                        item {
-                            Button(
-                                onClick = { onNavigate(NegmRoutes.TODAY) },
-                                colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = if (strings.isEnglish)
-                                        "View All Today's Stories (${todayTop50News.size})"
-                                    else
-                                        "عرض كافة أخبار اليوم (${todayTop50News.size})",
-                                    color = NegmWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-
+                    // 8. EIGHTH: Most Read Trending Carousel
                     if (popularSection.isNotEmpty()) {
                         item {
                             SectionHeaderRow(
                                 title = strings.mostReadTitle,
                                 onMoreClick = { onNavigate(NegmRoutes.POPULAR) }
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(popularSection, key = { "pop_${it.id}" }) { article ->
                                     NewsHorizontalCard(
@@ -519,56 +653,28 @@ fun HomeScreen(
                         }
                     }
 
+                    // 9. NINTH: Curated Editorial Category Spotlights
                     val editorialCategoryIds = listOf(
-                        "local", "world", "politics", "economy",
+                        "politics", "world", "economy", "local",
                         "tech", "sports", "art", "accidents", "variety"
                     )
                     editorialCategoryIds.forEach { catId ->
                         val catObj = categories.firstOrNull { it.id == catId } ?: return@forEach
                         val catName = catObj.localizedName(lang)
                         val catArticles = publishedNews.filter { it.categoryId == catId }.take(5)
-                        item(key = "sec_$catId") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SectionHeaderRow(
-                                    title = catName,
-                                    badge = if (catArticles.isNotEmpty()) "${catArticles.size}" else null,
-                                    onMoreClick = { onNavigate(NegmRoutes.categoryDetail(catId)) }
-                                )
-                                if (catArticles.isNotEmpty()) {
+                        if (catArticles.isNotEmpty()) {
+                            item(key = "sec_$catId") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    SectionHeaderRow(
+                                        title = catName,
+                                        badge = "${catArticles.size}",
+                                        onMoreClick = { onNavigate(NegmRoutes.categoryDetail(catId)) }
+                                    )
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         items(catArticles, key = { "cat_${catId}_${it.id}" }) { article ->
                                             NewsHorizontalCard(
                                                 article = article,
                                                 onClick = { onOpenArticle(article) }
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surface,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onNavigate(NegmRoutes.categoryDetail(catId)) }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = if (strings.isEnglish)
-                                                    "No stories in $catName right now"
-                                                else
-                                                    "لا توجد أخبار منشورة في قسم $catName حالياً",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = strings.readMore,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = NegmCrimson
                                             )
                                         }
                                     }
@@ -582,3 +688,82 @@ fun HomeScreen(
     }
 }
 
+@Composable
+private fun RankedEditorialDigestCard(
+    rank: Int,
+    article: NewsArticle,
+    onClick: () -> Unit
+) {
+    val lang = LocalAppLanguage.current
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            if (rank <= 2) listOf(NegmCrimson, NegmGoldAccent)
+                            else listOf(NegmSapphire.copy(alpha = 0.25f), NegmCyanAccent.copy(alpha = 0.2f))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = String.format("%02d", rank),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (rank <= 2) NegmWhite else NegmCyanAccent
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = article.categoryName,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = NegmCyanAccent,
+                    maxLines = 1
+                )
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${article.sourceName} • ${DateFormatters.formatRelative(article.effectivePublishedMs(), lang)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            NegmNewsImage(
+                imageUrl = article.imageUrl,
+                contentDescription = article.title,
+                showWatermarkChip = false,
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+        }
+    }
+}

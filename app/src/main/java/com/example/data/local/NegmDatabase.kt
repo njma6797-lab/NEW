@@ -103,7 +103,11 @@ data class LocalBookmarkEntity(
     val sourceName: String,
     val sourceUrl: String,
     val listName: String,
-    val savedEpochMs: Long
+    val savedEpochMs: Long,
+    val content: String = "",
+    val authorName: String = com.example.data.model.VERIFIED_JOURNALIST_NAME,
+    val publishedEpochMs: Long = 0L,
+    val breaking: Boolean = false
 ) {
     fun toDomain(userId: String = ""): BookmarkItem = BookmarkItem(
         id = newsId,
@@ -118,6 +122,24 @@ data class LocalBookmarkEntity(
         sourceUrl = sourceUrl,
         listName = listName,
         savedAt = Timestamp(Date(savedEpochMs))
+    )
+
+    fun toArticle(): NewsArticle = NewsArticle(
+        id = newsId,
+        title = title,
+        summary = summary,
+        content = content.ifBlank { summary },
+        categoryId = categoryId.ifBlank { "world" },
+        categoryName = categoryName.ifBlank { "الأخبار العالمية" },
+        imageUrl = imageUrl,
+        originalImageUrl = imageUrl,
+        authorName = authorName.ifBlank { com.example.data.model.VERIFIED_JOURNALIST_NAME },
+        sourceName = sourceName.ifBlank { "نجم نيوز" },
+        sourceUrl = sourceUrl,
+        breaking = breaking,
+        publishedAt = Timestamp(Date(publishedEpochMs.takeIf { it > 0L } ?: savedEpochMs)),
+        isExternalWire = newsId.startsWith("wire_"),
+        localPublishedEpochMs = publishedEpochMs.takeIf { it > 0L } ?: savedEpochMs
     )
 }
 
@@ -156,6 +178,9 @@ interface ArticleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<CachedArticleEntity>)
 
+    @Query("UPDATE cached_articles SET content = :content, additionalImagesCsv = :extraImagesCsv WHERE id = :id")
+    suspend fun updateContentAndExtras(id: String, content: String, extraImagesCsv: String)
+
     @Query("DELETE FROM cached_articles WHERE isExternalWire = 1")
     suspend fun clearExternalWire()
 
@@ -177,8 +202,17 @@ interface BookmarkDao {
     @Query("SELECT * FROM local_bookmarks ORDER BY savedEpochMs DESC")
     suspend fun getAllOnce(): List<LocalBookmarkEntity>
 
+    @Query("SELECT * FROM local_bookmarks WHERE newsId = :newsId LIMIT 1")
+    suspend fun getByNewsId(newsId: String): LocalBookmarkEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: LocalBookmarkEntity)
+
+    @Query("UPDATE local_bookmarks SET listName = :listName WHERE newsId = :newsId")
+    suspend fun updateListName(newsId: String, listName: String)
+
+    @Query("UPDATE local_bookmarks SET content = :content WHERE newsId = :newsId")
+    suspend fun updateContent(newsId: String, content: String)
 
     @Query("DELETE FROM local_bookmarks WHERE newsId = :newsId")
     suspend fun deleteByNewsId(newsId: String)
@@ -198,7 +232,7 @@ interface CategoryEngagementDao {
 
 @Database(
     entities = [CachedArticleEntity::class, LocalBookmarkEntity::class, CategoryEngagementEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class NegmDatabase : RoomDatabase() {

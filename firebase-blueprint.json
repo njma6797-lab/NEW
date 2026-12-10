@@ -167,6 +167,21 @@
       },
       "required": ["email", "role", "grantedBy", "createdAt"]
     },
+    "ModeratorAccess": {
+      "title": "ModeratorAccess",
+      "description": "Email-based editorial moderator invitation and role assignment managed strictly by primary owner",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase Gmail address matching document ID" },
+        "displayName": { "type": "string", "description": "Moderator display name" },
+        "role": { "type": "string", "enum": ["moderator", "editor"], "description": "Moderator access tier" },
+        "active": { "type": "boolean", "description": "Whether moderator access is currently enabled" },
+        "addedByUid": { "type": "string", "description": "Primary owner Firebase Auth UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["email", "displayName", "role", "active", "addedByUid", "createdAt", "updatedAt"]
+    },
     "ContactMessage": {
       "title": "ContactMessage",
       "description": "User-submitted contact inquiry",
@@ -226,6 +241,10 @@
     "/admin_roles/{userId}": {
       "schema": { "$ref": "#/entities/AdminRole" },
       "description": "Server-verified admin access list"
+    },
+    "/moderators/{emailId}": {
+      "schema": { "$ref": "#/entities/ModeratorAccess" },
+      "description": "Owner-managed editorial moderators directory keyed by verified lowercase email"
     },
     "/contact_messages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },

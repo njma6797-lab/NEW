@@ -31,18 +31,18 @@ class UserRepository(
     private val messaging get() = FirebaseSafe.getMessaging(appContext)
 
     fun observeBookmarks(uid: String?): Flow<List<BookmarkItem>> {
+        val localFlow = dbRoom.bookmarkDao().observeAll().map { list ->
+            list.map { it.toDomain(uid.orEmpty()) }
+        }
         val db = firestore
         if (uid.isNullOrBlank() || db == null) {
-            return dbRoom.bookmarkDao().observeAll().map { list ->
-                list.map { it.toDomain("") }
-            }
+            return localFlow
         }
         val path = "users/$uid/bookmarks"
-        return db.collection("users").document(uid).collection("bookmarks")
+        val remoteFlow = db.collection("users").document(uid).collection("bookmarks")
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(BookmarkItem::class.java, ServerTimestampBehavior.ESTIMATE)
-                    .sortedByDescending { it.savedAt?.toDate()?.time ?: 0L }
             }
             .catch { error ->
                 val fsErr = generateSequence(error) { it.cause }
@@ -54,6 +54,17 @@ class UserRepository(
                 }
                 emit(emptyList())
             }
+
+        return kotlinx.coroutines.flow.combine(localFlow, remoteFlow) { localList, remoteList ->
+            val merged = linkedMapOf<String, BookmarkItem>()
+            localList.forEach { merged[it.newsId] = it }
+            remoteList.forEach { remote ->
+                if (remote.newsId.isNotBlank() && !merged.containsKey(remote.newsId)) {
+                    merged[remote.newsId] = remote
+                }
+            }
+            merged.values.sortedByDescending { it.savedAt?.toDate()?.time ?: 0L }
+        }
     }
 
     suspend fun syncUserProfileOnSignIn(user: FirebaseUser, favoriteCategories: List<String>) {
@@ -149,9 +160,11 @@ class UserRepository(
             if (isCurrentlyBookmarked) {
                 dbRoom.bookmarkDao().deleteByNewsId(article.id)
                 if (uid != null && db != null) {
-                    db.collection("users").document(uid)
-                        .collection("bookmarks").document(article.id)
-                        .delete().await()
+                    runCatching {
+                        db.collection("users").document(uid)
+                            .collection("bookmarks").document(article.id)
+                            .delete().await()
+                    }
                 }
                 Result.success(false)
             } else {
@@ -166,27 +179,33 @@ class UserRepository(
                         sourceName = article.sourceName,
                         sourceUrl = article.sourceUrl,
                         listName = listName,
-                        savedEpochMs = System.currentTimeMillis()
+                        savedEpochMs = System.currentTimeMillis(),
+                        content = article.content,
+                        authorName = article.verifiedJournalistDisplay(),
+                        publishedEpochMs = article.effectivePublishedMs(),
+                        breaking = article.breaking
                     )
                 )
                 if (uid != null && db != null) {
-                    db.collection("users").document(uid)
-                        .collection("bookmarks").document(article.id)
-                        .set(
-                            mapOf(
-                                "newsId" to article.id,
-                                "userId" to uid,
-                                "title" to article.title.take(300),
-                                "summary" to article.summary.take(1000),
-                                "imageUrl" to article.imageUrl.take(1500),
-                                "categoryId" to article.categoryId.take(64),
-                                "categoryName" to article.categoryName.take(64),
-                                "sourceName" to article.sourceName.take(120),
-                                "sourceUrl" to article.sourceUrl.take(1500),
-                                "listName" to listName.take(64),
-                                "savedAt" to FieldValue.serverTimestamp()
-                            )
-                        ).await()
+                    runCatching {
+                        db.collection("users").document(uid)
+                            .collection("bookmarks").document(article.id)
+                            .set(
+                                mapOf(
+                                    "newsId" to article.id,
+                                    "userId" to uid,
+                                    "title" to article.title.take(300),
+                                    "summary" to article.summary.take(1000),
+                                    "imageUrl" to article.imageUrl.take(1500),
+                                    "categoryId" to article.categoryId.take(64),
+                                    "categoryName" to article.categoryName.take(64),
+                                    "sourceName" to article.sourceName.take(120),
+                                    "sourceUrl" to article.sourceUrl.take(1500),
+                                    "listName" to listName.take(64),
+                                    "savedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                    }
                 }
                 Result.success(true)
             }
@@ -194,6 +213,28 @@ class UserRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "users/${uid ?: "local"}/bookmarks/${article.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun moveBookmarkToList(newsId: String, newListName: String): Result<Unit> {
+        val cleanList = newListName.trim().ifBlank { "المفضلة" }.take(64)
+        val uid = auth?.currentUser?.uid
+        val db = firestore
+        return try {
+            dbRoom.bookmarkDao().updateListName(newsId, cleanList)
+            if (uid != null && db != null) {
+                runCatching {
+                    db.collection("users").document(uid)
+                        .collection("bookmarks").document(newsId)
+                        .update("listName", cleanList)
+                        .await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }

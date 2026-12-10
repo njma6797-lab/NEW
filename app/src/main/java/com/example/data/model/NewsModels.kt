@@ -49,6 +49,7 @@ fun NewsCategory.localizedName(language: AppLanguage): String {
         "art" -> "Arts & Culture"
         "accidents" -> "Incidents"
         "variety" -> "Lifestyle"
+        "food" -> "Food & Kitchen"
         else -> name
     }
 }
@@ -64,7 +65,8 @@ object DefaultCategories {
         NewsCategory(id = "sports", name = "الرياضة", slug = "sports", order = 7, active = true),
         NewsCategory(id = "art", name = "الفن", slug = "art", order = 8, active = true),
         NewsCategory(id = "accidents", name = "الحوادث", slug = "accidents", order = 9, active = true),
-        NewsCategory(id = "variety", name = "المنوعات", slug = "variety", order = 10, active = true)
+        NewsCategory(id = "variety", name = "المنوعات", slug = "variety", order = 10, active = true),
+        NewsCategory(id = "food", name = "أكلتي", slug = "food", order = 11, active = true)
     )
 }
 
@@ -122,6 +124,23 @@ data class NewsArticle(
 
     @Exclude
     fun permanentLink(): String = "$DEEP_LINK_HOST/news/$id"
+
+    @Exclude
+    fun paragraphs(): List<String> =
+        content
+            .replace("\r\n", "\n")
+            .split(Regex("\n{2,}"))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+    @Exclude
+    fun readingMinutes(): Int {
+        val wordCount = (title + " " + summary + " " + content)
+            .trim()
+            .split(Regex("\\s+"))
+            .count { it.isNotBlank() }
+        return (wordCount / 160).coerceAtLeast(1)
+    }
 }
 
 @Keep
@@ -271,13 +290,29 @@ data class ContactMessage(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class ModeratorAccess(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val role: String = "moderator",
+    val active: Boolean = true,
+    val addedByUid: String = "",
+    val addedByEmail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 data class AuthUserSession(
     val uid: String,
     val email: String,
     val displayName: String,
     val photoUrl: String,
     val isEmailVerified: Boolean,
-    val isAdminVerified: Boolean
+    val isAdminVerified: Boolean,
+    val isPrimaryOwner: Boolean = false,
+    val staffRole: String = ""
 )
 
 data class CategoryAnalyticsPoint(

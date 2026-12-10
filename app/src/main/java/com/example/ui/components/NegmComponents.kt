@@ -35,11 +35,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -63,28 +66,32 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -103,6 +110,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
@@ -123,9 +133,14 @@ import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.LocalShowSummariesInFeed
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmCrimsonDeep
+import com.example.ui.theme.NegmCyanAccent
+import com.example.ui.theme.NegmFacebookBlue
+import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
+import com.example.ui.viewmodel.FacebookPostStudioState
 import com.example.util.DateFormatters
 import kotlin.math.cos
 import kotlin.math.sin
@@ -139,7 +154,7 @@ fun NegmStarEmblem(
         val cx = this.size.width / 2f
         val cy = this.size.height / 2f
         val outerR = this.size.minDimension * 0.48f
-        val innerR = outerR * 0.42f
+        val innerR = outerR * 0.40f
         val path = Path()
         for (i in 0 until 16) {
             val angle = Math.toRadians((i * 22.5) - 90.0)
@@ -149,53 +164,105 @@ fun NegmStarEmblem(
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
-        drawPath(path = path, color = NegmCrimson)
-        drawPath(path = path, color = NegmWhite, style = Stroke(width = 1.6f))
+        drawPath(
+            path = path,
+            brush = Brush.linearGradient(
+                colors = listOf(NegmGoldAccent, NegmCrimson, NegmCyanAccent)
+            )
+        )
+        drawPath(path = path, color = NegmWhite.copy(alpha = 0.7f), style = Stroke(width = 1.4f))
+        drawCircle(
+            color = NegmWhite,
+            radius = outerR * 0.15f
+        )
     }
 }
 
 @Composable
 fun NegmBrandLogo(
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    iconOnly: Boolean = false
 ) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(if (compact) 32.dp else 36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF0E1319))
-                .border(1.dp, NegmCrimson.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
+                .size(if (compact || iconOnly) 38.dp else 44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF060E21))
+                .border(
+                    width = 1.5.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(NegmCyanAccent, NegmCrimson, NegmGoldAccent)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
-            NegmStarEmblem(size = if (compact) 20.dp else 22.dp)
+            Image(
+                painter = painterResource(id = R.drawable.img_negm_n_icon),
+                contentDescription = "NEGM NEWS N Emblem",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "NEGM",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = "NEWS",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = NegmCrimson
-                )
-            }
-            if (!compact) {
-                Text(
-                    text = LocalNegmStrings.current.brandSubtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        if (!iconOnly) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "NEGM",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.9.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(NegmCrimson, NegmCrimsonDeep)
+                                )
+                            )
+                    ) {
+                        Text(
+                            text = "NEWS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.7.sp,
+                            color = NegmWhite,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        )
+                    }
+                }
+                if (!compact) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(NegmCrimson)
+                        )
+                        Text(
+                            text = LocalNegmStrings.current.brandSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NegmCyanAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
     }
@@ -216,140 +283,174 @@ fun NegmTopAppBar(
 ) {
     val strings = LocalNegmStrings.current
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        tonalElevation = 2.dp
+        color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+        tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.statusBarsPadding()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
-                    .padding(horizontal = 10.dp),
+                    .height(62.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     if (showBack) {
-                        IconButton(
-                            onClick = onBackClick,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("top_back_button")
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = if (strings.isEnglish) "Back" else "رجوع",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                            IconButton(
+                                onClick = onBackClick,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = if (strings.isEnglish) "Back" else "رجوع",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     } else if (onMenuClick != null) {
-                        IconButton(
-                            onClick = onMenuClick,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("top_menu_button")
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = if (strings.isEnglish) "Menu" else "القائمة",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                            IconButton(
+                                onClick = onMenuClick,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_menu_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = if (strings.isEnglish) "Menu" else "القائمة",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                     NegmBrandLogo(
-                        compact = pageTitle != null,
+                        compact = !pageTitle.isNullOrBlank(),
+                        iconOnly = !pageTitle.isNullOrBlank(),
                         modifier = Modifier
                             .clickable(onClick = onLogoClick)
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 2.dp)
                             .testTag("brand_logo_header")
                     )
                     if (!pageTitle.isNullOrBlank()) {
-                        Spacer(Modifier.width(4.dp))
                         Box(
                             modifier = Modifier
-                                .width(1.dp)
+                                .width(2.dp)
                                 .height(20.dp)
-                                .background(MaterialTheme.colorScheme.outline)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(
+                                    Brush.verticalGradient(listOf(NegmCyanAccent, NegmCrimson))
+                                )
                         )
-                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = pageTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                     }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    IconButton(
-                        onClick = onSearchClick,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("top_search_button")
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = strings.searchTitle,
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Box {
                         IconButton(
-                            onClick = onNotificationsClick,
+                            onClick = onSearchClick,
                             modifier = Modifier
+                                .size(40.dp)
                                 .minimumInteractiveComponentSize()
-                                .testTag("top_notifications_button")
+                                .testTag("top_search_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = strings.notificationsTitle,
-                                tint = MaterialTheme.colorScheme.onSurface
+                                imageVector = Icons.Default.Search,
+                                contentDescription = strings.searchTitle,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
                             )
+                        }
+                    }
+
+                    Box {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                        ) {
+                            IconButton(
+                                onClick = onNotificationsClick,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_notifications_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Notifications,
+                                    contentDescription = strings.notificationsTitle,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                         if (unreadNotificationsCount > 0) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 10.dp, end = 10.dp)
+                                    .padding(top = 6.dp, end = 6.dp)
                                     .size(9.dp)
                                     .clip(CircleShape)
                                     .background(NegmCrimson)
+                                    .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
                             )
                         }
                     }
 
-                    // Prominent optional Sign-In / Profile button
                     if (session == null) {
                         Surface(
-                            color = NegmCrimson.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.7f)),
+                            color = NegmSapphire.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, NegmCyanAccent.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .clickable(onClick = onAccountClick)
                                 .testTag("top_account_button")
                         ) {
                             Row(
                                 modifier = Modifier.padding(
-                                    horizontal = if (pageTitle == null) 10.dp else 8.dp,
-                                    vertical = 6.dp
+                                    horizontal = if (pageTitle == null) 11.dp else 9.dp,
+                                    vertical = 8.dp
                                 ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AccountCircle,
                                     contentDescription = strings.signInWithGoogle,
-                                    tint = NegmCrimson,
+                                    tint = NegmCyanAccent,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 if (pageTitle == null) {
@@ -357,7 +458,7 @@ fun NegmTopAppBar(
                                         text = strings.signInBtnShort,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = NegmCrimson
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -367,7 +468,7 @@ fun NegmTopAppBar(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clickable(onClick = onAccountClick)
-                                .padding(4.dp)
+                                .padding(2.dp)
                                 .testTag("top_account_button"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -377,22 +478,26 @@ fun NegmTopAppBar(
                                     contentDescription = "حسابي: ${session.displayName}",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .border(1.5.dp, if (session.isAdminVerified) NegmLiveEmerald else NegmCrimson, CircleShape)
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(
+                                            1.6.dp,
+                                            if (session.isAdminVerified) NegmLiveEmerald else NegmCyanAccent,
+                                            RoundedCornerShape(12.dp)
+                                        )
                                 )
                             } else {
                                 Surface(
-                                    color = if (session.isAdminVerified) NegmLiveEmerald else NegmCrimson,
-                                    shape = CircleShape,
-                                    modifier = Modifier.size(30.dp)
+                                    color = if (session.isAdminVerified) NegmLiveEmerald else NegmSapphire,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.size(34.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.Person,
                                             contentDescription = "الملف الشخصي",
                                             tint = NegmWhite,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                 }
@@ -401,17 +506,30 @@ fun NegmTopAppBar(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .size(9.dp)
+                                        .size(10.dp)
                                         .clip(CircleShape)
                                         .background(NegmLiveEmerald)
-                                        .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                        .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
                                 )
                             }
                         }
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                NegmCyanAccent.copy(alpha = 0.45f),
+                                NegmCrimson.copy(alpha = 0.65f),
+                                NegmGoldAccent.copy(alpha = 0.4f)
+                            )
+                        )
+                    )
+            )
         }
     }
 }
@@ -438,72 +556,97 @@ fun BreakingNewsTicker(
             label = "dotAlpha"
         )
 
-        Surface(
-            color = NegmCrimson,
-            contentColor = NegmWhite,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("breaking_news_ticker")
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 12.dp, vertical = 5.dp)
         ) {
-            Row(
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.2.dp,
+                    Brush.horizontalGradient(
+                        listOf(NegmCrimson, NegmSapphire, NegmCyanAccent.copy(alpha = 0.7f))
+                    )
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .testTag("breaking_news_ticker")
             ) {
-                Surface(
-                    color = NegmCrimsonDeep,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, NegmWhite.copy(alpha = 0.35f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(NegmWhite.copy(alpha = dotAlpha))
-                        )
-                        Text(
-                            text = LocalNegmStrings.current.breakingLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = NegmWhite
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            velocity = 44.dp
-                        ),
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items.forEachIndexed { index, item ->
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = NegmWhite,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clickable { onItemClick(item) }
-                                .padding(vertical = 8.dp, horizontal = 4.dp)
-                                .testTag("breaking_ticker_item_$index")
-                        )
-                        if (index < items.lastIndex) {
-                            Text(
-                                text = "  ◆  ",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = NegmWhite.copy(alpha = 0.7f)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(NegmCrimson, NegmCrimsonDeep)
+                                )
                             )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(NegmWhite.copy(alpha = dotAlpha))
+                            )
+                            Text(
+                                text = LocalNegmStrings.current.breakingLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NegmWhite
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(2.dp)
+                            .height(22.dp)
+                            .background(NegmGoldAccent.copy(alpha = 0.7f))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                velocity = 48.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items.forEachIndexed { index, item ->
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clickable { onItemClick(item) }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp)
+                                    .testTag("breaking_ticker_item_$index")
+                            )
+                            if (index < items.lastIndex) {
+                                Text(
+                                    text = "  ◆  ",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NegmCrimson
+                                )
+                            }
                         }
                     }
                 }
@@ -517,7 +660,8 @@ private data class BottomNavTab(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val testTag: String
+    val testTag: String,
+    val isCenterHighlight: Boolean = false
 )
 
 @Composable
@@ -526,47 +670,126 @@ fun NegmBottomBar(
     onNavigate: (String) -> Unit
 ) {
     val strings = LocalNegmStrings.current
+    // Reordered layout: Live TV centered as the broadcast focal point
     val tabs = listOf(
         BottomNavTab(NegmRoutes.HOME, strings.navHome, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-        BottomNavTab(NegmRoutes.LIVE, strings.navLive, Icons.Filled.LiveTv, Icons.Outlined.LiveTv, "nav_live"),
         BottomNavTab(NegmRoutes.CATEGORIES, strings.navCategories, Icons.Filled.Category, Icons.Outlined.Category, "nav_categories"),
+        BottomNavTab(NegmRoutes.LIVE, strings.navLive, Icons.Filled.LiveTv, Icons.Outlined.LiveTv, "nav_live", isCenterHighlight = true),
         BottomNavTab(NegmRoutes.BOOKMARKS, strings.navBookmarks, Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, "nav_bookmarks"),
         BottomNavTab(NegmRoutes.SETTINGS, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
     )
 
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        modifier = Modifier.navigationBarsPadding()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        tabs.forEach { tab ->
-            val selected = currentRoute == tab.route
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onNavigate(tab.route) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.label
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(26.dp),
+            tonalElevation = 8.dp,
+            border = BorderStroke(
+                1.dp,
+                Brush.horizontalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                        NegmCyanAccent.copy(alpha = 0.45f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
                     )
-                },
-                label = {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = NegmWhite,
-                    selectedTextColor = NegmCrimson,
-                    indicatorColor = NegmCrimson,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                modifier = Modifier.testTag(tab.testTag)
-            )
+                )
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(12.dp, RoundedCornerShape(26.dp))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    if (tab.isCenterHighlight) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { onNavigate(tab.route) }
+                                .padding(vertical = 2.dp)
+                                .testTag(tab.testTag)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 52.dp, height = 34.dp)
+                                    .clip(RoundedCornerShape(17.dp))
+                                    .background(
+                                        if (selected) {
+                                            Brush.horizontalGradient(listOf(NegmCrimson, NegmGoldAccent))
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    NegmCrimson.copy(alpha = 0.18f),
+                                                    NegmCyanAccent.copy(alpha = 0.18f)
+                                                )
+                                            )
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) NegmWhite else NegmCrimson,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (selected) NegmCyanAccent.copy(alpha = 0.14f) else Color.Transparent
+                                )
+                                .clickable { onNavigate(tab.route) }
+                                .padding(vertical = 6.dp, horizontal = 2.dp)
+                                .testTag(tab.testTag)
+                        ) {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = tab.label,
+                                tint = if (selected) NegmCyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) NegmCyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -583,7 +806,7 @@ fun NegmNewsImage(
     val imageRequest = remember(imageUrl, qualityMode) {
         val builder = ImageRequest.Builder(context)
             .data(imageUrl)
-            .allowHardware(true)
+            .allowHardware(false)
             .crossfade(200)
         when (qualityMode) {
             ImageQualityMode.HIGH -> builder.size(Size.ORIGINAL)
@@ -648,7 +871,14 @@ fun NegmNewsImage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    NegmStarEmblem(size = 11.dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.img_negm_n_icon),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(13.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
                     Text(
                         text = "NEGM NEWS • نجم نيوز",
                         style = MaterialTheme.typography.labelSmall,
@@ -710,7 +940,9 @@ fun NewsHeroCard(
     isBookmarked: Boolean,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
-    onShareClick: () -> Unit
+    onShareClick: () -> Unit,
+    isOwnerStaff: Boolean = false,
+    onFacebookPostClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -719,133 +951,252 @@ fun NewsHeroCard(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag("hero_news_card"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(NegmCyanAccent.copy(alpha = 0.55f), MaterialTheme.colorScheme.outline)
+            )
+        )
     ) {
         Column {
+            // Full-Bleed Immersive Magazine Cover
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
+                    .height(312.dp)
             ) {
                 NegmNewsImage(
                     imageUrl = article.imageUrl,
                     contentDescription = article.title,
                     modifier = Modifier.fillMaxSize(),
-                    showWatermarkChip = true
+                    showWatermarkChip = false
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.72f to Color(0x180B0D11),
-                                1.0f to Color(0x990B0D11)
+                                0.0f to Color(0x40070C17),
+                                0.35f to Color(0x1A070C17),
+                                0.65f to Color(0xB8070C17),
+                                1.0f to Color(0xF5070C17)
                             )
                         )
                 )
+
+                // Top-Start Category + Breaking Glass Pills & Top-End Quick Actions
                 Row(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (article.breaking) {
-                        Surface(color = NegmCrimson, shape = RoundedCornerShape(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (article.breaking) {
+                            Surface(color = NegmCrimson, shape = RoundedCornerShape(10.dp)) {
+                                Text(
+                                    text = strings.breakingLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NegmWhite,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            color = Color(0xBF0F172A),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.5f))
+                        ) {
                             Text(
-                                text = strings.breakingLabel,
+                                text = article.categoryName,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = NegmWhite,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                fontWeight = FontWeight.Bold,
+                                color = NegmCyanAccent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                     }
-                    Surface(
-                        color = Color(0xCC14171F),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(0.5.dp, NegmWhite.copy(alpha = 0.2f))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            color = Color(0xB30F172A),
+                            shape = CircleShape,
+                            border = BorderStroke(0.8.dp, NegmWhite.copy(alpha = 0.25f))
+                        ) {
+                            IconButton(
+                                onClick = onBookmarkClick,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("hero_bookmark_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = strings.save,
+                                    tint = if (isBookmarked) NegmGoldAccent else NegmWhite,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            color = Color(0xB30F172A),
+                            shape = CircleShape,
+                            border = BorderStroke(0.8.dp, NegmWhite.copy(alpha = 0.25f))
+                        ) {
+                            IconButton(
+                                onClick = onShareClick,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("hero_share_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = strings.share,
+                                    tint = NegmWhite,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Overlay Editorial Broadcast Chyron
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    Brush.verticalGradient(listOf(NegmCrimson, NegmCyanAccent))
+                                )
+                        )
                         Text(
-                            text = article.categoryName,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = article.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
                             color = NegmWhite,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (LocalShowSummariesInFeed.current && article.summary.isNotBlank()) {
+                        Text(
+                            text = article.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFCBD5E1),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                color = Color(0xCC0F172A),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.6.dp, NegmLiveEmerald.copy(alpha = 0.6f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("hero_verified_journalist"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Verified,
+                                        contentDescription = strings.verifiedOwnerCompact,
+                                        tint = NegmLiveEmerald,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "${strings.verifiedJournalistPrefix}${article.verifiedJournalistDisplay()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NegmWhite,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Surface(
+                                        color = NegmLiveEmerald.copy(alpha = 0.22f),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = strings.verifiedOwnerTag,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NegmLiveEmerald,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = DateFormatters.formatRelative(article.effectivePublishedMs(), lang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NegmGoldAccent,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (LocalShowSummariesInFeed.current && article.summary.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
+            if (isOwnerStaff && onFacebookPostClick != null) {
+                Button(
+                    onClick = onFacebookPostClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
+                    shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("owner_fb_post_btn_${article.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        tint = NegmWhite,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = article.summary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        text = if (strings.isEnglish)
+                            "Owner: Post Story + Image to Facebook"
+                        else
+                            "للمالك فقط • نشر بوست بالخبر والصورة على فيسبوك",
+                        color = NegmWhite,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-                Spacer(Modifier.height(10.dp))
-                VerifiedJournalistBadge(
-                    journalistName = article.verifiedJournalistDisplay(),
-                    compact = false,
-                    modifier = Modifier.testTag("hero_verified_journalist")
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = article.sourceName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NegmCrimson
-                        )
-                        Text(
-                            text = DateFormatters.formatDateTime(article.effectivePublishedMs(), lang),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Row {
-                        IconButton(
-                            onClick = onBookmarkClick,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("hero_bookmark_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = strings.save,
-                                tint = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = onShareClick,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("hero_share_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = strings.share,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -859,7 +1210,9 @@ fun NewsListCard(
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     onShareClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOwnerStaff: Boolean = false,
+    onFacebookPostClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -867,100 +1220,127 @@ fun NewsListCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NegmNewsImage(
-                imageUrl = article.imageUrl,
-                contentDescription = article.title,
-                showWatermarkChip = false,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Reversed Asymmetric Layout: Editorial Text First, Rounded Thumbnail Trailing
+            Row(
                 modifier = Modifier
-                    .size(width = 112.dp, height = 96.dp)
-                    .clip(RoundedCornerShape(10.dp))
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (article.breaking) {
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (article.breaking) NegmCrimson else NegmCyanAccent)
+                        )
+                        if (article.breaking) {
+                            Text(
+                                text = strings.breakingLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NegmCrimson,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Text(
-                            text = strings.breakingLabel,
+                            text = article.categoryName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = NegmCrimson,
-                            fontWeight = FontWeight.Bold
+                            color = NegmCyanAccent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                         Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = DateFormatters.formatRelative(article.effectivePublishedMs(), lang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
                     }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = article.categoryName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NegmCrimson,
-                        maxLines = 1
+                        text = article.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = DateFormatters.formatRelative(article.effectivePublishedMs(), lang),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                    if (LocalShowSummariesInFeed.current && article.summary.isNotBlank() && article.summary != article.title) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = article.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    VerifiedJournalistBadge(
+                        journalistName = article.verifiedJournalistDisplay(),
+                        compact = true
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+
+                NegmNewsImage(
+                    imageUrl = article.imageUrl,
+                    contentDescription = article.title,
+                    showWatermarkChip = false,
+                    modifier = Modifier
+                        .size(width = 104.dp, height = 104.dp)
+                        .clip(RoundedCornerShape(16.dp))
                 )
-                if (LocalShowSummariesInFeed.current && article.summary.isNotBlank() && article.summary != article.title) {
-                    Spacer(Modifier.height(3.dp))
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
-                        text = article.summary,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = article.sourceName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-                Spacer(Modifier.height(4.dp))
-                VerifiedJournalistBadge(
-                    journalistName = article.verifiedJournalistDisplay(),
-                    compact = true
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = article.sourceName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (article.viewsCount > 0L) {
+                    if (article.viewsCount > 0L) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Visibility,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = NegmCyanAccent,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
@@ -970,29 +1350,67 @@ fun NewsListCard(
                             )
                         }
                     }
-                    Row {
-                        IconButton(
-                            onClick = onBookmarkClick,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = "حفظ",
-                                tint = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onShareClick,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "مشاركة",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = onBookmarkClick,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = strings.save,
+                            tint = if (isBookmarked) NegmGoldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onShareClick,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = strings.share,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (isOwnerStaff && onFacebookPostClick != null) {
+                Surface(
+                    color = NegmFacebookBlue.copy(alpha = 0.14f),
+                    border = BorderStroke(0.6.dp, NegmFacebookBlue.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onFacebookPostClick)
+                        .testTag("owner_fb_post_btn_${article.id}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            tint = NegmFacebookBlue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (strings.isEnglish)
+                                "Owner: Post w/ Photo on Facebook"
+                            else
+                                "نشر بوست بالخبر والصورة على فيسبوك (للمالك)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NegmFacebookBlue,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -1006,51 +1424,86 @@ fun NewsHorizontalCard(
     onClick: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    // Immersive Full-Bleed Story Poster Tile
     Card(
         modifier = Modifier
-            .width(240.dp)
+            .size(width = 236.dp, height = 212.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
     ) {
-        Column {
+        Box(modifier = Modifier.fillMaxSize()) {
             NegmNewsImage(
                 imageUrl = article.imageUrl,
                 contentDescription = article.title,
-                showWatermarkChip = true,
+                showWatermarkChip = false,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0x33070C17),
+                            0.45f to Color(0x22070C17),
+                            1.0f to Color(0xF0070C17)
+                        )
+                    )
+            )
+            Surface(
+                color = if (article.breaking) NegmCrimson else Color(0xCC0F172A),
+                shape = RoundedCornerShape(8.dp),
+                border = if (article.breaking) null else BorderStroke(0.7.dp, NegmCyanAccent.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = if (article.breaking) LocalNegmStrings.current.breakingLabel else article.categoryName,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (article.breaking) NegmWhite else NegmCyanAccent,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(132.dp)
-            )
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = article.categoryName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NegmCrimson
-                )
-                Spacer(Modifier.height(4.dp))
+                    .align(Alignment.BottomCenter)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = NegmWhite
                 )
-                Spacer(Modifier.height(5.dp))
-                VerifiedJournalistBadge(
-                    journalistName = article.verifiedJournalistDisplay(),
-                    compact = true
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${article.sourceName} • ${DateFormatters.formatRelative(article.effectivePublishedMs(), lang)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = article.sourceName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NegmGoldAccent,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = DateFormatters.formatRelative(article.effectivePublishedMs(), lang),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFCBD5E1),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -1078,42 +1531,63 @@ fun SectionHeaderRow(
         ) {
             Box(
                 modifier = Modifier
-                    .width(4.dp)
-                    .height(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(NegmCrimson)
+                    .width(5.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(NegmCyanAccent, NegmCrimson))
+                    )
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!badge.isNullOrBlank()) {
                 Surface(
-                    color = NegmCrimson.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(6.dp)
+                    color = NegmCyanAccent.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(0.7.dp, NegmCyanAccent.copy(alpha = 0.4f))
                 ) {
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = NegmCrimson,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        fontWeight = FontWeight.Bold,
+                        color = NegmCyanAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
             }
         }
         if (onMoreClick != null) {
-            Text(
-                text = strings.readMore,
-                style = MaterialTheme.typography.labelLarge,
-                color = NegmCrimson,
-                modifier = Modifier
-                    .clickable(onClick = onMoreClick)
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                modifier = Modifier.clickable(onClick = onMoreClick)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = strings.readMore,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = NegmCrimson
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = NegmCrimson,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -1521,5 +1995,182 @@ fun ApkFingerprintCopyCard(
         }
     }
 }
+
+@Composable
+fun FacebookPostStudioDialog(
+    state: FacebookPostStudioState,
+    onHeadlineRegenerate: (String) -> Unit,
+    onCaptionChange: (String) -> Unit,
+    onCopyCaption: (String) -> Unit,
+    onPublishFacebook: (android.net.Uri?, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val article = state.article ?: return
+    val strings = LocalNegmStrings.current
+    var headlineInput by remember(article.id, state.headlineDraft) {
+        mutableStateOf(state.headlineDraft.ifBlank { article.title })
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, NegmFacebookBlue.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .testTag("facebook_post_studio_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            color = NegmFacebookBlue.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = NegmFacebookBlue,
+                                modifier = Modifier.padding(6.dp).size(18.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = if (strings.isEnglish) "Owner Facebook Post Studio" else "استوديو نشر بوست فيسبوك (للمالك)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (strings.isEnglish) "Branded 1080×1080 poster + auto-copied caption" else "بوستر احترافي بشعار نجم نيوز + نسخ النص تلقائياً",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = if (strings.isEnglish) "Close" else "إغلاق")
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF0E1117)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (state.isGenerating) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(color = NegmFacebookBlue)
+                            Text(
+                                text = if (strings.isEnglish) "Designing NEGM NEWS poster..." else "جاري تصميم بوستر الخبر بشعار نجم نيوز...",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NegmWhite
+                            )
+                        }
+                    } else if (state.posterFile != null) {
+                        AsyncImage(
+                            model = state.posterFile,
+                            contentDescription = article.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = state.error ?: (if (strings.isEnglish) "Poster unavailable" else "تعذر توليد الصورة"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NegmCrimson,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = headlineInput,
+                    onValueChange = { headlineInput = it },
+                    label = { Text(if (strings.isEnglish) "Poster Headline" else "عنوان البوستر على الصورة") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedButton(
+                    onClick = { onHeadlineRegenerate(headlineInput) },
+                    enabled = !state.isGenerating && headlineInput.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmCrimson)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (strings.isEnglish) "Regenerate Poster Design" else "تحديث تصميم البوستر بالعنوان الجديد", color = NegmCrimson)
+                }
+
+                OutlinedTextField(
+                    value = state.captionDraft,
+                    onValueChange = onCaptionChange,
+                    label = { Text(if (strings.isEnglish) "Facebook Post Text" else "نص البوست (يُنسخ تلقائياً للحافظة)") },
+                    minLines = 4,
+                    maxLines = 7,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onCopyCaption(state.captionDraft) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (strings.isEnglish) "Copy Text" else "نسخ النص")
+                    }
+                    Button(
+                        onClick = { onPublishFacebook(state.posterUri, state.captionDraft) },
+                        enabled = !state.isGenerating,
+                        colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1.5f)
+                            .testTag("fb_studio_publish_btn")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (strings.isEnglish) "Open Facebook to Post" else "نشر على فيسبوك الآن",
+                            color = NegmWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 

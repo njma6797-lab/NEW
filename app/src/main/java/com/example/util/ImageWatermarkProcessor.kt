@@ -12,10 +12,16 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.data.local.AppLanguage
+import com.example.data.model.NewsArticle
+import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -33,6 +39,11 @@ data class ProcessedWatermarkResult(
     val watermarkedFile: File,
     val originalUri: Uri,
     val watermarkedUri: Uri
+)
+
+data class FacebookPosterResult(
+    val file: File,
+    val uri: Uri
 )
 
 object ImageWatermarkProcessor {
@@ -216,6 +227,234 @@ object ImageWatermarkProcessor {
             Log.w(TAG, "Could not prepare watermarked share image: ${e.message}")
             null
         }
+    }
+
+    suspend fun generateBrandedFacebookPoster(
+        context: Context,
+        article: NewsArticle,
+        headlineOverride: String = article.title,
+        language: AppLanguage = AppLanguage.AR
+    ): Result<FacebookPosterResult> = withContext(Dispatchers.IO) {
+        try {
+            val rawUrl = article.imageUrl.ifBlank { article.originalImageUrl }
+            val sourceBitmap = loadBitmapForUrlOrFallback(context, rawUrl)
+
+            val size = 1080
+            val poster = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(poster)
+
+            // 1. Center-crop source photo across full 1080x1080 canvas
+            val scale = maxOf(
+                size.toFloat() / sourceBitmap.width.coerceAtLeast(1),
+                size.toFloat() / sourceBitmap.height.coerceAtLeast(1)
+            )
+            val scaledW = sourceBitmap.width * scale
+            val scaledH = sourceBitmap.height * scale
+            val left = (size - scaledW) / 2f
+            val top = (size - scaledH) / 2f
+            val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(
+                sourceBitmap,
+                null,
+                RectF(left, top, left + scaledW, top + scaledH),
+                photoPaint
+            )
+
+            // 2. Top & Bottom Editorial Scrims
+            val topScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, 280f,
+                    Color.argb(215, 11, 13, 17),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, size.toFloat(), 280f, topScrim)
+
+            val bottomScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 340f, 0f, size.toFloat(),
+                    intArrayOf(
+                        Color.TRANSPARENT,
+                        Color.argb(200, 11, 13, 17),
+                        Color.argb(248, 11, 13, 17)
+                    ),
+                    floatArrayOf(0f, 0.38f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 340f, size.toFloat(), size.toFloat(), bottomScrim)
+
+            // 3. Top Crimson Broadcast Bar
+            val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(217, 30, 42)
+            }
+            canvas.drawRect(0f, 0f, size.toFloat(), 14f, barPaint)
+
+            val cairoTypeface = try {
+                ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT_BOLD
+            } catch (_: Exception) {
+                Typeface.DEFAULT_BOLD
+            }
+            val boldTypeface = Typeface.create(cairoTypeface, Typeface.BOLD)
+
+            // 4. Top-Left Star + NEGM NEWS Brand Stamp
+            val pad = 48f
+            val starRadius = 30f
+            val starCx = pad + starRadius
+            val starCy = 74f
+            drawNegmStar(canvas, starCx, starCy, starRadius)
+
+            val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 36f
+                typeface = boldTypeface
+            }
+            val subBrandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(255, 209, 102)
+                textSize = 23f
+                typeface = boldTypeface
+            }
+            canvas.drawText("NEGM NEWS", starCx + starRadius + 18f, 70f, brandPaint)
+            canvas.drawText("نجم نيوز • الشبكة الإخبارية", starCx + starRadius + 18f, 99f, subBrandPaint)
+
+            // 5. Top-Right Breaking / Category Pill
+            val badgeLabel = if (article.breaking) {
+                if (language == AppLanguage.EN) "BREAKING NEWS" else "خبر عاجل"
+            } else {
+                article.categoryName.ifBlank { if (language == AppLanguage.EN) "EXCLUSIVE" else "تغطية خاصة" }
+            }
+            val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 28f
+                typeface = boldTypeface
+            }
+            val pillTextW = pillTextPaint.measureText(badgeLabel)
+            val pillW = (pillTextW + 52f).coerceAtMost(420f)
+            val pillRect = RectF(size - pad - pillW, 44f, size - pad, 102f)
+            val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (article.breaking) Color.rgb(217, 30, 42) else Color.argb(220, 26, 31, 41)
+            }
+            canvas.drawRoundRect(pillRect, 18f, 18f, pillBgPaint)
+            val pillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = if (article.breaking) Color.rgb(255, 209, 102) else Color.argb(140, 255, 255, 255)
+            }
+            canvas.drawRoundRect(pillRect, 18f, 18f, pillBorderPaint)
+            canvas.drawText(
+                badgeLabel,
+                pillRect.left + (pillRect.width() - pillTextW) / 2f,
+                pillRect.top + 39f,
+                pillTextPaint
+            )
+
+            // 6. Headline Block with Crimson Vertical Bar & Multi-Line StaticLayout
+            val headline = headlineOverride.trim().ifBlank { article.title }
+            val textWidth = (size - pad * 2f - 28f).toInt()
+            val headlineSize = when {
+                headline.length > 130 -> 40f
+                headline.length > 85 -> 48f
+                else -> 54f
+            }
+            val headlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = headlineSize
+                typeface = boldTypeface
+                setShadowLayer(8f, 0f, 3f, Color.argb(200, 0, 0, 0))
+            }
+            val headlineLayout = StaticLayout.Builder
+                .obtain(headline, 0, headline.length, headlinePaint, textWidth)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(6f, 1.08f)
+                .setMaxLines(4)
+                .build()
+
+            val footerHeight = 96f
+            val headlineBottom = size - footerHeight - 36f
+            val headlineTop = (headlineBottom - headlineLayout.height).coerceAtLeast(360f)
+
+            // Crimson Accent Line beside headline
+            val accentRect = RectF(size - pad - 10f, headlineTop + 6f, size - pad, headlineBottom - 4f)
+            canvas.drawRoundRect(accentRect, 5f, 5f, barPaint)
+
+            canvas.save()
+            canvas.translate(pad, headlineTop)
+            headlineLayout.draw(canvas)
+            canvas.restore()
+
+            // 7. Footer Metadata Bar
+            val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(95, 255, 255, 255)
+                strokeWidth = 2f
+            }
+            val footerTop = size - footerHeight
+            canvas.drawLine(pad, footerTop, size - pad, footerTop, dividerPaint)
+
+            val metaPaintLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(214, 220, 232)
+                textSize = 26f
+                typeface = boldTypeface
+            }
+            val metaPaintRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(255, 209, 102)
+                textSize = 26f
+                typeface = boldTypeface
+            }
+            val byline = "${article.sourceName.ifBlank { "NEGM NEWS" }} • $VERIFIED_JOURNALIST_NAME ✓"
+            val domainTag = "negmnews.app"
+            val domainW = metaPaintRight.measureText(domainTag)
+            canvas.drawText(byline, pad, footerTop + 56f, metaPaintLeft)
+            canvas.drawText(domainTag, size - pad - domainW, footerTop + 56f, metaPaintRight)
+
+            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val safeId = article.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(36).ifBlank { "post" }
+            val outFile = File(sharedDir, "negm_fb_${safeId}.jpg")
+            FileOutputStream(outFile).use { out ->
+                poster.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            poster.recycle()
+            sourceBitmap.recycle()
+
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            Result.success(FacebookPosterResult(file = outFile, uri = uri))
+        } catch (e: Exception) {
+            Log.e(TAG, "Facebook poster generation failed", e)
+            Result.failure(e)
+        }
+    }
+
+    private fun loadBitmapForUrlOrFallback(context: Context, imageUrl: String): Bitmap {
+        val loaded = try {
+            when {
+                imageUrl.startsWith("file://") || imageUrl.startsWith("/") -> {
+                    BitmapFactory.decodeFile(imageUrl.removePrefix("file://"))
+                }
+                imageUrl.startsWith("content://") -> {
+                    context.contentResolver.openInputStream(Uri.parse(imageUrl))?.use {
+                        BitmapFactory.decodeStream(it)
+                    }
+                }
+                imageUrl.startsWith("http://") || imageUrl.startsWith("https://") -> {
+                    val request = Request.Builder()
+                        .url(imageUrl)
+                        .header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                        )
+                        .build()
+                    httpClient.newCall(request).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            resp.body?.bytes()?.let { decodeSampledBitmap(it, 1600) }
+                        } else null
+                    }
+                }
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        return loaded ?: BitmapFactory.decodeResource(context.resources, R.drawable.img_news_fallback)
     }
 
     fun applyNegmWatermark(context: Context, source: Bitmap): Bitmap {

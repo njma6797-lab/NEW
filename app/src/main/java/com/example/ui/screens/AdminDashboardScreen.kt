@@ -20,20 +20,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -55,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppSettings
 import com.example.data.model.ArticleComment
@@ -63,6 +71,7 @@ import com.example.data.model.AuthUserSession
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.CategoryAnalyticsPoint
 import com.example.data.model.ContactMessage
+import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
@@ -70,6 +79,8 @@ import com.example.ui.components.CategoryAnalyticsChartCard
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmFacebookBlue
+import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
@@ -82,6 +93,7 @@ fun AdminDashboardScreen(
     breakingItems: List<BreakingNewsItem>,
     categories: List<NewsCategory>,
     allComments: List<ArticleComment> = emptyList(),
+    moderators: List<ModeratorAccess> = emptyList(),
     contactMessages: List<ContactMessage>,
     appSettings: AppSettings,
     isSyncingToCloud: Boolean,
@@ -92,6 +104,8 @@ fun AdminDashboardScreen(
     onChangeStatus: (NewsArticle, ArticleStatus) -> Unit,
     onTogglePinned: (NewsArticle) -> Unit,
     onToggleBreaking: (NewsArticle) -> Unit,
+    onFacebookPost: (NewsArticle) -> Unit = {},
+    onQuickPublishBreaking: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onSaveBreakingItem: (String?, String, String, Boolean, Long) -> Unit,
     onDeleteBreakingItem: (String) -> Unit,
     onSaveCategory: (String, String, Long, Boolean) -> Unit,
@@ -99,6 +113,9 @@ fun AdminDashboardScreen(
     onSendNotification: (String, String, String, String, String) -> Unit,
     onModerateCommentStatus: (String, String) -> Unit = { _, _ -> },
     onDeleteComment: (String) -> Unit = {},
+    onAddModerator: (String, String, String) -> Unit = { _, _, _ -> },
+    onToggleModeratorActive: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteModerator: (String) -> Unit = {},
     onDeleteContactMessage: (String) -> Unit,
     onSaveAppSettings: (Boolean, Boolean, String) -> Unit
 ) {
@@ -110,8 +127,8 @@ fun AdminDashboardScreen(
             contentAlignment = Alignment.Center
         ) {
             EmptyNewsState(
-                title = "وصول مقيد — للمالك فقط",
-                subtitle = "لوحة التحكم متاحة حصرياً للحساب الموثق $OWNER_EMAIL عبر نظام الصلاحيات المحمي في Firebase."
+                title = "وصول مقيد — للإدارة فقط",
+                subtitle = "لوحة التحكم متاحة للمالك الموثق ($OWNER_EMAIL) أو المشرفين المعتمدين في فريق نجم نيوز."
             )
         }
         return
@@ -119,6 +136,7 @@ fun AdminDashboardScreen(
 
     val tabs = listOf(
         "الأخبار",
+        "المشرفون (${moderators.size})",
         "الشريط العاجل",
         "الأقسام",
         "الإشعارات",
@@ -150,13 +168,30 @@ fun AdminDashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (session.isPrimaryOwner) "لوحة تحكم المالك" else "غرفة تحرير المشرف",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                color = if (session.isPrimaryOwner) NegmGold.copy(alpha = 0.2f) else NegmLiveEmerald.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = if (session.isPrimaryOwner) "OWNER" else session.staffRole.uppercase().ifBlank { "STAFF" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (session.isPrimaryOwner) NegmGold else NegmLiveEmerald,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                         Text(
-                            text = "لوحة تحكم المالك",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "المسؤول الموثق: ${session.email}",
+                            text = "الحساب الموثق: ${session.email}",
                             style = MaterialTheme.typography.labelMedium,
                             color = NegmLiveEmerald
                         )
@@ -185,6 +220,11 @@ fun AdminDashboardScreen(
                     AdminStatCard("التفاعلات", "$totalInteractions", Modifier.weight(1f))
                     AdminStatCard("المسودات", "$draftsCount", Modifier.weight(1f))
                 }
+            }
+
+            // Quick 1-Tap Breaking Dispatch Studio
+            item {
+                QuickBreakingStudioCard(onPublish = onQuickPublishBreaking)
             }
 
             // Cloud RSS Wire Sync Action
@@ -221,7 +261,8 @@ fun AdminDashboardScreen(
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = NegmCrimson,
                                 selectedLabelColor = NegmWhite
-                            )
+                            ),
+                            modifier = Modifier.testTag("admin_tab_$index")
                         )
                     }
                 }
@@ -231,6 +272,14 @@ fun AdminDashboardScreen(
                 0 -> {
                     item {
                         CategoryAnalyticsChartCard(data = categoryAnalytics)
+                    }
+                    if (allNews.isNotEmpty()) {
+                        item {
+                            TopReadLeaderboardCard(
+                                topArticles = allNews.sortedByDescending { it.viewsCount }.take(5),
+                                onFacebookPost = onFacebookPost
+                            )
+                        }
                     }
                     item { SectionHeaderRow(title = "إدارة الأخبار (${allNews.size})") }
                     if (allNews.isEmpty()) {
@@ -254,13 +303,27 @@ fun AdminDashboardScreen(
                                     onChangeStatus(article, next)
                                 },
                                 onTogglePin = { onTogglePinned(article) },
-                                onToggleBreaking = { onToggleBreaking(article) }
+                                onToggleBreaking = { onToggleBreaking(article) },
+                                onFacebookPost = { onFacebookPost(article) }
                             )
                         }
                     }
                 }
 
                 1 -> {
+                    item {
+                        ModeratorsManagementSection(
+                            isPrimaryOwner = session.isPrimaryOwner,
+                            currentEmail = session.email,
+                            moderators = moderators,
+                            onAddModerator = onAddModerator,
+                            onToggleActive = onToggleModeratorActive,
+                            onDeleteModerator = onDeleteModerator
+                        )
+                    }
+                }
+
+                2 -> {
                     item {
                         BreakingNewsAdminSection(
                             breakingItems = breakingItems,
@@ -270,7 +333,7 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                2 -> {
+                3 -> {
                     item {
                         CategoriesAdminSection(
                             categories = categories,
@@ -280,7 +343,7 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                3 -> {
+                4 -> {
                     item {
                         NotificationsBroadcastSection(
                             categories = categories,
@@ -289,7 +352,7 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                4 -> {
+                5 -> {
                     item {
                         SectionHeaderRow(title = "إدارة ومراجعة التعليقات", badge = "${allComments.size}")
                         Spacer(Modifier.height(6.dp))
@@ -398,7 +461,7 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                5 -> {
+                6 -> {
                     item { SectionHeaderRow(title = "رسائل القرّاء الواردة", badge = "${contactMessages.size}") }
                     if (contactMessages.isEmpty()) {
                         item {
@@ -444,13 +507,347 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                6 -> {
+                7 -> {
                     item {
                         PlatformSettingsAdminSection(
                             appSettings = appSettings,
                             allNews = allNews,
                             onSaveSettings = onSaveAppSettings
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickBreakingStudioCard(
+    onPublish: (String, String, Boolean) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var headline by remember { mutableStateOf("") }
+    var summary by remember { mutableStateOf("") }
+    var notifyAll by remember { mutableStateOf(true) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = NegmCrimson.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.testTag("admin_quick_breaking_card")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Bolt, contentDescription = null, tint = NegmCrimson)
+                    Column {
+                        Text(
+                            text = "غرفة العاجل السريع (بضغطة واحدة)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "نشر خبر عاجل + تثبيت بالشريط + إرسال إشعار فوري",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = { expanded = !expanded },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(if (expanded) "إخفاء" else "فتح الاستوديو", color = NegmCrimson)
+                }
+            }
+
+            if (expanded) {
+                OutlinedTextField(
+                    value = headline,
+                    onValueChange = { headline = it },
+                    label = { Text("عنوان الخبر العاجل الفوري") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = summary,
+                    onValueChange = { summary = it },
+                    label = { Text("تفاصيل مختصرة للخبر (اختياري)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Checkbox(checked = notifyAll, onCheckedChange = { notifyAll = it })
+                    Text("إرسال إشعار عاجل لجميع المشتركين فوراً", style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = {
+                        if (headline.trim().length >= 3) {
+                            onPublish(headline, summary, notifyAll)
+                            headline = ""
+                            summary = ""
+                            expanded = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Bolt, contentDescription = null, tint = NegmWhite)
+                    Spacer(Modifier.width(6.dp))
+                    Text("إطلاق العاجل الآن", color = NegmWhite, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopReadLeaderboardCard(
+    topArticles: List<NewsArticle>,
+    onFacebookPost: (NewsArticle) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.TrendingUp, contentDescription = null, tint = NegmCrimson)
+                Text(
+                    text = "الأخبار الأكثر تفاعلاً وقراءة الآن",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            topArticles.forEachIndexed { idx, art ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = if (idx == 0) NegmCrimson else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "#${idx + 1}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (idx == 0) NegmWhite else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = art.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${art.viewsCount} مشاهدة • ${art.categoryName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { onFacebookPost(art) }) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "نشر بوست فيسبوك بالصورة",
+                            tint = NegmFacebookBlue
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeratorsManagementSection(
+    isPrimaryOwner: Boolean,
+    currentEmail: String,
+    moderators: List<ModeratorAccess>,
+    onAddModerator: (String, String, String) -> Unit,
+    onToggleActive: (String, Boolean) -> Unit,
+    onDeleteModerator: (String) -> Unit
+) {
+    var modEmail by remember { mutableStateOf("") }
+    var modName by remember { mutableStateOf("") }
+    var modRole by remember { mutableStateOf("moderator") }
+
+    Column(
+        modifier = Modifier.testTag("admin_moderators_section"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SectionHeaderRow(title = "فريق التحرير والمشرفون", badge = "${moderators.size}")
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Default.Verified, contentDescription = null, tint = NegmGold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("المالك الرئيسي للمنصة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(OWNER_EMAIL, style = MaterialTheme.typography.bodySmall, color = NegmCrimson)
+                    if (!isPrimaryOwner) {
+                        Text(
+                            text = "حسابك الحالي ($currentEmail) بصلاحية مشرف معتمد — إضافة أو حذف المشرفين متاح للمالك الرئيسي فقط.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isPrimaryOwner) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.testTag("admin_add_moderator_card")
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, tint = NegmCrimson)
+                        Text("إضافة مشرف أو محرر جديد", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedTextField(
+                        value = modEmail,
+                        onValueChange = { modEmail = it },
+                        label = { Text("بريد Google الخاص بالمشرف (Gmail)") },
+                        placeholder = { Text("editor@gmail.com") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("moderator_email_input"),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = modName,
+                        onValueChange = { modName = it },
+                        label = { Text("اسم المشرف الظاهر في غرفة التحرير") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("moderator_name_input"),
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = modRole == "moderator",
+                            onClick = { modRole = "moderator" },
+                            label = { Text("مشرف عام (Moderator)") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NegmCrimson,
+                                selectedLabelColor = NegmWhite
+                            )
+                        )
+                        FilterChip(
+                            selected = modRole == "editor",
+                            onClick = { modRole = "editor" },
+                            label = { Text("محرر أخبار (Editor)") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NegmCrimson,
+                                selectedLabelColor = NegmWhite
+                            )
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (modEmail.trim().contains("@")) {
+                                onAddModerator(modEmail, modName, modRole)
+                                modEmail = ""
+                                modName = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("moderator_add_submit_btn")
+                    ) {
+                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = NegmWhite)
+                        Spacer(Modifier.width(6.dp))
+                        Text("منح صلاحية الإشراف وتفعيل الدخول", color = NegmWhite, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (moderators.isEmpty()) {
+                EmptyNewsState(
+                    title = "لا يوجد مشرفون مضافون بعد",
+                    subtitle = "أضف بريد Google لأي عضو فريق لمنحه صلاحية النشر والتعديل ومراجعة التعليقات فور دخوله للتطبيق."
+                )
+            } else {
+                moderators.forEach { mod ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("moderator_row_${mod.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = mod.displayName.ifBlank { mod.email },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = mod.email,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NegmCrimson
+                                )
+                                Text(
+                                    text = "${if (mod.role == "editor") "محرر أخبار" else "مشرف عام"} • ${if (mod.active) "نشط" else "موقوف"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (mod.active) NegmLiveEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(
+                                    checked = mod.active,
+                                    onCheckedChange = { checked -> onToggleActive(mod.id.ifBlank { mod.email }, checked) }
+                                )
+                                IconButton(onClick = { onDeleteModerator(mod.id.ifBlank { mod.email }) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "إزالة المشرف", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -480,7 +877,8 @@ private fun AdminArticleRow(
     onDelete: () -> Unit,
     onTogglePublish: () -> Unit,
     onTogglePin: () -> Unit,
-    onToggleBreaking: () -> Unit
+    onToggleBreaking: () -> Unit,
+    onFacebookPost: () -> Unit
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -540,6 +938,13 @@ private fun AdminArticleRow(
                             imageVector = Icons.Default.FlashOn,
                             contentDescription = "عاجل",
                             tint = if (article.breaking) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onFacebookPost) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "نشر بوست فيسبوك",
+                            tint = NegmFacebookBlue
                         )
                     }
                 }

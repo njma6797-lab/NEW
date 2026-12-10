@@ -541,6 +541,155 @@ class RssWireClient {
         return null
     }
 
+    data class ExtractedFullArticle(
+        val fullContent: String,
+        val extraImages: List<String>
+    )
+
+    suspend fun fetchFullArticleContent(
+        articleUrl: String,
+        fallbackSummary: String,
+        sourceName: String,
+        language: AppLanguage
+    ): ExtractedFullArticle? = withContext(Dispatchers.IO) {
+        if (articleUrl.isBlank()) return@withContext null
+        try {
+            val req = Request.Builder()
+                .url(normalizeHttps(articleUrl))
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                )
+                .header("Accept", "text/html,application/xhtml+xml")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val html = resp.body?.string().orEmpty()
+                if (html.isBlank()) return@withContext null
+                val parsed = extractFullArticleFromHtml(html, fallbackSummary)
+                if (parsed != null && parsed.fullContent.length > fallbackSummary.length + 40) {
+                    val footer = if (language == AppLanguage.EN) {
+                        "\n\n— Verified coverage via ${sourceName.ifBlank { "NEGM NEWS" }}"
+                    } else {
+                        "\n\n— تغطية شاملة وموثقة عبر ${sourceName.ifBlank { "نجم نيوز" }}"
+                    }
+                    parsed.copy(fullContent = parsed.fullContent + footer)
+                } else {
+                    parsed
+                }
+            }
+        } catch (e: Exception) {
+            Log.d("RssWireClient", "Full article fetch skipped ($articleUrl): ${e.message}")
+            null
+        }
+    }
+
+    internal fun extractFullArticleFromHtml(
+        html: String,
+        fallbackSummary: String = ""
+    ): ExtractedFullArticle? {
+        val cleaned = html
+            .replace(Regex("<script[^>]*type=[\"']application/ld\\+json[\"'][^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE)) { m ->
+                "<!--JSONLD_START-->${m.value}<!--JSONLD_END-->"
+            }
+
+        val jsonLdBody = extractJsonLdArticleBody(html)
+
+        // Focus on <article> or <main> first for cleaner prose paragraphs
+        val articleSegment = Regex("<article[^>]*>([\\s\\S]*?)</article>", RegexOption.IGNORE_CASE)
+            .find(cleaned)?.groupValues?.getOrNull(1)
+            ?: Regex("<main[^>]*>([\\s\\S]*?)</main>", RegexOption.IGNORE_CASE)
+                .find(cleaned)?.groupValues?.getOrNull(1)
+            ?: cleaned
+
+        val strippedHtml = articleSegment
+            .replace(Regex("<(script|style|noscript|nav|header|footer|aside|form)[^>]*>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE), " ")
+
+        val paragraphs = Regex("<p[^>]*>([\\s\\S]*?)</p>", RegexOption.IGNORE_CASE)
+            .findAll(strippedHtml)
+            .map { match -> stripHtml(match.groupValues[1]).trim() }
+            .filter { p ->
+                p.length >= 38 &&
+                    !isBoilerplateParagraph(p)
+            }
+            .distinct()
+            .take(28)
+            .toList()
+
+        val proseFromParagraphs = paragraphs.joinToString("\n\n")
+        val bestProse = when {
+            proseFromParagraphs.length >= (jsonLdBody?.length ?: 0) -> proseFromParagraphs
+            !jsonLdBody.isNullOrBlank() -> formatLongProseIntoParagraphs(jsonLdBody)
+            else -> proseFromParagraphs
+        }
+
+        val finalContent = if (bestProse.length > fallbackSummary.trim().length + 30) {
+            bestProse
+        } else if (!jsonLdBody.isNullOrBlank() && jsonLdBody.length > fallbackSummary.length) {
+            formatLongProseIntoParagraphs(jsonLdBody)
+        } else {
+            return null
+        }
+
+        val extraImages = extractImageUrlsFromHtml(articleSegment)
+            .map { it.url }
+            .filter { it.startsWith("https://") && !isLikelyTrackingPixel(it) }
+            .distinct()
+            .take(5)
+
+        return ExtractedFullArticle(
+            fullContent = finalContent.take(25000),
+            extraImages = extraImages
+        )
+    }
+
+    private fun extractJsonLdArticleBody(html: String): String? {
+        val bodyMatch = Regex("\"articleBody\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+            .find(html)?.groupValues?.getOrNull(1) ?: return null
+        val decoded = decodeJsonEscapes(bodyMatch).trim()
+        return decoded.takeIf { it.length >= 120 }
+    }
+
+    private fun formatLongProseIntoParagraphs(text: String): String {
+        val clean = decodeHtmlEntities(text).replace(Regex("[ \t]+"), " ").trim()
+        if (clean.contains("\n\n")) return clean
+        val sentences = clean.split(Regex("(?<=[.!?؟])\\s+"))
+        if (sentences.size <= 3) return clean
+        return sentences.chunked(3).joinToString("\n\n") { it.joinToString(" ") }
+    }
+
+    private fun decodeJsonEscapes(input: String): String {
+        val step1 = input
+            .replace("\\n", "\n")
+            .replace("\\r", "")
+            .replace("\\t", " ")
+            .replace("\\\"", "\"")
+            .replace("\\/", "/")
+            .replace("\\\\", "\\")
+        return Regex("\\\\u([0-9a-fA-F]{4})").replace(step1) { m ->
+            val code = m.groupValues[1].toIntOrNull(16)
+            code?.toChar()?.toString() ?: m.value
+        }
+    }
+
+    private fun isBoilerplateParagraph(text: String): Boolean {
+        val low = text.lowercase(Locale.ROOT)
+        return low.contains("cookie") ||
+            low.contains("privacy policy") ||
+            low.contains("all rights reserved") ||
+            low.contains("subscribe") ||
+            low.contains("sign up") ||
+            low.contains("جميع الحقوق") ||
+            low.contains("سياسة الخصوصية") ||
+            low.contains("ملفات تعريف الارتباط") ||
+            low.contains("اشترك في") ||
+            low.contains("تابعوا") ||
+            low.contains("انضموا إلينا") ||
+            low.startsWith("اقرأ أيضاً") ||
+            low.startsWith("read more:") ||
+            low.startsWith("advertising")
+    }
+
     private fun safeNextText(parser: XmlPullParser): String {
         return try {
             parser.nextText()
@@ -576,6 +725,8 @@ class RssWireClient {
                 text.contains("earthquake") || text.contains("crash") || text.contains("flood") || text.contains("fire") || text.contains("police") -> "accidents"
             text.contains("محلي") || text.contains("القاهرة") || text.contains("الرياض") || text.contains("بغداد") || text.contains("بيروت") || text.contains("دمشق") || text.contains("عمان") ||
                 text.contains("cairo") || text.contains("riyadh") || text.contains("baghdad") || text.contains("beirut") || text.contains("gaza") -> "local"
+            text.contains("أكل") || text.contains("مطبخ") || text.contains("طبخ") || text.contains("طعام") || text.contains("وصف") || text.contains("شيف") || text.contains("غذاء") || text.contains("مطعم") ||
+                text.contains("food") || text.contains("recipe") || text.contains("cooking") || text.contains("kitchen") || text.contains("cuisine") || text.contains("nutrition") || text.contains("restaurant") -> "food"
             text.contains("رئيس") || text.contains("حكوم") || text.contains("برلمان") || text.contains("وزير") || text.contains("انتخاب") ||
                 text.contains("president") || text.contains("minister") || text.contains("parliament") || text.contains("election") || text.contains("diplom") -> "politics"
             else -> fallback.categoryId
@@ -592,6 +743,7 @@ class RssWireClient {
                 "art" -> "Arts & Culture"
                 "accidents" -> "Incidents"
                 "variety" -> "Lifestyle"
+                "food" -> "Food & Kitchen"
                 else -> fallback.categoryName
             }
         } else {
@@ -606,6 +758,7 @@ class RssWireClient {
                 "art" -> "الفن"
                 "accidents" -> "الحوادث"
                 "variety" -> "المنوعات"
+                "food" -> "أكلتي"
                 else -> fallback.categoryName
             }
         }

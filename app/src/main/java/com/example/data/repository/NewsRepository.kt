@@ -15,6 +15,7 @@ import com.example.data.model.ArticleStatus
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.ContactMessage
 import com.example.data.model.DefaultCategories
+import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
@@ -51,6 +52,12 @@ data class UploadMediaOutcome(
     val watermarkedUrl: String,
     val originalUrl: String,
     val uploadedToCloud: Boolean
+)
+
+data class AdminVerificationResult(
+    val isAdmin: Boolean,
+    val isPrimaryOwner: Boolean,
+    val staffRole: String
 )
 
 class NewsRepository(
@@ -344,13 +351,61 @@ class NewsRepository(
 
     suspend fun getArticleById(newsId: String): NewsArticle? {
         val cached = dbRoom.articleDao().getById(newsId)?.toDomain()
-        val db = firestore ?: return cached
+        val bookmarked = dbRoom.bookmarkDao().getByNewsId(newsId)?.toArticle()
+        val db = firestore ?: return cached ?: bookmarked
         return try {
             val snap = db.collection("news").document(newsId).get().await()
-            snap.toObject(NewsArticle::class.java, ServerTimestampBehavior.ESTIMATE) ?: cached
+            snap.toObject(NewsArticle::class.java, ServerTimestampBehavior.ESTIMATE) ?: cached ?: bookmarked
         } catch (_: Exception) {
-            cached
+            cached ?: bookmarked
         }
+    }
+
+    suspend fun enrichArticleFullContentIfNeeded(
+        article: NewsArticle,
+        language: AppLanguage
+    ): NewsArticle {
+        val hasBoilerplateTail = article.content.contains("للاطلاع على التقرير الكامل") ||
+            article.content.contains("To read the full coverage")
+        val needsEnrichment = article.sourceUrl.isNotBlank() &&
+            (hasBoilerplateTail || article.content.length < 380)
+        if (!needsEnrichment) return article
+
+        val extracted = rssWireClient.fetchFullArticleContent(
+            articleUrl = article.sourceUrl,
+            fallbackSummary = article.summary,
+            sourceName = article.sourceName,
+            language = language
+        ) ?: return article
+
+        if (extracted.fullContent.length <= article.summary.length + 40) {
+            return article
+        }
+
+        val mergedExtras = (article.additionalImages + extracted.extraImages)
+            .filter { it.isNotBlank() && it != article.imageUrl }
+            .distinct()
+            .take(5)
+        val enriched = article.copy(
+            content = extracted.fullContent,
+            additionalImages = mergedExtras
+        )
+        withContext(Dispatchers.IO) {
+            runCatching {
+                dbRoom.articleDao().updateContentAndExtras(
+                    id = enriched.id,
+                    content = enriched.content,
+                    extraImagesCsv = mergedExtras.joinToString("|")
+                )
+            }
+            runCatching {
+                dbRoom.bookmarkDao().updateContent(
+                    newsId = enriched.id,
+                    content = enriched.content
+                )
+            }
+        }
+        return enriched
     }
 
     fun observeCategoryEngagements(): Flow<List<CategoryEngagementEntity>> =
@@ -517,11 +572,15 @@ class NewsRepository(
         }
     }
 
-    // --- SERVER-VERIFIED ADMIN CHECK & CLOUD BOOTSTRAP ---
-    suspend fun verifyServerAdmin(user: FirebaseUser?): Boolean {
-        if (user == null) return false
-        val isOwnerEmailVerified = user.email.equals(OWNER_EMAIL, ignoreCase = true) && user.isEmailVerified
-        val db = firestore ?: return false
+    // --- SERVER-VERIFIED ADMIN & MODERATOR CHECK & CLOUD BOOTSTRAP ---
+    suspend fun verifyServerAdmin(user: FirebaseUser?): Boolean =
+        verifyServerAdminRole(user).isAdmin
+
+    suspend fun verifyServerAdminRole(user: FirebaseUser?): AdminVerificationResult {
+        if (user == null) return AdminVerificationResult(false, false, "")
+        val normalizedEmail = user.email?.trim()?.lowercase().orEmpty()
+        val isOwnerEmailVerified = normalizedEmail == OWNER_EMAIL.lowercase() && user.isEmailVerified
+        val db = firestore ?: return AdminVerificationResult(false, false, "")
         return try {
             val tokenResult = user.getIdToken(false).await()
             val hasCustomClaim = (tokenResult.claims["admin"] as? Boolean) == true
@@ -531,18 +590,136 @@ class NewsRepository(
                 null
             }
             val hasRoleDoc = roleDoc?.exists() == true
-            val verified = isOwnerEmailVerified || hasCustomClaim || hasRoleDoc
+
+            val moderatorDoc = if (normalizedEmail.isNotBlank() && user.isEmailVerified) {
+                try {
+                    db.collection("moderators").document(normalizedEmail).get().await()
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+            val isActiveModerator = moderatorDoc?.exists() == true &&
+                (moderatorDoc.getBoolean("active") == true)
+            val modRole = moderatorDoc?.getString("role").orEmpty().ifBlank { "moderator" }
+
+            val verified = isOwnerEmailVerified || hasCustomClaim || hasRoleDoc || isActiveModerator
             if (isOwnerEmailVerified && !hasRoleDoc) {
                 ensureOwnerAdminRoleDoc(user)
             }
             if (verified) {
                 bootstrapCloudDefaultsForAdmin()
             }
-            verified
+            val effectiveRole = when {
+                isOwnerEmailVerified -> "owner"
+                isActiveModerator -> modRole
+                hasRoleDoc -> roleDoc?.getString("role").orEmpty().ifBlank { "admin" }
+                hasCustomClaim -> "admin"
+                else -> ""
+            }
+            AdminVerificationResult(
+                isAdmin = verified,
+                isPrimaryOwner = isOwnerEmailVerified,
+                staffRole = effectiveRole
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            isOwnerEmailVerified
+            AdminVerificationResult(
+                isAdmin = isOwnerEmailVerified,
+                isPrimaryOwner = isOwnerEmailVerified,
+                staffRole = if (isOwnerEmailVerified) "owner" else ""
+            )
+        }
+    }
+
+    fun observeModerators(): Flow<List<ModeratorAccess>> {
+        val db = firestore ?: return flowOf(emptyList())
+        return db.collection("moderators")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(ModeratorAccess::class.java, ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                handleFirestoreError(fsErr ?: error, OperationType.LIST, "moderators")
+                emit(emptyList())
+            }
+    }
+
+    suspend fun addOrUpdateModerator(
+        email: String,
+        displayName: String,
+        role: String = "moderator",
+        active: Boolean = true
+    ): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val user = auth?.currentUser ?: return Result.failure(IllegalStateException("يجب تسجيل الدخول بحساب المالك."))
+        val normalizedEmail = email.trim().lowercase()
+        val emailRegex = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+        if (!emailRegex.matches(normalizedEmail) || normalizedEmail.length > 150) {
+            return Result.failure(IllegalArgumentException("أدخل بريداً إلكترونياً صحيحاً للمشرف (Google Email)."))
+        }
+        if (normalizedEmail == OWNER_EMAIL.lowercase()) {
+            return Result.failure(IllegalArgumentException("هذا البريد هو المالك الرئيسي للمنصة بالفعل."))
+        }
+        val cleanRole = if (role == "editor") "editor" else "moderator"
+        val cleanName = displayName.trim().ifBlank { normalizedEmail.substringBefore("@") }.take(100)
+        return try {
+            db.collection("moderators").document(normalizedEmail).set(
+                mapOf(
+                    "email" to normalizedEmail,
+                    "displayName" to cleanName,
+                    "role" to cleanRole,
+                    "active" to active,
+                    "addedByUid" to user.uid,
+                    "addedByEmail" to (user.email ?: OWNER_EMAIL),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "moderators/$normalizedEmail")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleModeratorActive(emailId: String, active: Boolean): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val docId = emailId.trim().lowercase()
+        return try {
+            db.collection("moderators").document(docId).update(
+                mapOf(
+                    "active" to active,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "moderators/$docId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteModerator(emailId: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val docId = emailId.trim().lowercase()
+        return try {
+            db.collection("moderators").document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "moderators/$docId")
+            Result.failure(e)
         }
     }
 

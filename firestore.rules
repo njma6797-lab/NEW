@@ -28,12 +28,29 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Verified owner njma6797@gmail.com (email_verified MUST be true) or admin_roles document
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 150 && id.matches('^[a-z0-9._+\\-]+@[a-z0-9.\\-]+$');
+    }
+
+    function isPrimaryOwner() {
+      return isSignedIn() &&
+             request.auth.token.email == 'njma6797@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isActiveEmailModerator() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             exists(/databases/$(database)/documents/moderators/$(request.auth.token.email.lower())) &&
+             get(/databases/$(database)/documents/moderators/$(request.auth.token.email.lower())).data.active == true;
+    }
+
+    // Verified owner njma6797@gmail.com (email_verified MUST be true), active email moderators, or admin_roles document
     function isAdmin() {
-      return isSignedIn() && (
-        (request.auth.token.email == 'njma6797@gmail.com' && request.auth.token.email_verified == true) ||
-        exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid))
-      );
+      return isPrimaryOwner() ||
+             isActiveEmailModerator() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid)));
     }
 
     // --- ENTITY VALIDATION HELPERS ---
@@ -161,6 +178,16 @@ service cloud.firestore {
              data.role in ['owner', 'editor'] &&
              data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
              data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidModerator(data) {
+      return data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['moderator', 'editor'] &&
+             data.active is bool &&
+             data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
     function isValidContactMessage(data) {
@@ -394,19 +421,42 @@ service cloud.firestore {
 
     match /admin_roles/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isAdmin() &&
+      allow list: if isPrimaryOwner();
+      allow create: if isPrimaryOwner() &&
                        isValidId(userId) &&
                        incoming().grantedBy == request.auth.uid &&
                        incoming().keys().hasAll(['email', 'role', 'grantedBy', 'createdAt']) &&
                        incoming().keys().hasOnly(['email', 'role', 'grantedBy', 'createdAt']) &&
                        isValidAdminRole(incoming());
-      allow update: if isAdmin() &&
+      allow update: if isPrimaryOwner() &&
                        isValidId(userId) &&
                        incoming().createdAt == existing().createdAt &&
                        isValidAdminRole(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'grantedBy']);
-      allow delete: if isAdmin() && isValidId(userId);
+      allow delete: if isPrimaryOwner() && isValidId(userId);
+    }
+
+    match /moderators/{emailId} {
+      allow get: if isValidEmailDocId(emailId) && (
+        isPrimaryOwner() ||
+        (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string && request.auth.token.email.lower() == emailId)
+      );
+      allow list: if isPrimaryOwner();
+      allow create: if isPrimaryOwner() &&
+                       isValidEmailDocId(emailId) &&
+                       incoming().email == emailId &&
+                       incoming().addedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['email', 'displayName', 'role', 'active', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'role', 'active', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidModerator(incoming());
+      allow update: if isPrimaryOwner() &&
+                       isValidEmailDocId(emailId) &&
+                       incoming().email == existing().email &&
+                       incoming().addedByUid == existing().addedByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidModerator(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+      allow delete: if isPrimaryOwner() && isValidEmailDocId(emailId);
     }
 
     match /contact_messages/{messageId} {

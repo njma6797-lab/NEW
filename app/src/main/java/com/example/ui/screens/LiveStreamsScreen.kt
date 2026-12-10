@@ -2,11 +2,18 @@ package com.example.ui.screens
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,11 +37,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +52,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -58,13 +67,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.AppLanguage
 import com.example.data.model.LiveTvChannel
 import com.example.data.model.NewsVideoItem
@@ -74,7 +86,10 @@ import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmCyanAccent
+import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 
@@ -85,6 +100,12 @@ private val ALLOWED_LIVE_HOSTS = setOf(
     "youtube-nocookie.com",
     "www.youtube-nocookie.com",
     "youtu.be",
+    "googlevideo.com",
+    "ytimg.com",
+    "i.ytimg.com",
+    "ggpht.com",
+    "gstatic.com",
+    "accounts.google.com",
     "alarabiya.net",
     "www.alarabiya.net",
     "alhadath.net",
@@ -106,6 +127,120 @@ private val ALLOWED_LIVE_HOSTS = setOf(
     "www.alqaheranews.net"
 )
 
+internal const val NEGM_EMBED_ORIGIN = "https://negmnews.app"
+
+internal fun resolveMobileWatchUrl(rawUrl: String): String {
+    val clean = rawUrl.trim()
+    val parsed = runCatching { Uri.parse(clean) }.getOrNull() ?: return clean
+    val host = parsed.host?.lowercase().orEmpty()
+    val path = parsed.path.orEmpty()
+
+    if (host.contains("youtube.com") || host.contains("youtube-nocookie.com")) {
+        if (path.startsWith("/embed/live_stream")) {
+            val channelId = parsed.getQueryParameter("channel")
+            if (!channelId.isNullOrBlank()) {
+                return "https://m.youtube.com/channel/$channelId/live"
+            }
+        }
+        if (path.startsWith("/embed/")) {
+            val vid = path.removePrefix("/embed/").substringBefore("/").substringBefore("?")
+            if (vid.isNotBlank() && vid != "live_stream") {
+                return "https://m.youtube.com/watch?v=$vid"
+            }
+        }
+        if (host == "www.youtube.com" || host == "youtube.com") {
+            return clean
+                .replace("https://www.youtube.com", "https://m.youtube.com")
+                .replace("https://youtube.com", "https://m.youtube.com")
+        }
+    }
+    return clean
+}
+
+internal fun appendEmbedOriginParams(rawEmbedUrl: String): String {
+    val base = rawEmbedUrl.trim()
+    val separator = if (base.contains("?")) "&" else "?"
+    val sb = StringBuilder(base)
+    fun ensureParam(key: String, value: String) {
+        if (!base.contains("$key=")) {
+            sb.append(if (sb.indexOf("?") >= 0 && !sb.endsWith("?")) "&" else separator)
+            sb.append(key).append("=").append(value)
+        }
+    }
+    ensureParam("autoplay", "1")
+    ensureParam("playsinline", "1")
+    ensureParam("rel", "0")
+    ensureParam("modestbranding", "1")
+    ensureParam("enablejsapi", "1")
+    ensureParam("origin", "https%3A%2F%2Fnegmnews.app")
+    ensureParam("widget_referrer", "https%3A%2F%2Fnegmnews.app")
+    return sb.toString()
+}
+
+internal fun buildInAppStreamHtml(rawUrl: String): String? {
+    val clean = rawUrl.trim()
+    val isYouTubeEmbed = clean.contains("youtube.com/embed/") || clean.contains("youtube-nocookie.com/embed/")
+    if (!isYouTubeEmbed) return null
+
+    val embedSrc = appendEmbedOriginParams(clean)
+    val fallbackWatch = resolveMobileWatchUrl(clean)
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+
+    return """
+        <!DOCTYPE html>
+        <html lang="ar">
+        <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <meta name="referrer" content="strict-origin-when-cross-origin" />
+            <style>
+                * { box-sizing: border-box; margin: 0; padding: 0; }
+                html, body { width: 100%; height: 100%; background: #0B0D11; overflow: hidden; }
+                iframe { width: 100%; height: 100%; border: 0; display: block; background: #0B0D11; }
+            </style>
+        </head>
+        <body>
+            <iframe
+                id="negm_yt_player"
+                src="$embedSrc"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin">
+            </iframe>
+            <script>
+                (function() {
+                    var switched = false;
+                    var fallbackUrl = "$fallbackWatch";
+                    function switchToDirectPlayer() {
+                        if (switched) return;
+                        switched = true;
+                        window.location.replace(fallbackUrl);
+                    }
+                    window.addEventListener("message", function(event) {
+                        if (!event || !event.data) return;
+                        try {
+                            var payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+                            if (payload && payload.event === "onError") {
+                                switchToDirectPlayer();
+                            }
+                        } catch (e) {}
+                    }, false);
+                    var frame = document.getElementById("negm_yt_player");
+                    if (frame) {
+                        frame.addEventListener("load", function() {
+                            try {
+                                frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
+                            } catch (e) {}
+                        });
+                    }
+                })();
+            </script>
+        </body>
+        </html>
+    """.trimIndent()
+}
+
 fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
     val arabicChannels = listOf(
         LiveTvChannel(
@@ -115,7 +250,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             networkTag = "Al Arabiya",
             languageCode = "ar",
             streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCahpxixMCwoANAftn6IxkTg&autoplay=1",
-            externalUrl = "https://www.youtube.com/@AlArabiya/live"
+            externalUrl = "https://m.youtube.com/@AlArabiya/live",
+            youtubeChannelId = "UCahpxixMCwoANAftn6IxkTg"
         ),
         LiveTvChannel(
             id = "alhadath",
@@ -124,7 +260,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             networkTag = "Al Hadath",
             languageCode = "ar",
             streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCrj5BGAhtWxDfqbza9T9hqA&autoplay=1",
-            externalUrl = "https://www.youtube.com/@AlHadath/live"
+            externalUrl = "https://m.youtube.com/@AlHadath/live",
+            youtubeChannelId = "UCrj5BGAhtWxDfqbza9T9hqA"
         ),
         LiveTvChannel(
             id = "aljazeera_ar",
@@ -132,8 +269,9 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             nameEn = "Al Jazeera Arabic",
             networkTag = "Al Jazeera",
             languageCode = "ar",
-            streamUrl = "https://www.youtube.com/@aljazeera/live",
-            externalUrl = "https://www.aljazeera.net/live"
+            streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCfiwzLy-8yKzIbsmZTzxDgw&autoplay=1",
+            externalUrl = "https://m.youtube.com/@aljazeera/live",
+            youtubeChannelId = "UCfiwzLy-8yKzIbsmZTzxDgw"
         ),
         LiveTvChannel(
             id = "skynews_arabia",
@@ -141,8 +279,9 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             nameEn = "Sky News Arabia",
             networkTag = "Sky News AR",
             languageCode = "ar",
-            streamUrl = "https://www.youtube.com/@SkyNewsArabia/live",
-            externalUrl = "https://www.skynewsarabia.com/live-stream"
+            streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCIJXOvggjKtCagMfxvcCzAA&autoplay=1",
+            externalUrl = "https://m.youtube.com/@SkyNewsArabia/live",
+            youtubeChannelId = "UCIJXOvggjKtCagMfxvcCzAA"
         ),
         LiveTvChannel(
             id = "alqahera_news",
@@ -150,8 +289,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             nameEn = "Al Qahera News",
             networkTag = "Al Qahera",
             languageCode = "ar",
-            streamUrl = "https://www.youtube.com/@AlQaheranewstv/live",
-            externalUrl = "https://www.youtube.com/@AlQaheranewstv/live"
+            streamUrl = "https://m.youtube.com/@AlQaheranewstv/live",
+            externalUrl = "https://m.youtube.com/@AlQaheranewstv/live"
         ),
         LiveTvChannel(
             id = "bbc_arabic",
@@ -160,7 +299,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             networkTag = "BBC Arabic",
             languageCode = "ar",
             streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCelk6aHijZq-GJBBB9YpReA&autoplay=1",
-            externalUrl = "https://www.youtube.com/@BBCAra/live"
+            externalUrl = "https://m.youtube.com/@BBCAra/live",
+            youtubeChannelId = "UCelk6aHijZq-GJBBB9YpReA"
         ),
         LiveTvChannel(
             id = "france24_ar",
@@ -168,8 +308,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             nameEn = "France 24 Arabic",
             networkTag = "France 24 AR",
             languageCode = "ar",
-            streamUrl = "https://www.youtube.com/@France24_ar/live",
-            externalUrl = "https://www.youtube.com/@France24_ar/live"
+            streamUrl = "https://m.youtube.com/@France24_ar/live",
+            externalUrl = "https://m.youtube.com/@France24_ar/live"
         ),
         LiveTvChannel(
             id = "dw_ar",
@@ -177,8 +317,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             nameEn = "DW Arabic",
             networkTag = "DW AR",
             languageCode = "ar",
-            streamUrl = "https://www.youtube.com/@dwarabic/live",
-            externalUrl = "https://www.youtube.com/@dwarabic/live"
+            streamUrl = "https://m.youtube.com/@dwarabic/live",
+            externalUrl = "https://m.youtube.com/@dwarabic/live"
         )
     )
 
@@ -190,7 +330,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             networkTag = "AJE 24/7",
             languageCode = "en",
             streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCNye-wNBqNL5ZzHSJj3l8Bg&autoplay=1",
-            externalUrl = "https://www.youtube.com/@aljazeeraenglish/live"
+            externalUrl = "https://m.youtube.com/@aljazeeraenglish/live",
+            youtubeChannelId = "UCNye-wNBqNL5ZzHSJj3l8Bg"
         ),
         LiveTvChannel(
             id = "france24_en",
@@ -199,7 +340,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             networkTag = "F24 EN",
             languageCode = "en",
             streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCQfwfsi5VrQ8yKZ-UWmAEFg&autoplay=1",
-            externalUrl = "https://www.youtube.com/@FRANCE24English/live"
+            externalUrl = "https://m.youtube.com/@FRANCE24English/live",
+            youtubeChannelId = "UCQfwfsi5VrQ8yKZ-UWmAEFg"
         ),
         LiveTvChannel(
             id = "dw_en",
@@ -208,7 +350,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             networkTag = "DW EN",
             languageCode = "en",
             streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCknLrEdhRCp1aegoMqRaCZg&autoplay=1",
-            externalUrl = "https://www.youtube.com/@dwnews/live"
+            externalUrl = "https://m.youtube.com/@dwnews/live",
+            youtubeChannelId = "UCknLrEdhRCp1aegoMqRaCZg"
         ),
         LiveTvChannel(
             id = "skynews_en",
@@ -217,7 +360,8 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
             networkTag = "Sky News",
             languageCode = "en",
             streamUrl = "https://www.youtube.com/embed/live_stream?channel=UCoMdktPbSTixAyNGwb-UYkQ&autoplay=1",
-            externalUrl = "https://www.youtube.com/@SkyNews/live"
+            externalUrl = "https://m.youtube.com/@SkyNews/live",
+            youtubeChannelId = "UCoMdktPbSTixAyNGwb-UYkQ"
         )
     )
 
@@ -237,19 +381,76 @@ fun LiveStreamsScreen(
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
-    val uriHandler = LocalUriHandler.current
     val channels = remember(lang) { buildLiveTvCatalog(lang) }
 
     var selectedChannel by remember(channels) { mutableStateOf(channels.first()) }
     var activeVideoItem by remember { mutableStateOf<NewsVideoItem?>(null) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var useDirectInAppPlayer by remember { mutableStateOf(false) }
+    var customFullscreenView by remember { mutableStateOf<View?>(null) }
+    var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
     val activeStreamTitle = activeVideoItem?.title
         ?: if (lang == AppLanguage.EN) selectedChannel.nameEn else selectedChannel.nameAr
     val activeSourceLabel = activeVideoItem?.channelName ?: selectedChannel.networkTag
     val activeEmbedUrl = activeVideoItem?.embedUrl ?: selectedChannel.streamUrl
-    val activeExternalUrl = activeVideoItem?.watchUrl ?: selectedChannel.externalUrl
+    val activeDirectUrl = activeVideoItem?.watchUrl?.let { resolveMobileWatchUrl(it) }
+        ?: selectedChannel.externalUrl.ifBlank { resolveMobileWatchUrl(selectedChannel.streamUrl) }
+    val effectivePlayerUrl = if (useDirectInAppPlayer) activeDirectUrl else activeEmbedUrl
+
+    // Full-screen in-app video dialog when user taps fullscreen inside the player
+    val fsView = customFullscreenView
+    if (fsView != null) {
+        BackHandler {
+            runCatching { customViewCallback?.onCustomViewHidden() }
+            customFullscreenView = null
+            customViewCallback = null
+        }
+        Dialog(
+            onDismissRequest = {
+                runCatching { customViewCallback?.onCustomViewHidden() }
+                customFullscreenView = null
+                customViewCallback = null
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            (fsView.parent as? ViewGroup)?.removeView(fsView)
+                            addView(
+                                fsView,
+                                FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                IconButton(
+                    onClick = {
+                        runCatching { customViewCallback?.onCustomViewHidden() }
+                        customFullscreenView = null
+                        customViewCallback = null
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "إغلاق ملء الشاشة", tint = NegmWhite)
+                }
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -258,207 +459,252 @@ fun LiveStreamsScreen(
                 .widthIn(max = 900.dp)
                 .testTag("live_streams_screen"),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(NegmCrimson)
-                        )
-                        Text(
-                            text = strings.live247BannerTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Text(
-                        text = strings.live247Subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Live Player Card
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("live_player_card")
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            LiveStreamWebView(
-                                url = activeEmbedUrl,
-                                reloadNonce = reloadNonce,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Surface(
-                                color = if (activeVideoItem == null) NegmCrimson else NegmLiveEmerald,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(10.dp)
-                            ) {
-                                Text(
-                                    text = if (activeVideoItem == null) {
-                                        if (lang == AppLanguage.EN) "LIVE 24/7 • ${selectedChannel.networkTag}" else "بث مباشر 24/7 • ${selectedChannel.networkTag}"
-                                    } else {
-                                        if (lang == AppLanguage.EN) "VIDEO REPORT" else "تقرير مصور"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NegmWhite,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = activeStreamTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = activeSourceLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NegmCrimson
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { reloadNonce++ },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("live_reload_btn")
-                                ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(strings.reloadStream, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Button(
-                                    onClick = { runCatching { uriHandler.openUri(activeExternalUrl) } },
-                                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("live_open_external_btn")
-                                ) {
-                                    Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(strings.openExternalWatch, color = NegmWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Tab Switcher between Live TV Channels & Video Reports
+            // 1. FIRST: Broadcast Header + Mode Tabs
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        leadingIcon = { Icon(Icons.Default.LiveTv, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("${strings.liveTvChannelsTab} (${channels.size})") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NegmCrimson,
-                            selectedLabelColor = NegmWhite,
-                            selectedLeadingIconColor = NegmWhite
-                        ),
-                        modifier = Modifier.testTag("live_tab_channels")
-                    )
-                    FilterChip(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("${strings.videoBulletinsTab} (${liveVideos.size})") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NegmCrimson,
-                            selectedLabelColor = NegmWhite,
-                            selectedLeadingIconColor = NegmWhite
-                        ),
-                        modifier = Modifier.testTag("live_tab_videos")
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(NegmCrimson)
+                            )
+                            Text(
+                                text = strings.live247BannerTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Text(
+                            text = strings.live247Subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
-            if (selectedTab == 0) {
-                item {
-                    SectionHeaderRow(title = strings.liveTvChannelsTab, badge = "${channels.size}")
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(channels, key = { it.id }) { ch ->
-                            val isSelected = activeVideoItem == null && selectedChannel.id == ch.id
-                            val chTitle = if (lang == AppLanguage.EN) ch.nameEn else ch.nameAr
-                            Surface(
-                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
-                                ),
-                                modifier = Modifier
-                                    .clickable {
-                                        activeVideoItem = null
-                                        selectedChannel = ch
-                                        reloadNonce++
+            // 2. SECOND: Instant Channel Zapper Strip ABOVE the player for rapid channel switching
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            leadingIcon = { Icon(Icons.Default.LiveTv, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("${strings.liveTvChannelsTab} (${channels.size})") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NegmSapphire,
+                                selectedLabelColor = NegmWhite,
+                                selectedLeadingIconColor = NegmWhite
+                            ),
+                            modifier = Modifier.testTag("live_tab_channels")
+                        )
+                        FilterChip(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("${strings.videoBulletinsTab} (${liveVideos.size})") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NegmCrimson,
+                                selectedLabelColor = NegmWhite,
+                                selectedLeadingIconColor = NegmWhite
+                            ),
+                            modifier = Modifier.testTag("live_tab_videos")
+                        )
+                    }
+
+                    if (selectedTab == 0) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(channels, key = { it.id }) { ch ->
+                                val isSelected = activeVideoItem == null && selectedChannel.id == ch.id
+                                val chTitle = if (lang == AppLanguage.EN) ch.nameEn else ch.nameAr
+                                Surface(
+                                    color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) NegmCyanAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.background(
+                                                    Brush.horizontalGradient(listOf(NegmSapphire, NegmCyanAccent))
+                                                )
+                                            } else Modifier
+                                        )
+                                        .clickable {
+                                            activeVideoItem = null
+                                            selectedChannel = ch
+                                            useDirectInAppPlayer = false
+                                            reloadNonce++
+                                        }
+                                        .testTag("live_channel_card_${ch.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isSelected) NegmWhite else NegmCrimson)
+                                        )
+                                        Column {
+                                            Text(
+                                                text = chTitle,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "${ch.networkTag} • ${ch.languageCode.uppercase()}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSelected) NegmWhite.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
-                                    .testTag("live_channel_card_${ch.id}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. THIRD: Cinema Theater Player Card (100% Inside the App)
+            // Shown immediately on Live Channels tab, or on Video Bulletins tab once a report is tapped
+            if (selectedTab == 0 || activeVideoItem != null) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.linearGradient(listOf(NegmCyanAccent.copy(alpha = 0.6f), NegmCrimson.copy(alpha = 0.5f)))
+                        ),
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("live_player_card")
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                                    .background(Color(0xFF070C17))
                             ) {
+                                LiveStreamWebView(
+                                    url = effectivePlayerUrl,
+                                    reloadNonce = reloadNonce,
+                                    preferEmbedWrapper = !useDirectInAppPlayer,
+                                    onShowCustomView = { view, cb ->
+                                        customFullscreenView = view
+                                        customViewCallback = cb
+                                    },
+                                    onHideCustomView = {
+                                        customFullscreenView = null
+                                        customViewCallback = null
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Surface(
+                                    color = if (activeVideoItem == null) NegmCrimson else NegmLiveEmerald,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(12.dp)
+                                ) {
+                                    Text(
+                                        text = if (activeVideoItem == null) {
+                                            if (lang == AppLanguage.EN) "LIVE IN-APP • ${selectedChannel.networkTag}" else "بث مباشر داخل التطبيق • ${selectedChannel.networkTag}"
+                                        } else {
+                                            if (lang == AppLanguage.EN) "IN-APP VIDEO" else "فيديو داخل التطبيق"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = NegmWhite,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = activeStreamTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = activeSourceLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmCyanAccent
+                                )
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
+                                    OutlinedButton(
+                                        onClick = { reloadNonce++ },
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isSelected) NegmWhite else NegmCrimson)
-                                    )
-                                    Column {
+                                            .weight(1f)
+                                            .testTag("live_reload_btn")
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(strings.reloadStream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            useDirectInAppPlayer = !useDirectInAppPlayer
+                                            reloadNonce++
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = NegmSapphire),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1.2f)
+                                            .testTag("live_switch_in_app_mode_btn")
+                                    ) {
+                                        Icon(Icons.Default.Tv, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = chTitle,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "${ch.networkTag} • ${ch.languageCode.uppercase()}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isSelected) NegmWhite.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = if (useDirectInAppPlayer) {
+                                                if (lang == AppLanguage.EN) "Embedded Player" else "المشغل المدمج السريع"
+                                            } else {
+                                                if (lang == AppLanguage.EN) "Direct In-App Stream" else "تشغيل البث المباشر الكامل"
+                                            },
+                                            color = NegmWhite,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -468,7 +714,7 @@ fun LiveStreamsScreen(
                 }
             }
 
-            // Latest Video Reports Section (shown below channel strip in tab 0 too, or full list in tab 1)
+            // 4. FOURTH: Widescreen Video Reports Catalog
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -483,17 +729,17 @@ fun LiveStreamsScreen(
                     OutlinedButton(
                         onClick = onRefreshVideos,
                         enabled = !isLoadingVideos,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("live_refresh_videos_btn")
                     ) {
                         if (isLoadingVideos) {
-                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = NegmCrimson)
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = NegmCyanAccent)
                         } else {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp), tint = NegmCrimson)
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp), tint = NegmCyanAccent)
                         }
                         Spacer(Modifier.width(4.dp))
-                        Text(strings.refresh, style = MaterialTheme.typography.labelMedium, color = NegmCrimson)
+                        Text(strings.refresh, style = MaterialTheme.typography.labelMedium, color = NegmCyanAccent)
                     }
                 }
             }
@@ -506,7 +752,7 @@ fun LiveStreamsScreen(
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = NegmCrimson)
+                        CircularProgressIndicator(color = NegmCyanAccent)
                     }
                 }
             } else if (liveVideos.isEmpty()) {
@@ -530,29 +776,24 @@ fun LiveStreamsScreen(
                             .fillMaxWidth()
                             .clickable {
                                 activeVideoItem = video
+                                useDirectInAppPlayer = false
                                 reloadNonce++
                             }
                             .testTag("live_video_item_${video.videoId}"),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (playingThis) NegmCrimson.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+                            containerColor = if (playingThis) NegmSapphire.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (playingThis) NegmCrimson else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                            if (playingThis) NegmCyanAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                         )
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 128.dp, height = 82.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .fillMaxWidth()
+                                    .height(176.dp)
                             ) {
                                 NegmNewsImage(
                                     imageUrl = video.thumbnailUrl,
@@ -560,34 +801,52 @@ fun LiveStreamsScreen(
                                     showWatermarkChip = false,
                                     modifier = Modifier.fillMaxSize()
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.Transparent,
+                                                1.0f to Color(0xCC070C17)
+                                            )
+                                        )
+                                )
                                 Surface(
-                                    color = NegmCrimson.copy(alpha = 0.88f),
+                                    color = if (playingThis) NegmCyanAccent else NegmCrimson,
                                     shape = CircleShape,
                                     modifier = Modifier
                                         .align(Alignment.Center)
-                                        .size(34.dp)
+                                        .size(48.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = if (playingThis) Icons.Default.PlayCircleFilled else Icons.Default.PlayArrow,
                                             contentDescription = null,
                                             tint = NegmWhite,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(28.dp)
                                         )
                                     }
                                 }
+                                Surface(
+                                    color = Color(0xCC0F172A),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = video.channelName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NegmGoldAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
                             Column(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = video.channelName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NegmCrimson,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
                                 Text(
                                     text = video.title,
                                     style = MaterialTheme.typography.titleSmall,
@@ -614,6 +873,9 @@ fun LiveStreamsScreen(
 private fun LiveStreamWebView(
     url: String,
     reloadNonce: Int,
+    preferEmbedWrapper: Boolean,
+    onShowCustomView: (View, WebChromeClient.CustomViewCallback) -> Unit,
+    onHideCustomView: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -632,42 +894,96 @@ private fun LiveStreamWebView(
         factory = {
             WebView(context).apply {
                 webViewHolder[0] = this
+                setBackgroundColor(android.graphics.Color.parseColor("#0B0D11"))
+                runCatching {
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                }
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
                     mediaPlaybackRequiresUserGesture = false
                     allowFileAccess = false
                     allowContentAccess = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                     cacheMode = WebSettings.LOAD_DEFAULT
+                    loadWithOverviewMode = true
+                    useWideViewPort = true
                     userAgentString =
                         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
                 }
-                webChromeClient = WebChromeClient()
+                webChromeClient = object : WebChromeClient() {
+                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                        if (view != null && callback != null) {
+                            onShowCustomView(view, callback)
+                        }
+                    }
+
+                    override fun onHideCustomView() {
+                        onHideCustomView()
+                    }
+                }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val reqUri = request?.url ?: return false
                         val scheme = reqUri.scheme?.lowercase()
                         val host = reqUri.host?.lowercase().orEmpty()
+                        // Strictly block external app redirects (intent://, vnd.youtube://) so video stays in-app
                         if (scheme != "https") return true
                         val allowed = ALLOWED_LIVE_HOSTS.any { h -> host == h || host.endsWith(".$h") }
                         return !allowed
                     }
+
+                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        // Recover gracefully if headless/container GPU renderer drops due to missing /dev/dri/renderD*
+                        runCatching {
+                            view?.stopLoading()
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                loadTargetIntoWebView(view ?: return true, url, preferEmbedWrapper)
+                            }
+                        }
+                        return true
+                    }
                 }
-                loadUrl(url)
+                loadTargetIntoWebView(this, url, preferEmbedWrapper)
             }
         },
         update = { webView ->
             val currentTag = webView.tag as? String
-            val desiredTag = "$url#$reloadNonce"
+            val desiredTag = "$url#$preferEmbedWrapper#$reloadNonce"
             if (currentTag != desiredTag) {
                 webView.tag = desiredTag
-                val parsed = runCatching { Uri.parse(url) }.getOrNull()
-                val host = parsed?.host?.lowercase().orEmpty()
-                if (parsed?.scheme == "https" && ALLOWED_LIVE_HOSTS.any { h -> host == h || host.endsWith(".$h") }) {
-                    webView.loadUrl(url)
-                }
+                loadTargetIntoWebView(webView, url, preferEmbedWrapper)
             }
         },
         modifier = modifier
     )
+}
+
+private fun loadTargetIntoWebView(
+    webView: WebView,
+    url: String,
+    preferEmbedWrapper: Boolean
+) {
+    val parsed = runCatching { Uri.parse(url) }.getOrNull()
+    val host = parsed?.host?.lowercase().orEmpty()
+    val isAllowedHttps = parsed?.scheme == "https" &&
+        ALLOWED_LIVE_HOSTS.any { h -> host == h || host.endsWith(".$h") }
+    if (!isAllowedHttps) return
+
+    val htmlWrapper = if (preferEmbedWrapper) buildInAppStreamHtml(url) else null
+    if (htmlWrapper != null) {
+        webView.loadDataWithBaseURL(
+            "$NEGM_EMBED_ORIGIN/",
+            htmlWrapper,
+            "text/html",
+            "utf-8",
+            null
+        )
+    } else {
+        webView.loadUrl(
+            url,
+            mapOf("Referer" to "https://m.youtube.com/")
+        )
+    }
 }

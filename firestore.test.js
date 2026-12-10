@@ -371,3 +371,89 @@ test("Interactive article_comments: live wire comments, replies, atomic like/unl
   await assertSucceeds(ownerDb.collection("article_comments").doc("c1").delete());
 });
 
+test("Moderators directory: only primary owner manages moderators; active verified moderator gains newsroom access", async () => {
+  const ownerDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const modEmail = "editor.negm@gmail.com";
+  const modDb = testEnv.authenticatedContext("mod_uid_1", {
+    email: "Editor.Negm@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 2000);
+
+  // Regular user cannot add self as moderator
+  await assertFails(
+    aliceDb.collection("moderators").doc("alice@example.com").set({
+      email: "alice@example.com",
+      displayName: "Alice",
+      role: "moderator",
+      active: true,
+      addedByUid: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Primary owner adds active moderator
+  await assertSucceeds(
+    ownerDb.collection("moderators").doc(modEmail).set({
+      email: modEmail,
+      displayName: "مشرف التحرير",
+      role: "moderator",
+      active: true,
+      addedByUid: ADMIN_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Moderator can verify own doc, can publish news, CANNOT list/modify moderators
+  await assertSucceeds(modDb.collection("moderators").doc(modEmail).get());
+  await assertFails(modDb.collection("moderators").get());
+  await assertFails(modDb.collection("moderators").doc("alice@example.com").set({
+    email: "alice@example.com",
+    displayName: "Alice",
+    role: "editor",
+    active: true,
+    addedByUid: "mod_uid_1",
+    createdAt: ts,
+    updatedAt: ts,
+  }));
+
+  await assertSucceeds(
+    modDb.collection("news").doc("mod_news_1").set({
+      title: "خبر منشور بواسطة المشرف المخول",
+      content: "تفاصيل الخبر الكامل",
+      categoryId: "breaking",
+      categoryName: "الأخبار العاجلة",
+      authorName: "مشرف التحرير",
+      authorUid: "mod_uid_1",
+      sourceName: "نجم نيوز",
+      viewsCount: 0,
+      breaking: true,
+      pinned: false,
+      status: "published",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Owner pauses moderator -> news write is immediately denied
+  await assertSucceeds(
+    ownerDb.collection("moderators").doc(modEmail).update({
+      active: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(modDb.collection("news").doc("mod_news_1").delete());
+  await assertSucceeds(ownerDb.collection("moderators").doc(modEmail).delete());
+});
+
+

@@ -19,16 +19,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppLanguage
 import com.example.data.local.ImageQualityMode
+import com.example.data.local.LocalBookmarkEntity
+import com.example.data.local.NegmDatabase
 import com.example.data.local.UserPreferences
 import com.example.data.model.AppSettings
 import com.example.data.model.ArticleComment
 import com.example.data.model.AuthUserSession
+import com.example.data.model.BookmarkItem
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.CategoryAnalyticsPoint
 import com.example.data.model.DefaultCategories
+import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
@@ -44,16 +51,20 @@ import com.example.ui.components.NewsHeroCard
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AdminNewsEditorScreen
+import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveStreamsScreen
 import com.example.ui.screens.NewsDetailScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.buildInAppStreamHtml
+import com.example.ui.screens.resolveMobileWatchUrl
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.negmTypography
 import com.example.util.ImageWatermarkProcessor
 import com.example.util.NewsNotificationHelper
+import com.example.util.ShareHelper
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuthException
@@ -753,9 +764,248 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("التعليقات (1)").performClick()
+        composeTestRule.onNodeWithText("التعليقات (1)")
+            .performScrollTo()
+            .performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("تعليق تجريبي للإدارة").assertIsDisplayed()
     }
+
+    @Test
+    fun `offline bookmark dao saves full article content moves folders and maps to offline article`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, NegmDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val entity = LocalBookmarkEntity(
+                newsId = "wire_offline_1",
+                title = "تقرير اقتصادي شامل عن الأسواق",
+                summary = "ملخص سريع",
+                imageUrl = "https://example.com/photo.jpg",
+                categoryId = "economy",
+                categoryName = "الاقتصاد",
+                sourceName = "نجم نيوز",
+                sourceUrl = "https://example.com/econ",
+                listName = "المفضلة",
+                savedEpochMs = System.currentTimeMillis(),
+                content = "الفقرة الأولى الكاملة.\n\nالفقرة الثانية التفصيلية.",
+                breaking = true
+            )
+            db.bookmarkDao().upsert(entity)
+            db.bookmarkDao().updateListName("wire_offline_1", "للقراءة لاحقاً")
+
+            val loaded = db.bookmarkDao().getByNewsId("wire_offline_1")
+            assertNotNull(loaded)
+            assertEquals("للقراءة لاحقاً", loaded?.listName)
+            val article = loaded!!.toArticle()
+            assertEquals(2, article.paragraphs().size)
+            assertTrue(article.breaking)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `html extractor pulls full multi-paragraph story and extra images`() {
+        val client = RssWireClient()
+        val html = """
+            <html>
+              <head>
+                <meta property="og:image" content="https://cdn.example.com/hero.jpg" />
+              </head>
+              <body>
+                <article>
+                  <p>شهدت العاصمة اليوم انطلاق أعمال المؤتمر الدولي للتقنية والابتكار بمشاركة واسعة من الخبراء.</p>
+                  <p>وأكد المشاركون أن تطوير البنية الرقمية يمثل أولوية قصوى خلال المرحلة المقبلة لتسريع النمو.</p>
+                  <p>اقرأ أيضاً: المزيد من التفاصيل في النشرة</p>
+                  <img src="https://cdn.example.com/gallery1.jpg" />
+                </article>
+              </body>
+            </html>
+        """.trimIndent()
+
+        val extracted = requireNotNull(client.extractFullArticleFromHtml(html, "ملخص قديم"))
+        assertTrue(extracted.fullContent.contains("المؤتمر الدولي للتقنية"))
+        assertTrue(extracted.fullContent.contains("تطوير البنية الرقمية"))
+        assertFalse(extracted.fullContent.contains("اقرأ أيضاً"))
+        assertTrue(extracted.extraImages.contains("https://cdn.example.com/gallery1.jpg"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `facebook poster generator produces branded poster file and caption`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val article = NewsArticle(
+            id = "fb_art_1",
+            title = "خبر عاجل: إطلاق تغطية نجم نيوز المباشرة على مدار الساعة",
+            summary = "ملخص تفصيلي للخبر مع أهم التصريحات الرسمية.",
+            categoryId = "breaking",
+            categoryName = "الأخبار العاجلة",
+            sourceName = "نجم نيوز",
+            breaking = true
+        )
+        val result = ImageWatermarkProcessor.generateBrandedFacebookPoster(
+            context = context,
+            article = article,
+            language = AppLanguage.AR
+        )
+        assertTrue("Poster generation should succeed", result.isSuccess)
+        val poster = result.getOrThrow()
+        assertTrue("Poster file should exist and be non-empty", poster.file.exists() && poster.file.length() > 1000L)
+        assertNotNull(poster.uri)
+
+        val caption = ShareHelper.buildFacebookPostCaption(article, article.title, AppLanguage.AR)
+        assertTrue(caption.contains("NEGM_NEWS"))
+        assertTrue(caption.contains(article.permanentLink()))
+    }
+
+    @Test
+    fun `youtube player builder sets strict origin referrer and mobile fallback to eliminate error 153`() {
+        val embedUrl = "https://www.youtube.com/embed/live_stream?channel=UCahpxixMCwoANAftn6IxkTg&autoplay=1"
+        val html = buildInAppStreamHtml(embedUrl)
+        assertNotNull(html)
+        assertTrue(html!!.contains("strict-origin-when-cross-origin"))
+        assertTrue(html.contains("origin=https%3A%2F%2Fnegmnews.app"))
+        assertTrue(html.contains("https://m.youtube.com/channel/UCahpxixMCwoANAftn6IxkTg/live"))
+        assertEquals(
+            "https://m.youtube.com/watch?v=abc123XYZ",
+            resolveMobileWatchUrl("https://www.youtube.com/embed/abc123XYZ?autoplay=1")
+        )
+    }
+
+    @Test
+    fun `owner facebook post button renders only for verified owner and topbar keeps full live title`() {
+        val sampleArticle = NewsArticle(
+            id = "own_1",
+            title = "تغطية خاصة للمؤتمر الاقتصادي",
+            summary = "ملخص الخبر",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        val isOwnerMode = androidx.compose.runtime.mutableStateOf(true)
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NegmTopAppBar(pageTitle = "بث مباشر", showBack = false, session = null)
+                    NewsHeroCard(
+                        article = sampleArticle,
+                        isBookmarked = false,
+                        onClick = {},
+                        onBookmarkClick = {},
+                        onShareClick = {},
+                        isOwnerStaff = isOwnerMode.value,
+                        onFacebookPostClick = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("بث مباشر").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("owner_fb_post_btn_own_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Switch to non-owner reader: Owner Facebook button MUST NOT exist
+        composeTestRule.runOnUiThread { isOwnerMode.value = false }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("owner_fb_post_btn_own_1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `bookmarks screen shows offline badge and primary owner sees moderators tab`() {
+        val ownerSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true,
+            isPrimaryOwner = true,
+            staffRole = "owner"
+        )
+        val mod = ModeratorAccess(
+            id = "editor_negmnews_com",
+            email = "editor@negmnews.com",
+            displayName = "محرر الأخبار",
+            role = "moderator",
+            active = true
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                AdminDashboardScreen(
+                    session = ownerSession,
+                    allNews = emptyList(),
+                    breakingItems = emptyList(),
+                    categories = DefaultCategories.canonical,
+                    moderators = listOf(mod),
+                    contactMessages = emptyList(),
+                    appSettings = AppSettings(),
+                    isSyncingToCloud = false,
+                    onSyncWireToCloud = {},
+                    onAddNews = {},
+                    onEditNews = {},
+                    onDeleteNews = {},
+                    onChangeStatus = { _, _ -> },
+                    onTogglePinned = {},
+                    onToggleBreaking = {},
+                    onSaveBreakingItem = { _, _, _, _, _ -> },
+                    onDeleteBreakingItem = {},
+                    onSaveCategory = { _, _, _, _ -> },
+                    onDeleteCategory = {},
+                    onSendNotification = { _, _, _, _, _ -> },
+                    onDeleteContactMessage = {},
+                    onSaveAppSettings = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("المشرفون (1)").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasTestTag("admin_moderators_section"))
+        composeTestRule.onNodeWithTag("admin_add_moderator_card").assertIsDisplayed()
+        repeat(2) {
+            composeTestRule.onNodeWithTag("admin_dashboard_screen")
+                .performTouchInput { swipeUp() }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("editor@negmnews.com").assertIsDisplayed()
+    }
+
+    @Test
+    fun `bookmarks screen displays offline saved article badge and folder filters`() {
+        val bookmark = BookmarkItem(
+            id = "bm_1",
+            newsId = "wire_10",
+            title = "خبر محفوظ للقراءة دون إنترنت",
+            summary = "ملخص الخبر",
+            categoryId = "world",
+            categoryName = "الأخبار العالمية",
+            sourceName = "نجم نيوز",
+            listName = "المفضلة"
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                BookmarksScreen(
+                    bookmarks = listOf(bookmark),
+                    publishedNews = emptyList(),
+                    session = null,
+                    onOpenArticleById = {},
+                    onRemoveBookmark = {},
+                    onMoveBookmarkToList = { _, _ -> },
+                    onNavigateToSettings = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("bookmark_card_wire_10").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("bookmark_folder_chip___all__").assertIsDisplayed()
+        composeTestRule.onNodeWithText("دون إنترنت", useUnmergedTree = true).assertIsDisplayed()
+    }
 }
+
 

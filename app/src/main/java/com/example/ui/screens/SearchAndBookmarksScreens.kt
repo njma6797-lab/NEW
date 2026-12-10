@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
@@ -58,6 +61,9 @@ import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmCyanAccent
+import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.SearchSortMode
 import com.example.util.DateFormatters
@@ -67,9 +73,11 @@ fun SearchScreen(
     allArticles: List<NewsArticle>,
     bookmarkedIds: Set<String>,
     searchProvider: (String, SearchSortMode) -> List<NewsArticle>,
+    isOwnerStaff: Boolean = false,
     onOpenArticle: (NewsArticle) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
-    onShareArticle: (NewsArticle) -> Unit
+    onShareArticle: (NewsArticle) -> Unit,
+    onFacebookPost: (NewsArticle) -> Unit = {}
 ) {
     val strings = LocalNegmStrings.current
     var query by remember { mutableStateOf("") }
@@ -101,7 +109,7 @@ fun SearchScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("search_input_field")
@@ -128,7 +136,7 @@ fun SearchScreen(
                             onClick = { sortMode = mode },
                             label = { Text(labelText) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NegmCrimson,
+                                selectedContainerColor = NegmSapphire,
                                 selectedLabelColor = NegmWhite
                             )
                         )
@@ -156,7 +164,9 @@ fun SearchScreen(
                         isBookmarked = article.id in bookmarkedIds,
                         onClick = { onOpenArticle(article) },
                         onBookmarkClick = { onToggleBookmark(article) },
-                        onShareClick = { onShareArticle(article) }
+                        onShareClick = { onShareArticle(article) },
+                        isOwnerStaff = isOwnerStaff,
+                        onFacebookPostClick = { onFacebookPost(article) }
                     )
                 }
             }
@@ -171,14 +181,21 @@ fun BookmarksScreen(
     session: AuthUserSession?,
     onOpenArticleById: (String) -> Unit,
     onRemoveBookmark: (BookmarkItem) -> Unit,
+    onMoveBookmarkToList: (String, String) -> Unit = { _, _ -> },
     onNavigateToSettings: () -> Unit
 ) {
     val strings = LocalNegmStrings.current
     val allKey = "__all__"
     var selectedList by remember { mutableStateOf(allKey) }
     val defaultListName = if (strings.isEnglish) "Favorites" else "المفضلة"
-    val lists = remember(bookmarks, defaultListName) {
-        listOf(allKey) + bookmarks.map { it.listName.ifBlank { defaultListName } }.distinct()
+    val presetLists = if (strings.isEnglish) {
+        listOf("Favorites", "Read Later", "Breaking")
+    } else {
+        listOf("المفضلة", "للقراءة لاحقاً", "عاجل")
+    }
+    val lists = remember(bookmarks, defaultListName, presetLists) {
+        val dynamic = bookmarks.map { it.listName.ifBlank { defaultListName } }
+        (listOf(allKey) + presetLists + dynamic).distinct()
     }
     val filtered = remember(bookmarks, selectedList, defaultListName) {
         if (selectedList == allKey) bookmarks
@@ -199,13 +216,13 @@ fun BookmarksScreen(
                 Spacer(Modifier.height(6.dp))
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, NegmCyanAccent.copy(alpha = 0.35f))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -226,7 +243,7 @@ fun BookmarksScreen(
                         )
                         if (session == null) {
                             Spacer(Modifier.widthIn(min = 8.dp))
-                            OutlinedButton(onClick = onNavigateToSettings) {
+                            OutlinedButton(onClick = onNavigateToSettings, shape = RoundedCornerShape(12.dp)) {
                                 Text(strings.signInBtnShort)
                             }
                         }
@@ -234,7 +251,7 @@ fun BookmarksScreen(
                 }
             }
 
-            if (lists.size > 2) {
+            if (bookmarks.isNotEmpty()) {
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(lists) { name ->
@@ -243,9 +260,10 @@ fun BookmarksScreen(
                                 onClick = { selectedList = name },
                                 label = { Text(if (name == allKey) strings.allLabel else name) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NegmCrimson,
+                                    selectedContainerColor = NegmSapphire,
                                     selectedLabelColor = NegmWhite
-                                )
+                                ),
+                                modifier = Modifier.testTag("bookmark_folder_chip_$name")
                             )
                         }
                     }
@@ -256,59 +274,120 @@ fun BookmarksScreen(
                 item {
                     EmptyNewsState(
                         title = if (strings.isEnglish) "No saved stories yet" else "قائمة المحفوظات فارغة",
-                        subtitle = if (strings.isEnglish) "Tap the bookmark icon on any article to read it later." else "اضغط على أيقونة الحفظ داخل أي خبر لإضافته إلى مفضلتك وقراءته لاحقاً."
+                        subtitle = if (strings.isEnglish) "Tap the bookmark icon on any article to read it later offline." else "اضغط على أيقونة الحفظ داخل أي خبر لحفظه وقراءته لاحقاً حتى بدون إنترنت."
                     )
                 }
             } else {
                 items(filtered, key = { it.newsId }) { item ->
                     val matched = publishedNews.firstOrNull { it.id == item.newsId }
+                    val currentFolder = item.listName.ifBlank { defaultListName }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenArticleById(item.newsId) },
-                        shape = RoundedCornerShape(14.dp),
+                            .clickable { onOpenArticleById(item.newsId) }
+                            .testTag("bookmark_card_${item.newsId}"),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            NegmNewsImage(
-                                imageUrl = matched?.imageUrl ?: item.imageUrl,
-                                contentDescription = item.title,
-                                showWatermarkChip = false,
-                                modifier = Modifier
-                                    .widthIn(min = 90.dp, max = 96.dp)
-                                    .height(78.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${item.categoryName} • ${item.listName.ifBlank { defaultListName }}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NegmCrimson
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                NegmNewsImage(
+                                    imageUrl = matched?.imageUrl ?: item.imageUrl,
+                                    contentDescription = item.title,
+                                    showWatermarkChip = false,
+                                    modifier = Modifier
+                                        .widthIn(min = 90.dp, max = 96.dp)
+                                        .height(78.dp)
                                 )
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2
-                                )
-                                Text(
-                                    text = item.sourceName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${item.categoryName} • $currentFolder",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NegmCrimson
+                                        )
+                                        Surface(
+                                            color = NegmLiveEmerald.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(5.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CloudDone,
+                                                    contentDescription = null,
+                                                    tint = NegmLiveEmerald,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Text(
+                                                    text = if (strings.isEnglish) "Offline" else "دون إنترنت",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = NegmLiveEmerald
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2
+                                    )
+                                    Text(
+                                        text = item.sourceName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { onRemoveBookmark(item) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = if (strings.isEnglish) "Remove bookmark" else "إزالة من المحفوظات",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
-                            IconButton(onClick = { onRemoveBookmark(item) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = if (strings.isEnglish) "Remove bookmark" else "إزالة من المحفوظات",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(presetLists) { targetFolder ->
+                                    val isCurrent = currentFolder == targetFolder
+                                    Surface(
+                                        color = if (isCurrent) NegmCrimson.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(
+                                            0.8.dp,
+                                            if (isCurrent) NegmCrimson else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                        ),
+                                        modifier = Modifier.clickable(enabled = !isCurrent) {
+                                            onMoveBookmarkToList(item.newsId, targetFolder)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = targetFolder,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isCurrent) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

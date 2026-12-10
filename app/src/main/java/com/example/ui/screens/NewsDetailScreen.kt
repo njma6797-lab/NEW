@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,14 +26,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
@@ -42,6 +49,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,14 +57,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -72,8 +85,14 @@ import com.example.ui.components.VerifiedJournalistBadge
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmCyanAccent
+import com.example.ui.theme.NegmFacebookBlue
+import com.example.ui.theme.NegmGoldAccent
+import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -84,6 +103,9 @@ fun NewsDetailScreen(
     commentsEnabled: Boolean,
     isBookmarked: Boolean,
     session: AuthUserSession?,
+    isEnrichingFullContent: Boolean = false,
+    isOwnerStaff: Boolean = false,
+    onFacebookPost: ((NewsArticle) -> Unit)? = null,
     onRecordView: (String) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit,
@@ -96,6 +118,7 @@ fun NewsDetailScreen(
     onOpenCategory: (String) -> Unit,
     onNavigateToLogin: () -> Unit
 ) {
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -104,6 +127,41 @@ fun NewsDetailScreen(
     var replyTarget by remember { mutableStateOf<ArticleComment?>(null) }
     var editingCommentId by remember { mutableStateOf<String?>(null) }
     var editingText by remember { mutableStateOf("") }
+    var fontMultiplier by remember { mutableFloatStateOf(1.0f) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var isSpeaking by remember { mutableStateOf(false) }
+    var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    DisposableEffect(context) {
+        var localTts: TextToSpeech? = null
+        runCatching {
+            localTts = TextToSpeech(context) { status ->
+                ttsReady = (status == TextToSpeech.SUCCESS)
+            }.apply {
+                setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        isSpeaking = true
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        isSpeaking = false
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        isSpeaking = false
+                    }
+                })
+            }
+            ttsInstance = localTts
+        }
+        onDispose {
+            runCatching {
+                localTts?.stop()
+                localTts?.shutdown()
+            }
+            ttsInstance = null
+            isSpeaking = false
+        }
+    }
 
     LaunchedEffect(article?.id) {
         if (article != null) {
@@ -135,68 +193,91 @@ fun NewsDetailScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Hero Image with NEGM NEWS watermark
+            // Immersive Cover Image with Overlaid Category, Breaking & Views
             item {
-                NegmNewsImage(
-                    imageUrl = article.imageUrl,
-                    contentDescription = article.title,
-                    showWatermarkChip = true,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(250.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                )
-            }
-
-            // Category, Breaking, Date & Views
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .height(274.dp)
+                        .clip(RoundedCornerShape(24.dp))
                 ) {
+                    NegmNewsImage(
+                        imageUrl = article.imageUrl,
+                        contentDescription = article.title,
+                        showWatermarkChip = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color(0x66070C17),
+                                    0.4f to Color.Transparent,
+                                    1.0f to Color(0x88070C17)
+                                )
+                            )
+                    )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (article.breaking) {
-                            Surface(color = NegmCrimson, shape = RoundedCornerShape(6.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (article.breaking) {
+                                Surface(color = NegmCrimson, shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        text = strings.breakingLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NegmWhite,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = Color(0xCC0F172A),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier.clickable { onOpenCategory(article.categoryId) }
+                            ) {
                                 Text(
-                                    text = strings.breakingLabel,
+                                    text = article.categoryName,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = NegmWhite,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmCyanAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.clickable { onOpenCategory(article.categoryId) }
+                            color = Color(0xCC0F172A),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text(
-                                text = article.categoryName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NegmCrimson,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Visibility,
+                                    contentDescription = strings.viewsSuffix,
+                                    tint = NegmGoldAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "${article.viewsCount} ${strings.viewsSuffix}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NegmWhite
+                                )
+                            }
                         }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Visibility,
-                            contentDescription = strings.viewsSuffix,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "${article.viewsCount} ${strings.viewsSuffix}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -206,31 +287,33 @@ fun NewsDetailScreen(
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (strings.isEnglish) {
-                        "Published: ${DateFormatters.formatDateTime(article.effectivePublishedMs(), lang)}"
-                    } else {
-                        "نُشر في: ${DateFormatters.formatDateTime(article.effectivePublishedMs(), lang)}"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
                 VerifiedJournalistBadge(
                     journalistName = article.verifiedJournalistDisplay(),
                     compact = false,
                     modifier = Modifier.testTag("detail_verified_journalist")
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${strings.sourcePrefix}${article.sourceName}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NegmCrimson
-                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${strings.sourcePrefix}${article.sourceName}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = NegmCyanAccent
+                    )
+                    Text(
+                        text = DateFormatters.formatDateTime(article.effectivePublishedMs(), lang),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "${if (strings.isEnglish) "Permalink: " else "الرابط الثابت: "}${article.permanentLink()}",
@@ -241,74 +324,261 @@ fun NewsDetailScreen(
 
             // Action Toolbar: Share (with watermarked image), Copy Link, Save
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { onShareArticle(article) },
-                        colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("detail_share_btn")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.share, color = NegmWhite, maxLines = 1)
+                        Button(
+                            onClick = { onShareArticle(article) },
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_share_btn")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.share, color = NegmWhite, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onToggleBookmark(article) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("detail_save_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = null,
+                                tint = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isBookmarked) strings.saved else strings.save, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onCopyLink(article) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("detail_copy_link_btn")
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLink, modifier = Modifier.size(18.dp))
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { onToggleBookmark(article) },
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("detail_save_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = null,
-                            tint = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isBookmarked) strings.saved else strings.save, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = { onCopyLink(article) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("detail_copy_link_btn")
-                    ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLink, modifier = Modifier.size(18.dp))
+
+                    if (isOwnerStaff && onFacebookPost != null) {
+                        Button(
+                            onClick = { onFacebookPost(article) },
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_owner_fb_post_btn")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (strings.isEnglish)
+                                    "Owner: Post Story + Image to Facebook"
+                                else
+                                    "للمالك فقط • نشر بوست بالخبر والصورة على فيسبوك",
+                                color = NegmWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
 
-            // Summary & Full Content
+            // Reader Experience Bar: Reading time, Offline badge, Audio Briefing (TTS), Font A-/A+
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(14.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    tint = NegmCrimson,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (strings.isEnglish) "${article.readingMinutes()} min read" else "${article.readingMinutes()} د قراءة",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (isBookmarked) {
+                                    Surface(
+                                        color = NegmLiveEmerald.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(Icons.Default.CloudDone, contentDescription = null, tint = NegmLiveEmerald, modifier = Modifier.size(12.dp))
+                                            Text(
+                                                text = if (strings.isEnglish) "Offline" else "متاح دون إنترنت",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NegmLiveEmerald,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.clickable {
+                                        fontMultiplier = (fontMultiplier - 0.1f).coerceAtLeast(0.85f)
+                                    }
+                                ) {
+                                    Text("A-", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.clickable {
+                                        fontMultiplier = (fontMultiplier + 0.1f).coerceAtMost(1.45f)
+                                    }
+                                ) {
+                                    Text("A+", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val tts = ttsInstance ?: return@OutlinedButton
+                                if (isSpeaking) {
+                                    runCatching { tts.stop() }
+                                    isSpeaking = false
+                                } else {
+                                    runCatching {
+                                        val targetLocale = if (article.languageCode == "en") Locale.US else Locale("ar")
+                                        tts.language = targetLocale
+                                        val fullSpeech = "${article.title}. ${article.summary}. ${article.content}".take(3800)
+                                        tts.speak(fullSpeech, TextToSpeech.QUEUE_FLUSH, null, "negm_${article.id}")
+                                        isSpeaking = true
+                                    }
+                                }
+                            },
+                            enabled = ttsReady || isSpeaking,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_tts_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isSpeaking) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = null,
+                                tint = if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (isSpeaking) {
+                                    if (strings.isEnglish) "Stop Audio Briefing" else "إيقاف القراءة الصوتية للخبر"
+                                } else {
+                                    if (strings.isEnglish) "Listen to Story (Audio Briefing)" else "استمع للخبر بصوت واضح"
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isEnrichingFullContent) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearProgressIndicator(
+                            color = NegmCrimson,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = if (strings.isEnglish) "Fetching full story paragraphs from source..." else "جاري جلب النص الكامل والفقرات من المصدر...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Summary & Full Multi-Paragraph Content
+            item {
+                val baseBody = MaterialTheme.typography.bodyLarge
+                val scaledBody = baseBody.copy(
+                    fontSize = baseBody.fontSize * fontMultiplier,
+                    lineHeight = baseBody.lineHeight * fontMultiplier
+                )
+                val paragraphs = article.paragraphs()
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         if (article.summary.isNotBlank()) {
+                            Surface(
+                                color = NegmSapphire.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = article.summary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        }
+                        if (paragraphs.isNotEmpty()) {
+                            paragraphs.forEach { para ->
+                                Text(
+                                    text = para,
+                                    style = scaledBody,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        } else {
                             Text(
-                                text = article.summary,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                text = article.content,
+                                style = scaledBody,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         }
-                        Text(
-                            text = article.content,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                     }
                 }
             }

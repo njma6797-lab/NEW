@@ -72,6 +72,7 @@ import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.BreakingNewsTicker
+import com.example.ui.components.FacebookPostStudioDialog
 import com.example.ui.components.NegmBottomBar
 import com.example.ui.components.NegmBrandLogo
 import com.example.ui.components.NegmEditorialDrawerSheet
@@ -198,9 +199,12 @@ fun NegmNewsAppRoot(
     val adminAllBreaking by viewModel.adminAllBreakingNews.collectAsStateWithLifecycle()
     val adminContactMessages by viewModel.adminContactMessages.collectAsStateWithLifecycle()
     val adminAllComments by viewModel.adminAllComments.collectAsStateWithLifecycle()
+    val adminModerators by viewModel.adminModerators.collectAsStateWithLifecycle()
     val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
     val liveVideos by viewModel.liveVideos.collectAsStateWithLifecycle()
     val isLoadingVideos by viewModel.isLoadingVideos.collectAsStateWithLifecycle()
+    val facebookPostStudio by viewModel.facebookPostStudio.collectAsStateWithLifecycle()
+    val isOwnerStaff = session?.isAdminVerified == true
 
     val effectiveBreakingTicker = remember(breakingItems, publishedNews) {
         if (breakingItems.isNotEmpty()) {
@@ -305,6 +309,10 @@ fun NegmNewsAppRoot(
         viewModel.recordArticleShare(article)
         viewModel.postStatusMessage("جاري تجهيز الصورة بالعلامة المائية للمشاركة...")
         ShareHelper.shareArticleWithWatermarkedImage(context, article, scope)
+    }
+
+    val openFacebookPostStudio: (NewsArticle) -> Unit = { article ->
+        viewModel.openFacebookPostStudio(article)
     }
 
     val pageTitle = when {
@@ -425,12 +433,14 @@ fun NegmNewsAppRoot(
                         isFirebaseConfigured = viewModel.isFirebaseConfigured,
                         lastSyncEpochMs = preferences.lastSyncEpochMs,
                         notificationsPermissionGranted = notificationsPermissionGranted,
+                        isOwnerStaff = isOwnerStaff,
                         onRequestNotificationPermission = requestNotificationPermission,
                         onRefresh = viewModel::refreshNewsFeed,
                         onNavigate = navigateSingleTop,
                         onOpenArticle = openArticle,
                         onToggleBookmark = { viewModel.toggleBookmark(it) },
-                        onShareArticle = shareArticle
+                        onShareArticle = shareArticle,
+                        onFacebookPost = openFacebookPostStudio
                     )
                 }
 
@@ -450,10 +460,12 @@ fun NegmNewsAppRoot(
                     emptyTitle = if (strings.isEnglish) "No stories available right now" else "لا توجد أخبار متاحة حالياً",
                     emptySubtitle = if (strings.isEnglish) "Live feed sync is fetching headlines." else "تحديث الأخبار جارٍ من المصادر الرسمية.",
                     showLoadMore = publishedNews.isNotEmpty(),
+                    isOwnerStaff = isOwnerStaff,
                     onLoadMore = viewModel::loadMoreNews,
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle
+                    onShareArticle = shareArticle,
+                    onFacebookPost = openFacebookPostStudio
                 )
             }
 
@@ -468,9 +480,11 @@ fun NegmNewsAppRoot(
                     bookmarkedIds = bookmarkedIds,
                     emptyTitle = if (strings.isEnglish) "No stories published today yet" else "لا توجد أخبار منشورة اليوم بعد",
                     emptySubtitle = if (strings.isEnglish) "Only genuine live stories published today appear here." else "لا يعرض النظام أي أخبار وهمية؛ فور نشر أخبار جديدة اليوم ستظهر هنا مباشرة.",
+                    isOwnerStaff = isOwnerStaff,
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle
+                    onShareArticle = shareArticle,
+                    onFacebookPost = openFacebookPostStudio
                 )
             }
 
@@ -482,9 +496,11 @@ fun NegmNewsAppRoot(
                     bookmarkedIds = bookmarkedIds,
                     emptyTitle = if (strings.isEnglish) "No breaking alerts right now" else "لا توجد أخبار عاجلة حالياً",
                     emptySubtitle = if (strings.isEnglish) "Breaking dispatches appear here and on the live ticker immediately." else "عند نشر أي خبر عاجل سيظهر هنا وفي الشريط المتحرك مباشرة.",
+                    isOwnerStaff = isOwnerStaff,
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle
+                    onShareArticle = shareArticle,
+                    onFacebookPost = openFacebookPostStudio
                 )
             }
 
@@ -495,9 +511,11 @@ fun NegmNewsAppRoot(
                     bookmarkedIds = bookmarkedIds,
                     emptyTitle = if (strings.isEnglish) "No view counts recorded yet" else "لا توجد قراءات مسجلة بعد",
                     emptySubtitle = if (strings.isEnglish) "Top viewed stories will appear here automatically." else "ستظهر هنا الأخبار الأعلى مشاهدة من القراء.",
+                    isOwnerStaff = isOwnerStaff,
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle
+                    onShareArticle = shareArticle,
+                    onFacebookPost = openFacebookPostStudio
                 )
             }
 
@@ -524,9 +542,11 @@ fun NegmNewsAppRoot(
                     bookmarkedIds = bookmarkedIds,
                     emptyTitle = if (strings.isEnglish) "No stories in this section right now" else "لا توجد أخبار في هذا القسم حالياً",
                     emptySubtitle = if (strings.isEnglish) "Explore other sections or refresh the live wire." else "تابع التحديثات أو تصفح الأقسام الأخرى في نجم نيوز.",
+                    isOwnerStaff = isOwnerStaff,
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle
+                    onShareArticle = shareArticle,
+                    onFacebookPost = openFacebookPostStudio
                 )
             }
 
@@ -538,19 +558,29 @@ fun NegmNewsAppRoot(
                 val inMemoryArticle = publishedNews.firstOrNull { it.id == newsId }
                     ?: adminAllNews.firstOrNull { it.id == newsId }
                 var fetchedArticle by remember(newsId) { mutableStateOf<NewsArticle?>(null) }
+                var enrichedArticle by remember(newsId) { mutableStateOf<NewsArticle?>(null) }
                 var isFetchingDeepLink by remember(newsId) { mutableStateOf(inMemoryArticle == null) }
+                var isEnrichingFullContent by remember(newsId) { mutableStateOf(false) }
 
                 LaunchedEffect(newsId, inMemoryArticle) {
-                    if (inMemoryArticle == null && newsId.isNotBlank()) {
+                    val baseArticle = if (inMemoryArticle == null && newsId.isNotBlank()) {
                         isFetchingDeepLink = true
-                        fetchedArticle = viewModel.fetchArticleById(newsId)
+                        val resolved = viewModel.fetchArticleById(newsId)
+                        fetchedArticle = resolved
                         isFetchingDeepLink = false
+                        resolved
                     } else {
                         isFetchingDeepLink = false
+                        inMemoryArticle
+                    }
+                    if (baseArticle != null) {
+                        isEnrichingFullContent = true
+                        enrichedArticle = viewModel.enrichArticleFullContent(baseArticle)
+                        isEnrichingFullContent = false
                     }
                 }
 
-                val article = inMemoryArticle ?: fetchedArticle
+                val article = enrichedArticle ?: inMemoryArticle ?: fetchedArticle
                 val related = if (article != null) {
                     publishedNews.filter { it.categoryId == article.categoryId && it.id != article.id }.take(6)
                 } else emptyList()
@@ -568,6 +598,9 @@ fun NegmNewsAppRoot(
                         commentsEnabled = publicSettings.commentsEnabled,
                         isBookmarked = newsId in bookmarkedIds,
                         session = session,
+                        isEnrichingFullContent = isEnrichingFullContent,
+                        isOwnerStaff = isOwnerStaff,
+                        onFacebookPost = openFacebookPostStudio,
                         onRecordView = viewModel::recordArticleView,
                         onToggleBookmark = { viewModel.toggleBookmark(it) },
                         onShareArticle = shareArticle,
@@ -592,9 +625,11 @@ fun NegmNewsAppRoot(
                     allArticles = publishedNews,
                     bookmarkedIds = bookmarkedIds,
                     searchProvider = viewModel::searchArticles,
+                    isOwnerStaff = isOwnerStaff,
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
-                    onShareArticle = shareArticle
+                    onShareArticle = shareArticle,
+                    onFacebookPost = openFacebookPostStudio
                 )
             }
 
@@ -613,6 +648,7 @@ fun NegmNewsAppRoot(
                         )
                         viewModel.toggleBookmark(fallback)
                     },
+                    onMoveBookmarkToList = viewModel::moveBookmarkToList,
                     onNavigateToSettings = { showSignInSheet = true }
                 )
             }
@@ -674,8 +710,9 @@ fun NegmNewsAppRoot(
                     categoryAnalytics = categoryAnalytics,
                     breakingItems = adminAllBreaking,
                     categories = categories,
-                    contactMessages = adminContactMessages,
                     allComments = adminAllComments,
+                    moderators = adminModerators,
+                    contactMessages = adminContactMessages,
                     appSettings = publicSettings,
                     isSyncingToCloud = isSyncingToCloud,
                     onSyncWireToCloud = viewModel::syncWireToFirestore,
@@ -685,14 +722,19 @@ fun NegmNewsAppRoot(
                     onChangeStatus = viewModel::updateAdminArticleStatus,
                     onTogglePinned = viewModel::toggleAdminPinned,
                     onToggleBreaking = viewModel::toggleAdminBreaking,
+                    onFacebookPost = openFacebookPostStudio,
+                    onQuickPublishBreaking = viewModel::quickPublishBreakingDispatch,
                     onSaveBreakingItem = viewModel::saveBreakingItem,
                     onDeleteBreakingItem = viewModel::deleteBreakingItem,
                     onSaveCategory = viewModel::saveCategory,
                     onDeleteCategory = viewModel::deleteCategory,
                     onSendNotification = viewModel::sendNotificationBroadcast,
-                    onDeleteContactMessage = viewModel::deleteContactMessage,
                     onModerateCommentStatus = viewModel::moderateCommentStatus,
                     onDeleteComment = viewModel::deleteComment,
+                    onAddModerator = viewModel::addOrUpdateModerator,
+                    onToggleModeratorActive = viewModel::toggleModeratorActive,
+                    onDeleteModerator = viewModel::deleteModerator,
+                    onDeleteContactMessage = viewModel::deleteContactMessage,
                     onSaveAppSettings = viewModel::updateAppSettings
                 )
             }
@@ -923,5 +965,32 @@ fun NegmNewsAppRoot(
                 }
             }
         }
+    }
+
+    if (facebookPostStudio.article != null) {
+        FacebookPostStudioDialog(
+            state = facebookPostStudio,
+            onHeadlineRegenerate = viewModel::regenerateFacebookPoster,
+            onCaptionChange = viewModel::updateFacebookCaption,
+            onCopyCaption = { text ->
+                ShareHelper.copyPlainText(context, "NEGM NEWS Facebook Post", text)
+                viewModel.postStatusMessage(
+                    if (strings.isEnglish) "Post caption copied" else "تم نسخ نص البوست للحافظة"
+                )
+            },
+            onPublishFacebook = { posterUri, caption ->
+                facebookPostStudio.article?.let { viewModel.recordArticleShare(it) }
+                val openedFbDirect = ShareHelper.sharePosterToFacebook(context, posterUri, caption)
+                viewModel.closeFacebookPostStudio()
+                viewModel.postStatusMessage(
+                    if (openedFbDirect) {
+                        if (strings.isEnglish) "Caption copied & Facebook opened with poster" else "تم نسخ النص وفتح فيسبوك مع صورة الخبر"
+                    } else {
+                        if (strings.isEnglish) "Caption copied! Choose Facebook from share menu" else "تم نسخ النص! اختر فيسبوك من قائمة المشاركة لإتمام النشر"
+                    }
+                )
+            },
+            onDismiss = viewModel::closeFacebookPostStudio
+        )
     }
 }
