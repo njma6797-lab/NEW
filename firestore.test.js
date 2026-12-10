@@ -268,3 +268,106 @@ test("User profile & bookmarks: strict per-user isolation and privilege escalati
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("bookmarks").get());
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("bookmarks").get());
 });
+
+test("Interactive article_comments: live wire comments, replies, atomic like/unlike, author edit, and admin moderation", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const ownerDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 2000);
+  const wireArticleId = "wire_bbc_123456";
+
+  // Unauthenticated cannot post comment
+  await assertFails(
+    unauthDb.collection("article_comments").doc("c1").set({
+      newsId: wireArticleId,
+      userId: ALICE_UID,
+      authorName: "ضيف",
+      text: "تعليق غير مصرح",
+      likesCount: 0,
+      likedByUids: [],
+      status: "approved",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Alice can comment on a live RSS wire article
+  await assertSucceeds(
+    aliceDb.collection("article_comments").doc("c1").set({
+      newsId: wireArticleId,
+      newsTitle: "خبر عاجل مباشر",
+      categoryId: "world",
+      userId: ALICE_UID,
+      authorName: "أحمد نجم",
+      text: "تغطية ممتازة وسريعة!",
+      likesCount: 0,
+      likedByUids: [],
+      status: "approved",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Public reader can query approved comments by newsId, but cannot run unfiltered list
+  await assertSucceeds(
+    unauthDb.collection("article_comments")
+      .where("newsId", "==", wireArticleId)
+      .where("status", "==", "approved")
+      .get()
+  );
+  await assertFails(unauthDb.collection("article_comments").get());
+
+  // Bob can like Alice's comment cleanly, and cannot forge likesCount
+  const t2 = new Date(Date.now() - 1000);
+  await assertSucceeds(
+    bobDb.collection("article_comments").doc("c1").update({
+      likedByUids: [BOB_UID],
+      likesCount: 1,
+      updatedAt: t2,
+    })
+  );
+  await assertFails(
+    bobDb.collection("article_comments").doc("c1").update({
+      likedByUids: [BOB_UID],
+      likesCount: 99,
+      updatedAt: t2,
+    })
+  );
+  // Bob cannot edit Alice's comment text
+  await assertFails(
+    bobDb.collection("article_comments").doc("c1").update({
+      text: "تم التعديل من طرف غير مخول",
+      updatedAt: t2,
+    })
+  );
+
+  // Alice can edit her own comment
+  await assertSucceeds(
+    aliceDb.collection("article_comments").doc("c1").update({
+      text: "تغطية ممتازة وموثوقة!",
+      updatedAt: t2,
+    })
+  );
+
+  // Owner can list all comments, hide comment, and delete comment
+  await assertSucceeds(ownerDb.collection("article_comments").get());
+  await assertSucceeds(
+    ownerDb.collection("article_comments").doc("c1").update({
+      status: "hidden",
+      updatedAt: t2,
+    })
+  );
+  await assertSucceeds(ownerDb.collection("article_comments").doc("c1").delete());
+});
+

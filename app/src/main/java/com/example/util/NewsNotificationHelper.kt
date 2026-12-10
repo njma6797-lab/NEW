@@ -7,18 +7,36 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.local.AppLanguage
 import com.example.data.model.DEEP_LINK_HOST
 import com.example.data.model.NewsArticle
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 object NewsNotificationHelper {
     const val CHANNEL_ID_LATEST_15MIN = "negm_latest_15min_channel"
+
+    private val imageFetchClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
 
     fun hasNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -39,7 +57,7 @@ object NewsNotificationHelper {
                 "تحديثات آخر الأخبار كل 15 دقيقة",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "إشعارات تلقائية بأحدث الأخبار العاجلة والموثقة من NEGM NEWS"
+                description = "إشعارات تلقائية بأحدث الأخبار العاجلة والموثقة بالصور من NEGM NEWS"
                 enableVibration(true)
             }
             manager.createNotificationChannel(channel)
@@ -47,7 +65,12 @@ object NewsNotificationHelper {
         return manager
     }
 
-    fun showLatestNewsNotification(context: Context, article: NewsArticle): Boolean {
+    suspend fun showLatestNewsNotification(
+        context: Context,
+        article: NewsArticle,
+        language: AppLanguage = AppLanguage.AR,
+        forceBreakingLabel: Boolean = false
+    ): Boolean {
         if (!hasNotificationPermission(context)) return false
         val manager = ensureLatestChannel(context)
         val deepLink = "$DEEP_LINK_HOST/news/${article.id}"
@@ -63,30 +86,109 @@ object NewsNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val headerPrefix = if (article.breaking) "عاجل • نجم نيوز" else "آخر خبر • ${article.categoryName}"
-        val subtitle = "${article.sourceName} • الصحفي: $VERIFIED_JOURNALIST_NAME"
-        val bigText = buildString {
-            append(article.title)
-            if (article.summary.isNotBlank() && article.summary != article.title) {
-                append("\n")
-                append(article.summary.take(160))
-            }
-            append("\n")
-            append(subtitle)
+        val isBreaking = article.breaking || forceBreakingLabel
+        val isEn = language == AppLanguage.EN || article.languageCode == "en"
+        val headerPrefix = when {
+            isBreaking && isEn -> "🔴 BREAKING NEWS • NEGM NEWS"
+            isBreaking -> "🔴 خبر عاجل • نجم نيوز"
+            isEn -> "📰 BREAKING & LATEST • ${article.categoryName.ifBlank { "NEGM NEWS" }}"
+            else -> "📰 آخر خبر عاجل • ${article.categoryName.ifBlank { "نجم نيوز" }}"
+        }
+        val sourceLine = if (isEn) {
+            "${article.sourceName.ifBlank { "NEGM NEWS" }} • $VERIFIED_JOURNALIST_NAME"
+        } else {
+            "${article.sourceName.ifBlank { "نجم نيوز" }} • الصحفي: $VERIFIED_JOURNALIST_NAME"
         }
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID_LATEST_15MIN)
+        val pictureBitmap = loadArticleBitmapOrFallback(context, article.imageUrl)
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_LATEST_15MIN)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(headerPrefix)
             .setContentText(article.title)
-            .setSubText(article.sourceName)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setSubText(article.sourceName.ifBlank { "NEGM NEWS" })
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setContentIntent(pendingIntent)
-            .build()
 
-        manager.notify(article.id.hashCode(), notification)
+        if (pictureBitmap != null) {
+            val summaryText = buildString {
+                append(article.title)
+                if (article.summary.isNotBlank() && article.summary != article.title) {
+                    append("\n")
+                    append(article.summary.take(120))
+                }
+            }
+            builder.setLargeIcon(pictureBitmap)
+            builder.setStyle(
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(pictureBitmap)
+                    .bigLargeIcon(null as Bitmap?)
+                    .setBigContentTitle(headerPrefix)
+                    .setSummaryText(summaryText)
+            )
+        } else {
+            val bigText = buildString {
+                append(article.title)
+                if (article.summary.isNotBlank() && article.summary != article.title) {
+                    append("\n")
+                    append(article.summary.take(160))
+                }
+                append("\n")
+                append(sourceLine)
+            }
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+        }
+
+        manager.notify(article.id.hashCode(), builder.build())
         return true
     }
+
+    internal suspend fun loadArticleBitmapOrFallback(context: Context, imageUrl: String): Bitmap? =
+        withContext(Dispatchers.IO) {
+            if (imageUrl.startsWith("http", ignoreCase = true)) {
+                try {
+                    val req = Request.Builder()
+                        .url(imageUrl)
+                        .header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
+                        )
+                        .build()
+                    imageFetchClient.newCall(req).execute().use { response ->
+                        if (response.isSuccessful) {
+                            val bytes = response.body?.bytes()
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                val decoded = decodeBoundedBitmap(bytes, 1024, 576)
+                                if (decoded != null) return@withContext decoded
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            try {
+                val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+                BitmapFactory.decodeResource(context.resources, R.drawable.img_news_fallback, options)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    private fun decodeBoundedBitmap(bytes: ByteArray, reqWidth: Int, reqHeight: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var inSampleSize = 1
+        if (bounds.outHeight > reqHeight || bounds.outWidth > reqWidth) {
+            val halfH = bounds.outHeight / 2
+            val halfW = bounds.outWidth / 2
+            while (halfH / inSampleSize >= reqHeight && halfW / inSampleSize >= reqWidth) {
+                inSampleSize *= 2
+            }
+        }
+        val opts = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
 }
+

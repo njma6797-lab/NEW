@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import androidx.annotation.Keep
+import com.example.data.local.AppLanguage
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.Exclude
@@ -34,6 +35,23 @@ data class NewsCategory(
     val active: Boolean = true,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun NewsCategory.localizedName(language: AppLanguage): String {
+    if (language != AppLanguage.EN) return name
+    return when (id.lowercase()) {
+        "breaking" -> "Breaking News"
+        "local" -> "Local News"
+        "world" -> "World News"
+        "politics" -> "Politics"
+        "economy" -> "Economy"
+        "tech" -> "Technology"
+        "sports" -> "Sports"
+        "art" -> "Arts & Culture"
+        "accidents" -> "Incidents"
+        "variety" -> "Lifestyle"
+        else -> name
+    }
+}
 
 object DefaultCategories {
     val canonical: List<NewsCategory> = listOf(
@@ -76,7 +94,8 @@ data class NewsArticle(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     @get:Exclude val isExternalWire: Boolean = false,
-    @get:Exclude val localPublishedEpochMs: Long = 0L
+    @get:Exclude val localPublishedEpochMs: Long = 0L,
+    @get:Exclude val languageCode: String = "ar"
 ) {
     @Exclude
     fun effectivePublishedMs(): Long {
@@ -122,11 +141,55 @@ data class BreakingNewsItem(
 @IgnoreExtraProperties
 data class ArticleComment(
     @DocumentId val id: String = "",
+    val newsId: String = "",
+    val newsTitle: String = "",
+    val categoryId: String = "",
     val userId: String = "",
     val authorName: String = "",
+    val authorPhotoUrl: String = "",
     val text: String = "",
+    val parentCommentId: String = "",
+    val likesCount: Long = 0L,
+    val likedByUids: List<String> = emptyList(),
     val status: String = "approved",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class LiveTvChannel(
+    val id: String,
+    val nameAr: String,
+    val nameEn: String,
+    val networkTag: String = "",
+    val badgeAr: String = "",
+    val badgeEn: String = "",
+    val descriptionAr: String = "",
+    val descriptionEn: String = "",
+    val languageCode: String = "ar",
+    val streamUrl: String,
+    val externalUrl: String = "",
+    val externalWatchUrl: String = "",
+    val youtubeChannelId: String = ""
+) {
+    fun displayName(language: AppLanguage): String = if (language == AppLanguage.EN) nameEn else nameAr
+    fun displayBadge(language: AppLanguage): String =
+        (if (language == AppLanguage.EN) badgeEn else badgeAr).ifBlank { networkTag }
+    fun displayDescription(language: AppLanguage): String =
+        (if (language == AppLanguage.EN) descriptionEn else descriptionAr).ifBlank { displayName(language) }
+    fun resolvedExternalUrl(): String = externalWatchUrl.ifBlank { externalUrl }
+}
+
+data class NewsVideoItem(
+    val id: String,
+    val videoId: String,
+    val title: String,
+    val channelName: String,
+    val channelId: String,
+    val publishedEpochMs: Long,
+    val thumbnailUrl: String,
+    val watchUrl: String,
+    val embedUrl: String,
+    val languageCode: String
 )
 
 @Keep
@@ -215,4 +278,16 @@ data class AuthUserSession(
     val photoUrl: String,
     val isEmailVerified: Boolean,
     val isAdminVerified: Boolean
+)
+
+data class CategoryAnalyticsPoint(
+    val categoryId: String,
+    val categoryName: String,
+    val articleCount: Int,
+    val readsCount: Long,
+    val interactionsCount: Long,
+    val bookmarksCount: Long,
+    val sharesCount: Long,
+    val commentsCount: Long,
+    val linkCopiesCount: Long
 )

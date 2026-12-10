@@ -2,8 +2,10 @@ package com.example.data.remote
 
 import android.util.Log
 import android.util.Xml
+import com.example.data.local.AppLanguage
 import com.example.data.model.ArticleStatus
 import com.example.data.model.NewsArticle
+import com.example.data.model.NewsVideoItem
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +27,14 @@ data class RssFeedSource(
     val sourceName: String,
     val url: String,
     val categoryId: String,
-    val categoryName: String
+    val categoryName: String,
+    val languageCode: String = "ar"
+)
+
+data class YouTubeVideoFeedSource(
+    val channelName: String,
+    val channelId: String,
+    val languageCode: String
 )
 
 private data class CandidateImage(
@@ -38,6 +47,7 @@ class RssWireClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -45,39 +55,84 @@ class RssWireClient {
     private val ogEnrichmentClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
 
-    private val sources = listOf(
-        RssFeedSource("BBC عربي", "https://feeds.bbci.co.uk/arabic/rss.xml", "world", "الأخبار العالمية"),
-        RssFeedSource("BBC الشرق الأوسط", "https://feeds.bbci.co.uk/arabic/middleeast/rss.xml", "local", "الأخبار المحلية"),
-        RssFeedSource("فرانس 24", "https://www.france24.com/ar/top-stories/rss", "politics", "السياسة"),
-        RssFeedSource("DW عربية", "https://rss.dw.com/rdf/rss-ar-all", "economy", "الاقتصاد"),
-        RssFeedSource("سكاي نيوز عربية", "https://www.skynewsarabia.com/rss.xml", "world", "الأخبار العالمية")
+    private val arabicSources = listOf(
+        RssFeedSource("BBC عربي", "https://feeds.bbci.co.uk/arabic/rss.xml", "world", "الأخبار العالمية", "ar"),
+        RssFeedSource("BBC الشرق الأوسط", "https://feeds.bbci.co.uk/arabic/middleeast/rss.xml", "local", "الأخبار المحلية", "ar"),
+        RssFeedSource("الجزيرة نت", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9", "world", "الأخبار العالمية", "ar"),
+        RssFeedSource("فرانس 24", "https://www.france24.com/ar/top-stories/rss", "politics", "السياسة", "ar"),
+        RssFeedSource("DW عربية", "https://rss.dw.com/rdf/rss-ar-all", "economy", "الاقتصاد", "ar"),
+        RssFeedSource("سكاي نيوز عربية", "https://www.skynewsarabia.com/rss.xml", "world", "الأخبار العالمية", "ar")
     )
 
-    suspend fun fetchLiveVerifiedNews(maxPerSource: Int = 18): List<NewsArticle> = withContext(Dispatchers.IO) {
+    private val englishSources = listOf(
+        RssFeedSource("BBC World News", "https://feeds.bbci.co.uk/news/world/rss.xml", "world", "World News", "en"),
+        RssFeedSource("BBC Middle East", "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml", "local", "Local News", "en"),
+        RssFeedSource("Al Jazeera English", "https://www.aljazeera.com/xml/rss/all.xml", "world", "World News", "en"),
+        RssFeedSource("DW News", "https://rss.dw.com/rdf/rss-en-all", "politics", "Politics", "en"),
+        RssFeedSource("Sky News", "https://feeds.skynews.com/feeds/rss/world.xml", "world", "World News", "en")
+    )
+
+    private val arabicVideoFeeds = listOf(
+        YouTubeVideoFeedSource("العربية • Al Arabiya", "UCahpxixMCwoANAftn6IxkTg", "ar"),
+        YouTubeVideoFeedSource("الحدث • Al Hadath", "UCrj5BGAhtWxDfqbza9T9hqA", "ar"),
+        YouTubeVideoFeedSource("BBC عربي", "UCelk6aHijZq-GJBBB9YpReA", "ar")
+    )
+
+    private val englishVideoFeeds = listOf(
+        YouTubeVideoFeedSource("Al Jazeera English", "UCNye-wNBqNL5ZzHSJj3l8Bg", "en"),
+        YouTubeVideoFeedSource("FRANCE 24 English", "UCQfwfsi5VrQ8yKZ-UWmAEFg", "en"),
+        YouTubeVideoFeedSource("DW News", "UCknLrEdhRCp1aegoMqRaCZg", "en"),
+        YouTubeVideoFeedSource("Sky News", "UCoMdktPbSTixAyNGwb-UYkQ", "en")
+    )
+
+    private fun fetchStringWithRetry(url: String, acceptHeader: String): String? {
+        repeat(2) { attempt ->
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                    )
+                    .header("Accept", acceptHeader)
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val body = response.body?.string().orEmpty()
+                        if (body.isNotBlank()) return body
+                    } else if (response.code in 400..499) {
+                        return null
+                    }
+                }
+            } catch (e: Exception) {
+                if (attempt == 1) {
+                    Log.w("RssWireClient", "Fetch failed ($url): ${e.message}")
+                }
+            }
+        }
+        return null
+    }
+
+    suspend fun fetchLiveVerifiedNews(
+        maxPerSource: Int = 18,
+        language: AppLanguage = AppLanguage.AR
+    ): List<NewsArticle> = withContext(Dispatchers.IO) {
+        val activeSources = if (language == AppLanguage.EN) englishSources else arabicSources
         coroutineScope {
-            val allWithWidth = sources.map { feed ->
+            val allWithWidth = activeSources.map { feed ->
                 async {
-                    try {
-                        val request = Request.Builder()
-                            .url(feed.url)
-                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) NEGM-NEWS/1.0")
-                            .header("Accept", "application/rss+xml, application/xml, text/xml, */*")
-                            .build()
-                        client.newCall(request).execute().use { response ->
-                            if (response.isSuccessful) {
-                                val body = response.body?.string().orEmpty()
-                                if (body.isNotBlank()) parseRssWithWidths(body, feed, maxPerSource) else emptyList()
-                            } else {
-                                Log.w("RssWireClient", "HTTP ${response.code} from ${feed.sourceName}")
-                                emptyList()
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.w("RssWireClient", "Skipped feed ${feed.sourceName}: ${e.message}")
+                    val body = fetchStringWithRetry(
+                        feed.url,
+                        "application/rss+xml, application/xml, text/xml, */*"
+                    )
+                    if (!body.isNullOrBlank()) {
+                        parseRssWithWidths(body, feed, maxPerSource, language)
+                    } else {
                         emptyList()
                     }
                 }
@@ -86,7 +141,6 @@ class RssWireClient {
             val sorted = allWithWidth.distinctBy { it.first.id }
                 .sortedByDescending { it.first.effectivePublishedMs() }
 
-            // Enrich top 24 recent articles with canonical HD og:image when RSS didn't guarantee >= 800px
             val head = sorted.take(24).map { (article, parsedWidth) ->
                 async {
                     if (needsHdEnrichment(article.imageUrl, parsedWidth) && article.sourceUrl.isNotBlank()) {
@@ -106,10 +160,123 @@ class RssWireClient {
         }
     }
 
-    internal fun parseRss(xml: String, feed: RssFeedSource, limit: Int): List<NewsArticle> =
-        parseRssWithWidths(xml, feed, limit).map { it.first }
+    suspend fun fetchLiveVideoBulletins(
+        language: AppLanguage = AppLanguage.AR,
+        maxPerChannel: Int = 8
+    ): List<NewsVideoItem> = withContext(Dispatchers.IO) {
+        val feeds = if (language == AppLanguage.EN) {
+            englishVideoFeeds + arabicVideoFeeds.take(1)
+        } else {
+            arabicVideoFeeds + englishVideoFeeds.take(1)
+        }
+        coroutineScope {
+            feeds.map { src ->
+                async {
+                    val xml = fetchStringWithRetry(
+                        "https://www.youtube.com/feeds/videos.xml?channel_id=${src.channelId}",
+                        "application/atom+xml, application/xml, text/xml, */*"
+                    )
+                    if (!xml.isNullOrBlank()) parseYouTubeAtomFeed(xml, src, maxPerChannel)
+                    else emptyList()
+                }
+            }.awaitAll()
+                .flatten()
+                .distinctBy { it.videoId }
+                .sortedByDescending { it.publishedEpochMs }
+        }
+    }
 
-    private fun parseRssWithWidths(xml: String, feed: RssFeedSource, limit: Int): List<Pair<NewsArticle, Int>> {
+    internal fun parseYouTubeAtomFeed(
+        xml: String,
+        source: YouTubeVideoFeedSource,
+        limit: Int
+    ): List<NewsVideoItem> {
+        val list = mutableListOf<NewsVideoItem>()
+        try {
+            val parser = Xml.newPullParser()
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            parser.setInput(StringReader(xml))
+
+            var eventType = parser.eventType
+            var insideEntry = false
+            var videoId = ""
+            var title = ""
+            var link = ""
+            var published = ""
+            var thumb = ""
+
+            while (eventType != XmlPullParser.END_DOCUMENT && list.size < limit) {
+                when (eventType) {
+                    XmlPullParser.START_TAG -> {
+                        val tag = parser.name.lowercase(Locale.ROOT)
+                        if (tag == "entry") {
+                            insideEntry = true
+                            videoId = ""
+                            title = ""
+                            link = ""
+                            published = ""
+                            thumb = ""
+                        } else if (insideEntry) {
+                            when (tag) {
+                                "yt:videoid" -> videoId = safeNextText(parser).trim()
+                                "title" -> if (title.isBlank()) title = decodeHtmlEntities(safeNextText(parser)).trim()
+                                "link" -> {
+                                    val href = parser.getAttributeValue(null, "href")
+                                    if (!href.isNullOrBlank()) link = href.trim()
+                                }
+                                "published", "updated" -> if (published.isBlank()) published = safeNextText(parser).trim()
+                                "media:thumbnail" -> {
+                                    val u = parser.getAttributeValue(null, "url")
+                                    if (!u.isNullOrBlank()) thumb = normalizeHttps(u)
+                                }
+                            }
+                        }
+                    }
+                    XmlPullParser.END_TAG -> {
+                        if (parser.name.lowercase(Locale.ROOT) == "entry" && insideEntry) {
+                            insideEntry = false
+                            if (videoId.isNotBlank() && title.isNotBlank()) {
+                                val resolvedThumb = thumb.ifBlank { "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" }
+                                list.add(
+                                    NewsVideoItem(
+                                        id = "yt_$videoId",
+                                        videoId = videoId,
+                                        title = title,
+                                        channelName = source.channelName,
+                                        channelId = source.channelId,
+                                        publishedEpochMs = parseRfc822Date(published),
+                                        thumbnailUrl = resolvedThumb,
+                                        watchUrl = link.ifBlank { "https://www.youtube.com/watch?v=$videoId" },
+                                        embedUrl = "https://www.youtube.com/embed/$videoId?autoplay=1&rel=0",
+                                        languageCode = source.languageCode
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                eventType = parser.next()
+            }
+        } catch (e: Exception) {
+            Log.w("RssWireClient", "Video feed parse error for ${source.channelName}: ${e.message}")
+        }
+        return list
+    }
+
+    internal fun parseRss(
+        xml: String,
+        feed: RssFeedSource,
+        limit: Int,
+        language: AppLanguage = AppLanguage.fromCode(feed.languageCode)
+    ): List<NewsArticle> =
+        parseRssWithWidths(xml, feed, limit, language).map { it.first }
+
+    private fun parseRssWithWidths(
+        xml: String,
+        feed: RssFeedSource,
+        limit: Int,
+        language: AppLanguage
+    ): List<Pair<NewsArticle, Int>> {
         val items = mutableListOf<Pair<NewsArticle, Int>>()
         try {
             val parser = Xml.newPullParser()
@@ -193,17 +360,25 @@ class RssWireClient {
                             if (title.isNotBlank() && link.isNotBlank()) {
                                 val parsedEpoch = parseRfc822Date(pubDate)
                                 val description = stripHtml(rawDescription).trim()
-                                val inferredCategory = classifyCategory(title, description, feed)
+                                val inferredCategory = classifyCategory(title, description, feed, language)
                                 val cleanSummary = description.take(280).ifBlank { title }
-                                val id = "wire_" + sha1Short(link)
+                                val id = "wire_${language.code}_" + sha1Short(link)
                                 val bestCandidate = pickBestCandidate(imageCandidates)
                                 val bestImage = bestCandidate?.url.orEmpty()
                                 val bestWidth = bestCandidate?.width ?: 0
+                                val fullContent = if (language == AppLanguage.EN) {
+                                    "$cleanSummary\n\nTo read the full coverage from the original agency (${feed.sourceName}), open the verified source link below."
+                                } else {
+                                    "$cleanSummary\n\nللاطلاع على التقرير الكامل من المصدر الأصلي (${feed.sourceName})، يُرجى فتح رابط المصدر أدناه."
+                                }
+                                val isBreakingHeadline = inferredCategory.first == "breaking" ||
+                                    title.contains("عاجل") ||
+                                    title.contains("breaking", ignoreCase = true)
                                 val article = NewsArticle(
                                     id = id,
                                     title = title,
                                     summary = cleanSummary,
-                                    content = "$cleanSummary\n\nللاطلاع على التقرير الكامل من المصدر الأصلي (${feed.sourceName})، يُرجى فتح رابط المصدر أدناه.",
+                                    content = fullContent,
                                     categoryId = inferredCategory.first,
                                     categoryName = inferredCategory.second,
                                     imageUrl = bestImage,
@@ -213,12 +388,13 @@ class RssWireClient {
                                     sourceUrl = link,
                                     tags = listOf(feed.sourceName, inferredCategory.second),
                                     viewsCount = 0L,
-                                    breaking = false,
+                                    breaking = isBreakingHeadline,
                                     pinned = false,
                                     status = ArticleStatus.PUBLISHED.wireValue,
                                     publishedAt = Timestamp(Date(parsedEpoch)),
                                     isExternalWire = true,
-                                    localPublishedEpochMs = parsedEpoch
+                                    localPublishedEpochMs = parsedEpoch,
+                                    languageCode = language.code
                                 )
                                 items.add(article to bestWidth)
                             }
@@ -268,7 +444,6 @@ class RssWireClient {
         var url = normalizeHttps(rawUrl)
         if (url.isBlank()) return ""
 
-        // BBC News CDN: ichef.bbci.co.uk/ace/ws/240/... or /news/320/... -> 1024
         if (url.contains("ichef.bbci.co.uk", ignoreCase = true)) {
             url = url.replace(
                 Regex("""/(ws|news|standard|cps)/(\d{2,3})/"""),
@@ -276,7 +451,6 @@ class RssWireClient {
             )
         }
 
-        // Sky News Arabia CDN: /images/v1/2026/12/09/1760000/300/169/... -> /1200/675/...
         if (url.contains("skynewsarabia.com", ignoreCase = true)) {
             val replacedPath = url.replace(
                 Regex("""(/images/[^?#]*/\d{4}/\d{2}/\d{2}/[^/]+)/\d{2,3}/\d{2,3}/"""),
@@ -293,13 +467,11 @@ class RssWireClient {
             url = url.replace(Regex("""([?&])(w|width)=\d{2,3}(&|$)"""), "$1$2=1200$3")
         }
 
-        // France 24 / RFI CDN: s.france24.com/.../w:400/... -> w:1280
         if (url.contains("france24.com", ignoreCase = true)) {
             url = url.replace(Regex("""/w:\d{2,3}/"""), "/w:1280/")
             url = url.replace(Regex("""([?&])w=\d{2,3}(&|$)"""), "$1w=1280$2")
         }
 
-        // DW Arabic CDN: static.dw.com/image/12345_302.jpg -> _605.jpg
         if (url.contains("dw.com", ignoreCase = true)) {
             url = url.replace(
                 Regex("""_(?:10[0-9]|20[0-9]|30[0-9]|40[0-9])\.(jpg|jpeg|png|webp)""", RegexOption.IGNORE_CASE),
@@ -307,16 +479,13 @@ class RssWireClient {
             )
         }
 
-        // Generic small width query parameter upgrades (?w=300 or ?width=320)
         url = url.replace(Regex("""([?&])(w|width)=([1-4]\d{2})(\b)"""), "$1$2=1200$4")
-
         return url
     }
 
     private fun needsHdEnrichment(imageUrl: String, parsedWidth: Int): Boolean {
         if (imageUrl.isBlank()) return true
         val lower = imageUrl.lowercase(Locale.ROOT)
-        // Always enrich Sky News / DW / France24 unless RSS explicitly declared width >= 800
         if (parsedWidth in 1 until 800) return true
         if (parsedWidth == 0 && (lower.contains("skynewsarabia.com") || lower.contains("france24.com") || lower.contains("dw.com"))) {
             return true
@@ -387,25 +556,60 @@ class RssWireClient {
         } else clean
     }
 
-    private fun classifyCategory(title: String, desc: String, fallback: RssFeedSource): Pair<String, String> {
-        val text = "$title $desc"
-        return when {
-            text.contains("رياض") || text.contains("كرة") || text.contains("دوري") || text.contains("مباراة") || text.contains("مونديال") ->
-                "sports" to "الرياضة"
-            text.contains("تكنولوج") || text.contains("ذكاء اصطناعي") || text.contains("هاتف") || text.contains("رقمي") || text.contains("برمج") ->
-                "tech" to "التكنولوجيا"
-            text.contains("اقتصاد") || text.contains("نفط") || text.contains("أسهم") || text.contains("دولار") || text.contains("بنك") || text.contains("بورصة") ->
-                "economy" to "الاقتصاد"
-            text.contains("فن") || text.contains("سينما") || text.contains("مهرجان") || text.contains("موسيق") || text.contains("ثقاف") ->
-                "art" to "الفن"
-            text.contains("حادث") || text.contains("زلزال") || text.contains("حريق") || text.contains("شرطة") || text.contains("فيضان") ->
-                "accidents" to "الحوادث"
-            text.contains("محلي") || text.contains("القاهرة") || text.contains("الرياض") || text.contains("بغداد") || text.contains("بيروت") || text.contains("دمشق") || text.contains("عمان") ->
-                "local" to "الأخبار المحلية"
-            text.contains("رئيس") || text.contains("حكوم") || text.contains("برلمان") || text.contains("وزير") || text.contains("انتخاب") ->
-                "politics" to "السياسة"
-            else -> fallback.categoryId to fallback.categoryName
+    private fun classifyCategory(
+        title: String,
+        desc: String,
+        fallback: RssFeedSource,
+        language: AppLanguage
+    ): Pair<String, String> {
+        val text = "$title $desc".lowercase(Locale.ROOT)
+        val catId = when {
+            text.contains("رياض") || text.contains("كرة") || text.contains("دوري") || text.contains("مباراة") || text.contains("مونديال") ||
+                text.contains("football") || text.contains("soccer") || text.contains("olympic") || text.contains("championship") || text.contains("premier league") -> "sports"
+            text.contains("تكنولوج") || text.contains("ذكاء اصطناعي") || text.contains("هاتف") || text.contains("رقمي") || text.contains("برمج") ||
+                text.contains("ai ") || text.contains("artificial intelligence") || text.contains("tech") || text.contains("cyber") || text.contains("apple") || text.contains("google") -> "tech"
+            text.contains("اقتصاد") || text.contains("نفط") || text.contains("أسهم") || text.contains("دولار") || text.contains("بنك") || text.contains("بورصة") ||
+                text.contains("economy") || text.contains("market") || text.contains("inflation") || text.contains("oil") || text.contains("trade") || text.contains("bank") -> "economy"
+            text.contains("فن") || text.contains("سينما") || text.contains("مهرجان") || text.contains("موسيق") || text.contains("ثقاف") ||
+                text.contains("cinema") || text.contains("film") || text.contains("music") || text.contains("festival") || text.contains("culture") -> "art"
+            text.contains("حادث") || text.contains("زلزال") || text.contains("حريق") || text.contains("شرطة") || text.contains("فيضان") ||
+                text.contains("earthquake") || text.contains("crash") || text.contains("flood") || text.contains("fire") || text.contains("police") -> "accidents"
+            text.contains("محلي") || text.contains("القاهرة") || text.contains("الرياض") || text.contains("بغداد") || text.contains("بيروت") || text.contains("دمشق") || text.contains("عمان") ||
+                text.contains("cairo") || text.contains("riyadh") || text.contains("baghdad") || text.contains("beirut") || text.contains("gaza") -> "local"
+            text.contains("رئيس") || text.contains("حكوم") || text.contains("برلمان") || text.contains("وزير") || text.contains("انتخاب") ||
+                text.contains("president") || text.contains("minister") || text.contains("parliament") || text.contains("election") || text.contains("diplom") -> "politics"
+            else -> fallback.categoryId
         }
+        val catName = if (language == AppLanguage.EN) {
+            when (catId) {
+                "breaking" -> "Breaking News"
+                "local" -> "Local News"
+                "world" -> "World News"
+                "politics" -> "Politics"
+                "economy" -> "Economy"
+                "tech" -> "Technology"
+                "sports" -> "Sports"
+                "art" -> "Arts & Culture"
+                "accidents" -> "Incidents"
+                "variety" -> "Lifestyle"
+                else -> fallback.categoryName
+            }
+        } else {
+            when (catId) {
+                "breaking" -> "الأخبار العاجلة"
+                "local" -> "الأخبار المحلية"
+                "world" -> "الأخبار العالمية"
+                "politics" -> "السياسة"
+                "economy" -> "الاقتصاد"
+                "tech" -> "التكنولوجيا"
+                "sports" -> "الرياضة"
+                "art" -> "الفن"
+                "accidents" -> "الحوادث"
+                "variety" -> "المنوعات"
+                else -> fallback.categoryName
+            }
+        }
+        return catId to catName
     }
 
     private fun stripHtml(input: String): String =

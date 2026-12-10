@@ -34,10 +34,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
+import com.example.data.model.localizedName
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.NewsListCard
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmWhite
 
@@ -55,6 +58,7 @@ fun ArticleFeedListScreen(
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit
 ) {
+    val strings = LocalNegmStrings.current
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
@@ -107,7 +111,7 @@ fun ArticleFeedListScreen(
                                 .testTag("load_more_news_btn")
                         ) {
                             Text(
-                                text = "عرض المزيد من الأخبار",
+                                text = strings.readMore,
                                 color = NegmWhite,
                                 fontWeight = FontWeight.Bold
                             )
@@ -125,6 +129,8 @@ fun CategoriesScreen(
     publishedNews: List<NewsArticle>,
     onNavigate: (String) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
@@ -133,7 +139,7 @@ fun CategoriesScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SectionHeaderRow(title = "أقسام نجم نيوز", badge = "${categories.size}")
+            SectionHeaderRow(title = strings.categoriesTitle, badge = "${categories.size}")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -146,7 +152,7 @@ fun CategoriesScreen(
                         .clickable { onNavigate(NegmRoutes.TODAY) }
                 ) {
                     Text(
-                        text = "آخر 50 خبرًا اليوم",
+                        text = strings.todayTop50Title,
                         color = NegmWhite,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(14.dp)
@@ -161,7 +167,7 @@ fun CategoriesScreen(
                         .clickable { onNavigate(NegmRoutes.POPULAR) }
                 ) {
                     Text(
-                        text = "الأكثر قراءة",
+                        text = strings.mostReadTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(14.dp)
@@ -193,13 +199,13 @@ fun CategoriesScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = cat.name,
+                                text = cat.localizedName(lang),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "$count خبر منشور",
+                                text = "$count ${strings.publishedTodaySuffix}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = NegmCrimson
                             )

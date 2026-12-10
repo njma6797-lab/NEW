@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -55,13 +57,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppSettings
+import com.example.data.model.ArticleComment
 import com.example.data.model.ArticleStatus
 import com.example.data.model.AuthUserSession
 import com.example.data.model.BreakingNewsItem
+import com.example.data.model.CategoryAnalyticsPoint
 import com.example.data.model.ContactMessage
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
+import com.example.ui.components.CategoryAnalyticsChartCard
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.NegmCrimson
@@ -73,8 +78,10 @@ import com.example.util.DateFormatters
 fun AdminDashboardScreen(
     session: AuthUserSession?,
     allNews: List<NewsArticle>,
+    categoryAnalytics: List<CategoryAnalyticsPoint> = emptyList(),
     breakingItems: List<BreakingNewsItem>,
     categories: List<NewsCategory>,
+    allComments: List<ArticleComment> = emptyList(),
     contactMessages: List<ContactMessage>,
     appSettings: AppSettings,
     isSyncingToCloud: Boolean,
@@ -90,6 +97,8 @@ fun AdminDashboardScreen(
     onSaveCategory: (String, String, Long, Boolean) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onSendNotification: (String, String, String, String, String) -> Unit,
+    onModerateCommentStatus: (String, String) -> Unit = { _, _ -> },
+    onDeleteComment: (String) -> Unit = {},
     onDeleteContactMessage: (String) -> Unit,
     onSaveAppSettings: (Boolean, Boolean, String) -> Unit
 ) {
@@ -113,12 +122,15 @@ fun AdminDashboardScreen(
         "الشريط العاجل",
         "الأقسام",
         "الإشعارات",
+        "التعليقات (${allComments.size})",
         "الرسائل (${contactMessages.size})",
         "الإعدادات"
     )
     var selectedTab by remember { mutableIntStateOf(0) }
+    var commentStatusFilter by remember { mutableStateOf("all") }
 
-    val totalViews = allNews.sumOf { it.viewsCount }
+    val totalViews = categoryAnalytics.sumOf { it.readsCount }.takeIf { it > 0L } ?: allNews.sumOf { it.viewsCount }
+    val totalInteractions = categoryAnalytics.sumOf { it.interactionsCount }
     val publishedCount = allNews.count { it.status == ArticleStatus.PUBLISHED.wireValue }
     val draftsCount = allNews.count { it.status == ArticleStatus.DRAFT.wireValue }
 
@@ -169,9 +181,9 @@ fun AdminDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     AdminStatCard("المنشورة", "$publishedCount", Modifier.weight(1f))
+                    AdminStatCard("القراءات", "$totalViews", Modifier.weight(1f))
+                    AdminStatCard("التفاعلات", "$totalInteractions", Modifier.weight(1f))
                     AdminStatCard("المسودات", "$draftsCount", Modifier.weight(1f))
-                    AdminStatCard("المشاهدات", "$totalViews", Modifier.weight(1f))
-                    AdminStatCard("العاجلة", "${breakingItems.count { it.active }}", Modifier.weight(1f))
                 }
             }
 
@@ -217,6 +229,9 @@ fun AdminDashboardScreen(
 
             when (selectedTab) {
                 0 -> {
+                    item {
+                        CategoryAnalyticsChartCard(data = categoryAnalytics)
+                    }
                     item { SectionHeaderRow(title = "إدارة الأخبار (${allNews.size})") }
                     if (allNews.isEmpty()) {
                         item {
@@ -275,6 +290,115 @@ fun AdminDashboardScreen(
                 }
 
                 4 -> {
+                    item {
+                        SectionHeaderRow(title = "إدارة ومراجعة التعليقات", badge = "${allComments.size}")
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("all" to "الكل", "approved" to "منشور", "hidden" to "مخفي").forEach { (key, label) ->
+                                FilterChip(
+                                    selected = commentStatusFilter == key,
+                                    onClick = { commentStatusFilter = key },
+                                    label = { Text(label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = NegmCrimson,
+                                        selectedLabelColor = NegmWhite
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    val filteredComments = if (commentStatusFilter == "all") allComments
+                    else allComments.filter { it.status == commentStatusFilter }
+                    if (filteredComments.isEmpty()) {
+                        item {
+                            EmptyNewsState(
+                                title = "لا توجد تعليقات مطابقة",
+                                subtitle = "ستظهر هنا جميع تعليقات وردود القراء للموافقة أو الإخفاء أو الحذف."
+                            )
+                        }
+                    } else {
+                        items(filteredComments, key = { "adm_cmt_${it.id}" }) { comment ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = comment.authorName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NegmCrimson
+                                        )
+                                        Surface(
+                                            color = if (comment.status == "approved") NegmLiveEmerald.copy(alpha = 0.2f)
+                                            else MaterialTheme.colorScheme.errorContainer,
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (comment.status == "approved") "منشور" else "مخفي",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (comment.status == "approved") NegmLiveEmerald else MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    if (comment.newsTitle.isNotBlank()) {
+                                        Text(
+                                            text = "الخبر: ${comment.newsTitle}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Text(comment.text, style = MaterialTheme.typography.bodyMedium)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${comment.likesCount} إعجاب • ${DateFormatters.formatDateTime(comment.createdAt?.toDate()?.time ?: 0L)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row {
+                                            IconButton(
+                                                onClick = {
+                                                    val next = if (comment.status == "approved") "hidden" else "approved"
+                                                    onModerateCommentStatus(comment.id, next)
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (comment.status == "approved") Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                    contentDescription = "إظهار/إخفاء",
+                                                    tint = NegmCrimson
+                                                )
+                                            }
+                                            IconButton(onClick = { onDeleteComment(comment.id) }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "حذف التعليق",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                5 -> {
                     item { SectionHeaderRow(title = "رسائل القرّاء الواردة", badge = "${contactMessages.size}") }
                     if (contactMessages.isEmpty()) {
                         item {
@@ -320,7 +444,7 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                5 -> {
+                6 -> {
                     item {
                         PlatformSettingsAdminSection(
                             appSettings = appSettings,

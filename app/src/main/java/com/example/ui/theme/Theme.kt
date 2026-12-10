@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.example.data.local.AppLanguage
 import com.example.data.local.ImageQualityMode
 
 val LocalImageQualityMode = staticCompositionLocalOf { ImageQualityMode.HIGH }
@@ -119,6 +120,7 @@ fun NEGMNEWSTheme(
     lineSpacing: LineSpacingOption = LineSpacingOption.COMFORT,
     imageQuality: ImageQualityMode = ImageQualityMode.HIGH,
     showSummariesInFeed: Boolean = true,
+    appLanguage: AppLanguage = AppLanguage.AR,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -139,8 +141,13 @@ fun NEGMNEWSTheme(
         }
     }
 
+    val layoutDir = if (appLanguage == AppLanguage.EN) LayoutDirection.Ltr else LayoutDirection.Rtl
+    val strings = negmStringsFor(appLanguage)
+
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalLayoutDirection provides layoutDir,
+        LocalAppLanguage provides appLanguage,
+        LocalNegmStrings provides strings,
         LocalImageQualityMode provides imageQuality,
         LocalShowSummariesInFeed provides showSummariesInFeed
     ) {

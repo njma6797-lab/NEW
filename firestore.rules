@@ -94,6 +94,23 @@ service cloud.firestore {
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isValidArticleComment(data) {
+      return data.newsId is string && data.newsId.size() >= 1 && data.newsId.size() <= 128 &&
+             (!('newsTitle' in data) || (data.newsTitle is string && data.newsTitle.size() <= 300)) &&
+             (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 64)) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             (!('authorPhotoUrl' in data) || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 1000)) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             (!('parentCommentId' in data) || (data.parentCommentId is string && data.parentCommentId.size() <= 128)) &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.likedByUids is list && data.likedByUids.size() <= 500 &&
+             data.likesCount == data.likedByUids.size() &&
+             data.status in ['approved', 'pending', 'hidden'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidCategory(data) {
       return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
              data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 &&
@@ -250,6 +267,45 @@ service cloud.firestore {
 
         allow delete: if isValidId(newsId) && isValidId(commentId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
       }
+    }
+
+    match /article_comments/{commentId} {
+      allow get: if isValidId(commentId) && (existing().status == 'approved' || isAdmin() || isOwner(existing().userId));
+      allow list: if resource.data.status == 'approved' || isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(commentId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'approved' &&
+                       incoming().likesCount == 0 &&
+                       incoming().likedByUids.size() == 0 &&
+                       incoming().keys().hasAll(['newsId', 'userId', 'authorName', 'text', 'likesCount', 'likedByUids', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['newsId', 'newsTitle', 'categoryId', 'userId', 'authorName', 'authorPhotoUrl', 'text', 'parentCommentId', 'likesCount', 'likedByUids', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidArticleComment(incoming());
+
+      allow update: if isValidId(commentId) &&
+                       isValidArticleComment(incoming()) &&
+                       incoming().newsId == existing().newsId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+        (isAdmin() &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'text', 'updatedAt'])) ||
+        (isOwner(existing().userId) &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt'])) ||
+        (isSignedIn() &&
+         existing().status == 'approved' &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['likedByUids', 'likesCount', 'updatedAt']) &&
+         ((request.auth.uid in incoming().likedByUids &&
+           !(request.auth.uid in existing().likedByUids) &&
+           incoming().likedByUids.hasAll(existing().likedByUids) &&
+           incoming().likedByUids.size() == existing().likedByUids.size() + 1) ||
+          (!(request.auth.uid in incoming().likedByUids) &&
+           (request.auth.uid in existing().likedByUids) &&
+           existing().likedByUids.hasAll(incoming().likedByUids) &&
+           incoming().likedByUids.size() + 1 == existing().likedByUids.size())))
+      );
+
+      allow delete: if isValidId(commentId) && (isAdmin() || isOwner(existing().userId));
     }
 
     match /categories/{categoryId} {

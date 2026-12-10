@@ -44,10 +44,12 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -59,7 +61,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -92,6 +94,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -111,9 +114,12 @@ import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalImageQualityMode
+import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.LocalShowSummariesInFeed
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmCrimsonDeep
@@ -186,7 +192,7 @@ fun NegmBrandLogo(
             }
             if (!compact) {
                 Text(
-                    text = "نجم نيوز",
+                    text = LocalNegmStrings.current.brandSubtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -208,6 +214,7 @@ fun NegmTopAppBar(
     onAccountClick: () -> Unit = {},
     unreadNotificationsCount: Int = 0
 ) {
+    val strings = LocalNegmStrings.current
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         tonalElevation = 2.dp
@@ -235,7 +242,7 @@ fun NegmTopAppBar(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "رجوع",
+                                contentDescription = if (strings.isEnglish) "Back" else "رجوع",
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -248,7 +255,7 @@ fun NegmTopAppBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Menu,
-                                contentDescription = "القائمة",
+                                contentDescription = if (strings.isEnglish) "Menu" else "القائمة",
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -292,7 +299,7 @@ fun NegmTopAppBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
-                            contentDescription = "بحث",
+                            contentDescription = strings.searchTitle,
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -305,7 +312,7 @@ fun NegmTopAppBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Notifications,
-                                contentDescription = "الإشعارات",
+                                contentDescription = strings.notificationsTitle,
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -341,13 +348,13 @@ fun NegmTopAppBar(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AccountCircle,
-                                    contentDescription = "تسجيل الدخول",
+                                    contentDescription = strings.signInWithGoogle,
                                     tint = NegmCrimson,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 if (pageTitle == null) {
                                     Text(
-                                        text = "دخول",
+                                        text = strings.signInBtnShort,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = NegmCrimson
@@ -462,7 +469,7 @@ fun BreakingNewsTicker(
                                 .background(NegmWhite.copy(alpha = dotAlpha))
                         )
                         Text(
-                            text = "عاجل",
+                            text = LocalNegmStrings.current.breakingLabel,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = NegmWhite
@@ -518,12 +525,13 @@ fun NegmBottomBar(
     currentRoute: String?,
     onNavigate: (String) -> Unit
 ) {
+    val strings = LocalNegmStrings.current
     val tabs = listOf(
-        BottomNavTab(NegmRoutes.HOME, "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-        BottomNavTab(NegmRoutes.LATEST, "آخر الأخبار", Icons.Filled.Newspaper, Icons.Outlined.Newspaper, "nav_latest"),
-        BottomNavTab(NegmRoutes.CATEGORIES, "الأقسام", Icons.Filled.Category, Icons.Outlined.Category, "nav_categories"),
-        BottomNavTab(NegmRoutes.BOOKMARKS, "المحفوظات", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, "nav_bookmarks"),
-        BottomNavTab(NegmRoutes.SETTINGS, "الإعدادات", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+        BottomNavTab(NegmRoutes.HOME, strings.navHome, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+        BottomNavTab(NegmRoutes.LIVE, strings.navLive, Icons.Filled.LiveTv, Icons.Outlined.LiveTv, "nav_live"),
+        BottomNavTab(NegmRoutes.CATEGORIES, strings.navCategories, Icons.Filled.Category, Icons.Outlined.Category, "nav_categories"),
+        BottomNavTab(NegmRoutes.BOOKMARKS, strings.navBookmarks, Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, "nav_bookmarks"),
+        BottomNavTab(NegmRoutes.SETTINGS, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
     )
 
     NavigationBar(
@@ -546,7 +554,8 @@ fun NegmBottomBar(
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
@@ -658,6 +667,7 @@ fun VerifiedJournalistBadge(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalNegmStrings.current
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -665,12 +675,12 @@ fun VerifiedJournalistBadge(
     ) {
         Icon(
             imageVector = Icons.Default.Verified,
-            contentDescription = "صحفي موثق",
+            contentDescription = strings.verifiedOwnerCompact,
             tint = NegmLiveEmerald,
             modifier = Modifier.size(if (compact) 14.dp else 17.dp)
         )
         Text(
-            text = if (compact) journalistName else "الصحفي: $journalistName",
+            text = if (compact) journalistName else "${strings.verifiedJournalistPrefix}$journalistName",
             style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -683,7 +693,7 @@ fun VerifiedJournalistBadge(
             border = BorderStroke(0.6.dp, NegmGoldAccent.copy(alpha = 0.65f))
         ) {
             Text(
-                text = if (compact) "موثق" else "موثق • المالك",
+                text = if (compact) strings.verifiedOwnerCompact else strings.verifiedOwnerTag,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = NegmLiveEmerald,
@@ -702,6 +712,8 @@ fun NewsHeroCard(
     onBookmarkClick: () -> Unit,
     onShareClick: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -743,7 +755,7 @@ fun NewsHeroCard(
                     if (article.breaking) {
                         Surface(color = NegmCrimson, shape = RoundedCornerShape(6.dp)) {
                             Text(
-                                text = "عاجل",
+                                text = strings.breakingLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = NegmWhite,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -803,7 +815,7 @@ fun NewsHeroCard(
                             color = NegmCrimson
                         )
                         Text(
-                            text = DateFormatters.formatDateTime(article.effectivePublishedMs()),
+                            text = DateFormatters.formatDateTime(article.effectivePublishedMs(), lang),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -817,7 +829,7 @@ fun NewsHeroCard(
                         ) {
                             Icon(
                                 imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = "حفظ الخبر",
+                                contentDescription = strings.save,
                                 tint = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -829,7 +841,7 @@ fun NewsHeroCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
-                                contentDescription = "مشاركة الخبر",
+                                contentDescription = strings.share,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -849,6 +861,8 @@ fun NewsListCard(
     onShareClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -879,7 +893,7 @@ fun NewsListCard(
                 ) {
                     if (article.breaking) {
                         Text(
-                            text = "عاجل",
+                            text = strings.breakingLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = NegmCrimson,
                             fontWeight = FontWeight.Bold
@@ -894,7 +908,7 @@ fun NewsListCard(
                     )
                     Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        text = DateFormatters.formatRelativeArabic(article.effectivePublishedMs()),
+                        text = DateFormatters.formatRelative(article.effectivePublishedMs(), lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
@@ -991,6 +1005,7 @@ fun NewsHorizontalCard(
     article: NewsArticle,
     onClick: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
     Card(
         modifier = Modifier
             .width(240.dp)
@@ -1030,7 +1045,7 @@ fun NewsHorizontalCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "${article.sourceName} • ${DateFormatters.formatRelativeArabic(article.effectivePublishedMs())}",
+                    text = "${article.sourceName} • ${DateFormatters.formatRelative(article.effectivePublishedMs(), lang)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1045,10 +1060,12 @@ fun NewsHorizontalCard(
 fun SectionHeaderRow(
     title: String,
     badge: String? = null,
-    onMoreClick: (() -> Unit)? = null
+    onMoreClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
+    val strings = LocalNegmStrings.current
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1056,7 +1073,8 @@ fun SectionHeaderRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f, fill = false)
         ) {
             Box(
                 modifier = Modifier
@@ -1069,7 +1087,9 @@ fun SectionHeaderRow(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (!badge.isNullOrBlank()) {
                 Surface(
@@ -1087,7 +1107,7 @@ fun SectionHeaderRow(
         }
         if (onMoreClick != null) {
             Text(
-                text = "عرض المزيد",
+                text = strings.readMore,
                 style = MaterialTheme.typography.labelLarge,
                 color = NegmCrimson,
                 modifier = Modifier
@@ -1190,6 +1210,8 @@ fun NegmEditorialDrawerSheet(
     onNavigateRoute: (String) -> Unit,
     onOpenAccount: () -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     ModalDrawerSheet(
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier
@@ -1216,7 +1238,7 @@ fun NegmEditorialDrawerSheet(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "مباشر 15د",
+                        text = if (strings.isEnglish) "LIVE 15m" else "مباشر 15د",
                         style = MaterialTheme.typography.labelSmall,
                         color = NegmLiveEmerald,
                         fontWeight = FontWeight.Bold,
@@ -1239,13 +1261,13 @@ fun NegmEditorialDrawerSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = session?.displayName ?: "تسجيل الدخول عبر Google",
+                        text = session?.displayName ?: strings.signInWithGoogle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = session?.email ?: "اضغط للدخول الاختياري ومزامنة المحفوظات",
+                        text = session?.email ?: (if (strings.isEnglish) "Tap for optional sign-in & cloud sync" else "اضغط للدخول الاختياري ومزامنة المحفوظات"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1267,49 +1289,56 @@ fun NegmEditorialDrawerSheet(
             )
 
             NavigationDrawerItem(
-                label = { Text("الصفحة الرئيسية", fontWeight = FontWeight.Bold) },
+                label = { Text(strings.navHome, fontWeight = FontWeight.Bold) },
                 selected = currentRoute == NegmRoutes.HOME,
                 onClick = { onNavigateRoute(NegmRoutes.HOME) },
                 icon = { Icon(Icons.Default.Home, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("الأخبار العاجلة") },
+                label = { Text(strings.liveTvChannelsTab, fontWeight = FontWeight.SemiBold) },
+                selected = currentRoute == NegmRoutes.LIVE,
+                onClick = { onNavigateRoute(NegmRoutes.LIVE) },
+                icon = { Icon(Icons.Default.LiveTv, contentDescription = null) },
+                colors = drawerItemColors
+            )
+            NavigationDrawerItem(
+                label = { Text(strings.breakingNewsTitle) },
                 selected = currentRoute == NegmRoutes.BREAKING,
                 onClick = { onNavigateRoute(NegmRoutes.BREAKING) },
                 icon = { Icon(Icons.Default.FlashOn, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("آخر الأخبار") },
+                label = { Text(strings.latestNewsTitle) },
                 selected = currentRoute == NegmRoutes.LATEST,
                 onClick = { onNavigateRoute(NegmRoutes.LATEST) },
                 icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("آخر 50 خبرًا اليوم ($todayCount)") },
+                label = { Text("${strings.todayTop50Title} ($todayCount)") },
                 selected = currentRoute == NegmRoutes.TODAY,
                 onClick = { onNavigateRoute(NegmRoutes.TODAY) },
                 icon = { Icon(Icons.Default.Today, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("الأكثر قراءة") },
+                label = { Text(strings.mostReadTitle) },
                 selected = currentRoute == NegmRoutes.POPULAR,
                 onClick = { onNavigateRoute(NegmRoutes.POPULAR) },
                 icon = { Icon(Icons.Default.TrendingUp, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("المحفوظات") },
+                label = { Text(strings.navBookmarks) },
                 selected = currentRoute == NegmRoutes.BOOKMARKS,
                 onClick = { onNavigateRoute(NegmRoutes.BOOKMARKS) },
                 icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("الإشعارات والتنبيهات") },
+                label = { Text(strings.notificationsTitle) },
                 selected = currentRoute == NegmRoutes.NOTIFICATIONS,
                 onClick = { onNavigateRoute(NegmRoutes.NOTIFICATIONS) },
                 icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
@@ -1318,7 +1347,7 @@ fun NegmEditorialDrawerSheet(
 
             if (session?.isAdminVerified == true) {
                 NavigationDrawerItem(
-                    label = { Text("لوحة تحكم المالك", fontWeight = FontWeight.Bold) },
+                    label = { Text(strings.adminDashboardTitle, fontWeight = FontWeight.Bold) },
                     selected = currentRoute == NegmRoutes.ADMIN,
                     onClick = { onNavigateRoute(NegmRoutes.ADMIN) },
                     icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
@@ -1331,7 +1360,7 @@ fun NegmEditorialDrawerSheet(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
             )
             Text(
-                text = "التصنيفات الإخبارية",
+                text = strings.categoriesTitle,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = NegmCrimson,
@@ -1346,7 +1375,7 @@ fun NegmEditorialDrawerSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(cat.name)
+                            Text(cat.localizedName(lang))
                             if (count > 0) {
                                 Text(
                                     text = "$count",
@@ -1368,21 +1397,21 @@ fun NegmEditorialDrawerSheet(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
             )
             NavigationDrawerItem(
-                label = { Text("الإعدادات والخطوط") },
+                label = { Text(strings.settingsTitle) },
                 selected = currentRoute == NegmRoutes.SETTINGS,
                 onClick = { onNavigateRoute(NegmRoutes.SETTINGS) },
                 icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("من نحن") },
+                label = { Text(strings.aboutTitle) },
                 selected = currentRoute == NegmRoutes.ABOUT,
                 onClick = { onNavigateRoute(NegmRoutes.ABOUT) },
                 icon = { Icon(Icons.Default.Info, contentDescription = null) },
                 colors = drawerItemColors
             )
             NavigationDrawerItem(
-                label = { Text("اتصل بنا") },
+                label = { Text(strings.contactTitle) },
                 selected = currentRoute == NegmRoutes.CONTACT,
                 onClick = { onNavigateRoute(NegmRoutes.CONTACT) },
                 icon = { Icon(Icons.Default.Mail, contentDescription = null) },
@@ -1399,6 +1428,8 @@ fun ApkFingerprintCopyCard(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    val strings = LocalNegmStrings.current
     val fingerprints = remember(context) { GoogleAuthManager.getApkSigningFingerprints(context) } ?: return
 
     Surface(
@@ -1410,11 +1441,14 @@ fun ApkFingerprintCopyCard(
             .testTag("apk_fingerprint_copy_card")
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "بصمة التوقيع الحالية للتطبيق (${context.packageName}):",
+                text = if (strings.isEnglish)
+                    "Current APK Signing Fingerprints (${context.packageName}):"
+                else
+                    "بصمة التوقيع الحالية للتطبيق (${context.packageName}):",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -1425,21 +1459,67 @@ fun ApkFingerprintCopyCard(
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                text = "SHA-256: ${fingerprints.sha256Colon}",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(fingerprints.sha1Colon))
+                        onCopied(if (strings.isEnglish) "SHA-1 copied (clean hex)" else "تم نسخ SHA-1 فقط بنجاح")
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("copy_sha1_btn")
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp), tint = NegmCrimson)
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (strings.isEnglish) "Copy SHA-1" else "نسخ SHA-1", style = MaterialTheme.typography.labelSmall)
+                }
+                OutlinedButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(fingerprints.sha256Colon))
+                        onCopied(if (strings.isEnglish) "SHA-256 copied (clean hex)" else "تم نسخ SHA-256 فقط بنجاح")
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("copy_sha256_btn")
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp), tint = NegmCrimson)
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (strings.isEnglish) "Copy SHA-256" else "نسخ SHA-256", style = MaterialTheme.typography.labelSmall)
+                }
+            }
             OutlinedButton(
                 onClick = {
-                    clipboard.setText(
-                        AnnotatedString("SHA-1: ${fingerprints.sha1Colon}\nSHA-256: ${fingerprints.sha256Colon}")
-                    )
-                    onCopied("تم نسخ بصمة SHA-1 و SHA-256 بنجاح")
+                    runCatching {
+                        uriHandler.openUri("https://console.firebase.google.com/project/gen-lang-client-0743326320/settings/general")
+                    }
                 },
                 shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_firebase_console_btn")
             ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmCrimson)
+                Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp), tint = NegmCrimson)
                 Spacer(Modifier.width(6.dp))
-                Text("نسخ بصمة التوقيع (SHA-1 / SHA-256)", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    text = if (strings.isEnglish) "Open Firebase Console Settings" else "فتح إعدادات مشروع Firebase لإضافة البصمة",
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
     }
 }
+
 

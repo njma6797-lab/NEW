@@ -96,6 +96,8 @@ fun AdminNewsEditorScreen(
         status: ArticleStatus,
         scheduledEpochMs: Long?,
         preserveExistingPublishDate: Boolean,
+        remoteImageUrlDraft: String,
+        autoWatermarkOnPublish: Boolean,
         onComplete: (String?) -> Unit
     ) -> Unit,
     onFeedback: (String) -> Unit,
@@ -135,6 +137,7 @@ fun AdminNewsEditorScreen(
     var scheduleDelayHours by remember { mutableLongStateOf(2L) }
 
     var remoteImageUrlDraft by remember { mutableStateOf("") }
+    var autoWatermarkOnPublish by remember { mutableStateOf(true) }
     var isProcessingImage by remember { mutableStateOf(false) }
     var processedCover by remember { mutableStateOf<ProcessedWatermarkResult?>(null) }
     var processedAdditionalList by remember { mutableStateOf<List<ProcessedWatermarkResult>>(emptyList()) }
@@ -206,10 +209,28 @@ fun AdminNewsEditorScreen(
                             Text("صورة الخبر والعلامة المائية التلقائية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            text = "عند اختيار الصورة أو جلبها من رابط، يحتفظ النظام بالنسخة الأصلية وينشئ تلقائياً نسخة مخصصة للنشر تحمل شعار NEGM NEWS واسم نجم نيوز.",
+                            text = "عند اختيار أي صورة أو إرفاق رابط صورة ونشر الخبر، يطبّق النظام تلقائياً العلامة المائية لشعار NEGM NEWS واسم نجم نيوز مع حفظ النسخة الأصلية.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "دمج شعار 'NEGM NEWS' تلقائياً عند النشر",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (autoWatermarkOnPublish) NegmLiveEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = autoWatermarkOnPublish,
+                                onCheckedChange = { autoWatermarkOnPublish = it },
+                                modifier = Modifier.testTag("admin_auto_watermark_switch")
+                            )
+                        }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
@@ -281,7 +302,7 @@ fun AdminNewsEditorScreen(
                         if (previewWm.isNotBlank()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("نسخة النشر (بالعلامة المائية)", style = MaterialTheme.typography.labelSmall, color = NegmLiveEmerald)
+                                    Text("نسخة النشر (بشعار NEGM NEWS)", style = MaterialTheme.typography.labelSmall, color = NegmLiveEmerald)
                                     Spacer(Modifier.height(4.dp))
                                     AsyncImage(
                                         model = previewWm,
@@ -305,6 +326,29 @@ fun AdminNewsEditorScreen(
                                                 .fillMaxWidth()
                                                 .height(130.dp)
                                                 .clip(RoundedCornerShape(10.dp))
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val allPreviewExtras = processedAdditionalList.map { it.watermarkedUri.toString() } + existingAdditionalUrls
+                        if (allPreviewExtras.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "الصور الإضافية المرفقة (${allPreviewExtras.size}) • مختومة بشعار NEGM NEWS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NegmLiveEmerald
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(allPreviewExtras) { extraUri ->
+                                        AsyncImage(
+                                            model = extraUri,
+                                            contentDescription = "صورة مرفقة بالعلامة المائية",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(width = 110.dp, height = 74.dp)
+                                                .clip(RoundedCornerShape(8.dp))
                                         )
                                     }
                                 }
@@ -479,7 +523,9 @@ fun AdminNewsEditorScreen(
                             pinned,
                             status,
                             scheduledTime,
-                            existingArticle?.publishedAt != null
+                            existingArticle?.publishedAt != null,
+                            remoteImageUrlDraft,
+                            autoWatermarkOnPublish
                         ) { savedId ->
                             isSaving = false
                             if (!savedId.isNullOrBlank()) {

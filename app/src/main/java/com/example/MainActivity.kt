@@ -68,6 +68,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
+import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.BreakingNewsTicker
@@ -85,11 +86,14 @@ import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.ContactScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LegalDocumentScreen
+import com.example.ui.screens.LiveStreamsScreen
 import com.example.ui.screens.NewsDetailScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmWhite
@@ -117,7 +121,8 @@ class MainActivity : ComponentActivity() {
                 fontOption = prefs.fontStyle,
                 lineSpacing = prefs.lineSpacing,
                 imageQuality = prefs.imageQuality,
-                showSummariesInFeed = prefs.showSummariesInFeed
+                showSummariesInFeed = prefs.showSummariesInFeed,
+                appLanguage = prefs.appLanguage
             ) {
                 NegmNewsAppRoot(
                     viewModel = viewModel,
@@ -187,9 +192,15 @@ fun NegmNewsAppRoot(
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isSyncingToCloud by viewModel.isSyncingToCloud.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     val adminAllNews by viewModel.adminAllNews.collectAsStateWithLifecycle()
     val adminAllBreaking by viewModel.adminAllBreakingNews.collectAsStateWithLifecycle()
     val adminContactMessages by viewModel.adminContactMessages.collectAsStateWithLifecycle()
+    val adminAllComments by viewModel.adminAllComments.collectAsStateWithLifecycle()
+    val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
+    val liveVideos by viewModel.liveVideos.collectAsStateWithLifecycle()
+    val isLoadingVideos by viewModel.isLoadingVideos.collectAsStateWithLifecycle()
 
     val effectiveBreakingTicker = remember(breakingItems, publishedNews) {
         if (breakingItems.isNotEmpty()) {
@@ -291,34 +302,36 @@ fun NegmNewsAppRoot(
     }
 
     val shareArticle: (NewsArticle) -> Unit = { article ->
+        viewModel.recordArticleShare(article)
         viewModel.postStatusMessage("جاري تجهيز الصورة بالعلامة المائية للمشاركة...")
         ShareHelper.shareArticleWithWatermarkedImage(context, article, scope)
     }
 
     val pageTitle = when {
         currentRoute == NegmRoutes.HOME -> null
-        currentRoute == NegmRoutes.LATEST -> "آخر الأخبار"
-        currentRoute == NegmRoutes.TODAY -> "آخر 50 خبرًا اليوم"
-        currentRoute == NegmRoutes.BREAKING -> "الأخبار العاجلة"
-        currentRoute == NegmRoutes.POPULAR -> "الأكثر قراءة"
-        currentRoute == NegmRoutes.CATEGORIES -> "الأقسام"
+        currentRoute == NegmRoutes.LIVE -> strings.navLive
+        currentRoute == NegmRoutes.LATEST -> strings.latestNewsTitle
+        currentRoute == NegmRoutes.TODAY -> strings.todayTop50Title
+        currentRoute == NegmRoutes.BREAKING -> strings.breakingNewsTitle
+        currentRoute == NegmRoutes.POPULAR -> strings.mostReadTitle
+        currentRoute == NegmRoutes.CATEGORIES -> strings.navCategories
         currentRoute == NegmRoutes.CATEGORY_DETAIL -> {
             val id = backStackEntry?.arguments?.getString("id")
-            categories.firstOrNull { it.id == id }?.name ?: "القسم"
+            categories.firstOrNull { it.id == id }?.localizedName(lang) ?: strings.navCategories
         }
-        currentRoute == NegmRoutes.NEWS_DETAIL -> "تفاصيل الخبر"
-        currentRoute == NegmRoutes.SEARCH -> "البحث"
-        currentRoute == NegmRoutes.BOOKMARKS -> "المحفوظات"
-        currentRoute == NegmRoutes.NOTIFICATIONS -> "الإشعارات"
-        currentRoute == NegmRoutes.SETTINGS -> "الإعدادات"
-        currentRoute == NegmRoutes.PROFILE -> "الملف الشخصي"
-        currentRoute == NegmRoutes.ADMIN -> "لوحة المالك"
-        currentRoute == NegmRoutes.ADMIN_ADD -> "إضافة خبر"
-        currentRoute == NegmRoutes.ADMIN_EDIT -> "تعديل خبر"
-        currentRoute == NegmRoutes.ABOUT -> "من نحن"
-        currentRoute == NegmRoutes.CONTACT -> "اتصل بنا"
-        currentRoute == NegmRoutes.PRIVACY -> "سياسة الخصوصية"
-        currentRoute == NegmRoutes.TERMS -> "شروط الاستخدام"
+        currentRoute == NegmRoutes.NEWS_DETAIL -> strings.newsDetailTitle
+        currentRoute == NegmRoutes.SEARCH -> strings.searchTitle
+        currentRoute == NegmRoutes.BOOKMARKS -> strings.navBookmarks
+        currentRoute == NegmRoutes.NOTIFICATIONS -> strings.notificationsTitle
+        currentRoute == NegmRoutes.SETTINGS -> strings.settingsTitle
+        currentRoute == NegmRoutes.PROFILE -> strings.profileTitle
+        currentRoute == NegmRoutes.ADMIN -> strings.adminDashboardTitle
+        currentRoute == NegmRoutes.ADMIN_ADD -> if (strings.isEnglish) "Add Story" else "إضافة خبر"
+        currentRoute == NegmRoutes.ADMIN_EDIT -> if (strings.isEnglish) "Edit Story" else "تعديل خبر"
+        currentRoute == NegmRoutes.ABOUT -> strings.aboutTitle
+        currentRoute == NegmRoutes.CONTACT -> strings.contactTitle
+        currentRoute == NegmRoutes.PRIVACY -> strings.privacyTitle
+        currentRoute == NegmRoutes.TERMS -> strings.termsTitle
         else -> null
     }
 
@@ -421,13 +434,21 @@ fun NegmNewsAppRoot(
                     )
                 }
 
+            composable(NegmRoutes.LIVE) {
+                LiveStreamsScreen(
+                    liveVideos = liveVideos,
+                    isLoadingVideos = isLoadingVideos,
+                    onRefreshVideos = viewModel::refreshLiveVideos
+                )
+            }
+
             composable(NegmRoutes.LATEST) {
                 ArticleFeedListScreen(
-                    title = "آخر الأخبار",
+                    title = strings.latestNewsTitle,
                     articles = publishedNews,
                     bookmarkedIds = bookmarkedIds,
-                    emptyTitle = "لا توجد أخبار متاحة حالياً",
-                    emptySubtitle = "تحديث الأخبار جارٍ من المصادر الرسمية.",
+                    emptyTitle = if (strings.isEnglish) "No stories available right now" else "لا توجد أخبار متاحة حالياً",
+                    emptySubtitle = if (strings.isEnglish) "Live feed sync is fetching headlines." else "تحديث الأخبار جارٍ من المصادر الرسمية.",
                     showLoadMore = publishedNews.isNotEmpty(),
                     onLoadMore = viewModel::loadMoreNews,
                     onOpenArticle = openArticle,
@@ -438,12 +459,15 @@ fun NegmNewsAppRoot(
 
             composable(NegmRoutes.TODAY) {
                 ArticleFeedListScreen(
-                    title = "آخر 50 خبرًا اليوم",
-                    subtitle = "يعرض ${todayTop50.size} خبرًا حقيقيًا منشورًا اليوم من أصل 50 كحد أقصى مرتبة من الأحدث إلى الأقدم.",
+                    title = strings.todayTop50Title,
+                    subtitle = if (strings.isEnglish)
+                        "Showing ${todayTop50.size} stories published today (up to 50), sorted newest first."
+                    else
+                        "يعرض ${todayTop50.size} خبرًا حقيقيًا منشورًا اليوم من أصل 50 كحد أقصى مرتبة من الأحدث إلى الأقدم.",
                     articles = todayTop50,
                     bookmarkedIds = bookmarkedIds,
-                    emptyTitle = "لا توجد أخبار منشورة اليوم بعد",
-                    emptySubtitle = "لا يعرض النظام أي أخبار وهمية؛ فور نشر أخبار جديدة اليوم ستظهر هنا مباشرة.",
+                    emptyTitle = if (strings.isEnglish) "No stories published today yet" else "لا توجد أخبار منشورة اليوم بعد",
+                    emptySubtitle = if (strings.isEnglish) "Only genuine live stories published today appear here." else "لا يعرض النظام أي أخبار وهمية؛ فور نشر أخبار جديدة اليوم ستظهر هنا مباشرة.",
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle
@@ -453,11 +477,11 @@ fun NegmNewsAppRoot(
             composable(NegmRoutes.BREAKING) {
                 val breakingFeed = publishedNews.filter { it.breaking || it.categoryId == "breaking" }
                 ArticleFeedListScreen(
-                    title = "الأخبار العاجلة",
+                    title = strings.breakingNewsTitle,
                     articles = breakingFeed,
                     bookmarkedIds = bookmarkedIds,
-                    emptyTitle = "لا توجد أخبار عاجلة حالياً",
-                    emptySubtitle = "عند نشر أي خبر عاجل سيظهر هنا وفي الشريط المتحرك مباشرة.",
+                    emptyTitle = if (strings.isEnglish) "No breaking alerts right now" else "لا توجد أخبار عاجلة حالياً",
+                    emptySubtitle = if (strings.isEnglish) "Breaking dispatches appear here and on the live ticker immediately." else "عند نشر أي خبر عاجل سيظهر هنا وفي الشريط المتحرك مباشرة.",
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle
@@ -466,11 +490,11 @@ fun NegmNewsAppRoot(
 
             composable(NegmRoutes.POPULAR) {
                 ArticleFeedListScreen(
-                    title = "الأكثر قراءة",
+                    title = strings.mostReadTitle,
                     articles = mostRead,
                     bookmarkedIds = bookmarkedIds,
-                    emptyTitle = "لا توجد قراءات مسجلة بعد",
-                    emptySubtitle = "ستظهر هنا الأخبار الأعلى مشاهدة من القراء.",
+                    emptyTitle = if (strings.isEnglish) "No view counts recorded yet" else "لا توجد قراءات مسجلة بعد",
+                    emptySubtitle = if (strings.isEnglish) "Top viewed stories will appear here automatically." else "ستظهر هنا الأخبار الأعلى مشاهدة من القراء.",
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle
@@ -495,11 +519,11 @@ fun NegmNewsAppRoot(
                     it.categoryId == catId || (catId == "breaking" && it.breaking)
                 }
                 ArticleFeedListScreen(
-                    title = category?.name ?: catId,
+                    title = category?.localizedName(lang) ?: catId,
                     articles = catArticles,
                     bookmarkedIds = bookmarkedIds,
-                    emptyTitle = "لا توجد أخبار في هذا القسم حالياً",
-                    emptySubtitle = "تابع التحديثات أو تصفح الأقسام الأخرى في نجم نيوز.",
+                    emptyTitle = if (strings.isEnglish) "No stories in this section right now" else "لا توجد أخبار في هذا القسم حالياً",
+                    emptySubtitle = if (strings.isEnglish) "Explore other sections or refresh the live wire." else "تابع التحديثات أو تصفح الأقسام الأخرى في نجم نيوز.",
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle
@@ -548,10 +572,13 @@ fun NegmNewsAppRoot(
                         onToggleBookmark = { viewModel.toggleBookmark(it) },
                         onShareArticle = shareArticle,
                         onCopyLink = {
+                            viewModel.recordArticleLinkCopy(it)
                             ShareHelper.copyArticleLink(context, it)
                             viewModel.postStatusMessage("تم نسخ رابط الخبر الدائم")
                         },
                         onSubmitComment = viewModel::submitComment,
+                        onEditComment = viewModel::editComment,
+                        onToggleCommentLike = viewModel::toggleCommentLike,
                         onDeleteComment = viewModel::deleteComment,
                         onOpenArticle = openArticle,
                         onOpenCategory = { navigateSingleTop(NegmRoutes.categoryDetail(it)) },
@@ -619,6 +646,8 @@ fun NegmNewsAppRoot(
                     onComputeCacheSizeBytes = viewModel::computeImageCacheSizeBytes,
                     onClearImageCache = { cb -> viewModel.clearImageCache(cb) },
                     onToggleNotifications = viewModel::setNotificationsEnabled,
+                    onSelectAppLanguage = viewModel::setAppLanguage,
+                    onSendTestRichNotification = viewModel::sendTestRichNotification,
                     onToggleFavoriteCategory = viewModel::toggleFavoriteCategory,
                     onSignOut = { viewModel.signOut(context) },
                     onAuthFeedback = viewModel::postStatusMessage,
@@ -642,9 +671,11 @@ fun NegmNewsAppRoot(
                 AdminDashboardScreen(
                     session = session,
                     allNews = adminAllNews,
+                    categoryAnalytics = categoryAnalytics,
                     breakingItems = adminAllBreaking,
                     categories = categories,
                     contactMessages = adminContactMessages,
+                    allComments = adminAllComments,
                     appSettings = publicSettings,
                     isSyncingToCloud = isSyncingToCloud,
                     onSyncWireToCloud = viewModel::syncWireToFirestore,
@@ -660,6 +691,8 @@ fun NegmNewsAppRoot(
                     onDeleteCategory = viewModel::deleteCategory,
                     onSendNotification = viewModel::sendNotificationBroadcast,
                     onDeleteContactMessage = viewModel::deleteContactMessage,
+                    onModerateCommentStatus = viewModel::moderateCommentStatus,
+                    onDeleteComment = viewModel::deleteComment,
                     onSaveAppSettings = viewModel::updateAppSettings
                 )
             }
@@ -751,12 +784,15 @@ fun NegmNewsAppRoot(
             ) {
                 NegmBrandLogo()
                 Text(
-                    text = "تسجيل الدخول عبر Google",
+                    text = strings.signInWithGoogle,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "التصفح مفتوح بالكامل أونلاين دون قيود. يمنحك تسجيل الدخول الاختياري مزامنة المحفوظات بين أجهزتك، المشاركة بالتعليقات، ودخول لوحة تحكم المالك.",
+                    text = if (strings.isEnglish)
+                        "Live reading & 24/7 streams are completely open. Sign in with Google to sync bookmarks, join comments, and unlock the Owner Dashboard."
+                    else
+                        "التصفح مفتوح بالكامل أونلاين دون قيود. يمنحك تسجيل الدخول الاختياري مزامنة المحفوظات بين أجهزتك، المشاركة بالتعليقات، ودخول لوحة تحكم المالك.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -807,7 +843,7 @@ fun NegmNewsAppRoot(
                                 isSigningInModal = false
                                 showSignInSheet = false
                                 modalAuthMessage = null
-                                viewModel.postStatusMessage("مرحباً بك في NEGM NEWS")
+                                viewModel.postStatusMessage(if (strings.isEnglish) "Welcome to NEGM NEWS" else "مرحباً بك في NEGM NEWS")
                             },
                             onAuthError = { err ->
                                 isSigningInModal = false
@@ -816,7 +852,10 @@ fun NegmNewsAppRoot(
                             onAuthCancelled = { hint ->
                                 isSigningInModal = false
                                 modalAuthMessage = hint
-                                    ?: "لم يكتمل تسجيل الدخول السريع. جرّب «الدخول عبر متصفح Google» بالأسفل."
+                                    ?: (if (strings.isEnglish)
+                                        "Quick Google Sign-In did not complete. Try browser sign-in below."
+                                    else
+                                        "لم يكتمل تسجيل الدخول السريع. جرّب «الدخول عبر متصفح Google» بالأسفل.")
                             }
                         )
                     },
@@ -830,7 +869,7 @@ fun NegmNewsAppRoot(
                     if (isSigningInModal) {
                         CircularProgressIndicator(Modifier.size(20.dp), color = NegmWhite, strokeWidth = 2.dp)
                     } else {
-                        Text("المتابعة بحساب Google", color = NegmWhite, fontWeight = FontWeight.Bold)
+                        Text(strings.signInWithGoogle, color = NegmWhite, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -845,7 +884,7 @@ fun NegmNewsAppRoot(
                                 isSigningInModal = false
                                 showSignInSheet = false
                                 modalAuthMessage = null
-                                viewModel.postStatusMessage("مرحباً بك في NEGM NEWS")
+                                viewModel.postStatusMessage(if (strings.isEnglish) "Welcome to NEGM NEWS" else "مرحباً بك في NEGM NEWS")
                             },
                             onAuthError = { err ->
                                 isSigningInModal = false
@@ -870,7 +909,7 @@ fun NegmNewsAppRoot(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("الدخول عبر متصفح Google (بديل موثق)", fontWeight = FontWeight.SemiBold)
+                    Text(strings.signInWebOAuth, fontWeight = FontWeight.SemiBold)
                 }
 
                 TextButton(
@@ -880,7 +919,7 @@ fun NegmNewsAppRoot(
                     },
                     enabled = !isSigningInModal
                 ) {
-                    Text("المتابعة كزائر الآن", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(strings.continueAsGuest, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -10,29 +10,43 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.AppLanguage
 import com.example.data.local.ImageQualityMode
 import com.example.data.local.UserPreferences
+import com.example.data.model.AppSettings
+import com.example.data.model.ArticleComment
+import com.example.data.model.AuthUserSession
 import com.example.data.model.BreakingNewsItem
+import com.example.data.model.CategoryAnalyticsPoint
 import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
+import com.example.data.model.NewsVideoItem
+import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.RssFeedSource
 import com.example.data.remote.RssWireClient
+import com.example.data.remote.YouTubeVideoFeedSource
 import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.NegmTopAppBar
 import com.example.ui.components.NewsHeroCard
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.screens.AdminNewsEditorScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LiveStreamsScreen
+import com.example.ui.screens.NewsDetailScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.LineSpacingOption
@@ -43,6 +57,7 @@ import com.example.util.NewsNotificationHelper
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuthException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -100,6 +115,7 @@ class ExampleRobolectricTest {
     @Test
     fun `all 20 deep links and app links resolve to expected routes`() {
         assertEquals(NegmRoutes.HOME, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.app/")))
+        assertEquals(NegmRoutes.LIVE, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.app/live")))
         assertEquals(NegmRoutes.LATEST, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.app/latest")))
         assertEquals(NegmRoutes.TODAY, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.app/today")))
         assertEquals(NegmRoutes.BREAKING, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.app/breaking")))
@@ -378,4 +394,368 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_sync_now_btn").assertIsDisplayed()
         composeTestRule.onNodeWithTag("clear_cache_btn").assertIsDisplayed()
     }
+
+    @Test
+    fun `admin dashboard renders category reads and interactions analytics chart`() {
+        val adminSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true
+        )
+        val analytics = listOf(
+            CategoryAnalyticsPoint(
+                categoryId = "tech",
+                categoryName = "التكنولوجيا",
+                articleCount = 4,
+                readsCount = 120L,
+                interactionsCount = 34L,
+                bookmarksCount = 14L,
+                sharesCount = 10L,
+                commentsCount = 6L,
+                linkCopiesCount = 4L
+            ),
+            CategoryAnalyticsPoint(
+                categoryId = "economy",
+                categoryName = "الاقتصاد",
+                articleCount = 3,
+                readsCount = 85L,
+                interactionsCount = 19L,
+                bookmarksCount = 9L,
+                sharesCount = 5L,
+                commentsCount = 3L,
+                linkCopiesCount = 2L
+            )
+        )
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                AdminDashboardScreen(
+                    session = adminSession,
+                    allNews = emptyList(),
+                    categoryAnalytics = analytics,
+                    breakingItems = emptyList(),
+                    categories = DefaultCategories.canonical,
+                    contactMessages = emptyList(),
+                    appSettings = AppSettings(),
+                    isSyncingToCloud = false,
+                    onSyncWireToCloud = {},
+                    onAddNews = {},
+                    onEditNews = {},
+                    onDeleteNews = {},
+                    onChangeStatus = { _, _ -> },
+                    onTogglePinned = {},
+                    onToggleBreaking = {},
+                    onSaveBreakingItem = { _, _, _, _, _ -> },
+                    onDeleteBreakingItem = {},
+                    onSaveCategory = { _, _, _, _ -> },
+                    onDeleteCategory = {},
+                    onSendNotification = { _, _, _, _, _ -> },
+                    onDeleteContactMessage = {},
+                    onSaveAppSettings = { _, _, _ -> }
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasTestTag("admin_category_analytics_chart"))
+        composeTestRule.onNodeWithTag("admin_category_analytics_chart").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("analytics_chart_canvas").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("analytics_metric_filter_reads").performClick()
+        composeTestRule.onNodeWithTag("analytics_selected_category_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("تحليلات القراءات والتفاعلات حسب التصنيف").assertIsDisplayed()
+    }
+
+    @Test
+    fun `admin news editor enables automatic NEGM NEWS watermarking by default`() {
+        val adminSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                AdminNewsEditorScreen(
+                    session = adminSession,
+                    existingArticle = null,
+                    categories = DefaultCategories.canonical,
+                    onProcessImageWatermark = { Result.failure(IllegalStateException("unused")) },
+                    onProcessImageUrlWatermark = { Result.failure(IllegalStateException("unused")) },
+                    onSaveArticle = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+                    onFeedback = {},
+                    onBackAfterSave = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_auto_watermark_switch").assertIsDisplayed().assertIsOn()
+    }
+
+    @Test
+    fun `youtube atom parser and english rss parsing work cleanly`() {
+        val client = RssWireClient()
+        val atomXml = """
+            <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+              <entry>
+                <yt:videoId>dQw4w9WgXcQ</yt:videoId>
+                <title>نشرة أخبار العربية المسائية - بث مباشر</title>
+                <link rel="alternate" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" />
+                <published>2026-12-09T18:00:00+00:00</published>
+                <media:group>
+                  <media:thumbnail url="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" />
+                </media:group>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val videos = client.parseYouTubeAtomFeed(
+            atomXml,
+            YouTubeVideoFeedSource("Al Arabiya", "UCahpxixMCwoANAftn6IxkTg", "ar"),
+            10
+        )
+        assertEquals(1, videos.size)
+        assertEquals("dQw4w9WgXcQ", videos[0].videoId)
+        assertEquals("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0", videos[0].embedUrl)
+
+        val enRssXml = """
+            <rss version="2.0">
+              <channel>
+                <item>
+                  <title>Breaking: Global AI summit opens in Cairo with tech leaders</title>
+                  <link>https://example.com/en-ai</link>
+                  <description>Major artificial intelligence partnerships announced today.</description>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+        val enArticles = client.parseRss(
+            enRssXml,
+            RssFeedSource("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml", "world", "World News", "en"),
+            10
+        )
+        assertEquals(1, enArticles.size)
+        assertEquals("en", enArticles[0].languageCode)
+        assertEquals("tech", enArticles[0].categoryId)
+        assertEquals("Technology", enArticles[0].categoryName)
+        assertTrue(enArticles[0].breaking)
+    }
+
+    @Test
+    fun `notification helper loads fallback bitmap for rich breaking news alerts`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fallbackBmp = requireNotNull(NewsNotificationHelper.loadArticleBitmapOrFallback(context, "")) {
+            "Fallback picture should load cleanly for BigPictureStyle notifications"
+        }
+        assertTrue(fallbackBmp.width > 0 && fallbackBmp.height > 0)
+        fallbackBmp.recycle()
+    }
+
+    @Test
+    fun `news detail screen enables interactive comments replies and likes on live wire articles`() {
+        val nowTs = Timestamp(Date())
+        val wireArticle = NewsArticle(
+            id = "wire_bbc_101",
+            title = "تغطية عاجلة لآخر التطورات الاقتصادية العالمية",
+            summary = "ملخص الخبر",
+            content = "تفاصيل الخبر الكاملة من المصدر الرسمي.",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            sourceName = "BBC Arabic",
+            sourceUrl = "https://www.bbc.com/arabic",
+            isExternalWire = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        val parentComment = ArticleComment(
+            id = "c1",
+            newsId = wireArticle.id,
+            userId = "u_other",
+            authorName = "أحمد علي",
+            text = "تحليل مهم جداً للأوضاع الراهنة.",
+            likesCount = 3L,
+            createdAt = nowTs
+        )
+        val replyComment = ArticleComment(
+            id = "c2",
+            newsId = wireArticle.id,
+            userId = "u_me",
+            authorName = VERIFIED_JOURNALIST_NAME,
+            parentCommentId = "c1",
+            text = "شكراً لمشاركتك ومتابعتك المستمرة.",
+            likesCount = 1L,
+            createdAt = nowTs
+        )
+        val session = AuthUserSession(
+            uid = "u_me",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true
+        )
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                NewsDetailScreen(
+                    article = wireArticle,
+                    relatedArticles = emptyList(),
+                    comments = listOf(parentComment, replyComment),
+                    commentsEnabled = true,
+                    isBookmarked = false,
+                    session = session,
+                    onRecordView = {},
+                    onToggleBookmark = {},
+                    onShareArticle = {},
+                    onCopyLink = {},
+                    onSubmitComment = { _, _, _, cb -> cb() },
+                    onDeleteComment = {},
+                    onOpenArticle = {},
+                    onOpenCategory = {},
+                    onNavigateToLogin = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("news_detail_screen")
+            .performScrollToNode(hasTestTag("detail_comment_input"))
+        composeTestRule.onNodeWithTag("detail_comment_input")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("news_detail_screen")
+            .performScrollToNode(hasTestTag("comment_card_c1"))
+        composeTestRule.onNodeWithTag("comment_like_btn_c1").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("comment_reply_btn_c1").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("comment_card_c2")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `live streams screen renders 24-7 live tv channels and video bulletins`() {
+        val sampleVideo = NewsVideoItem(
+            id = "yt_v123",
+            videoId = "v123",
+            title = "تغطية خاصة: نشرة أخبار الرابعة والعربية مباشر",
+            channelName = "Al Arabiya",
+            channelId = "UCahpxixMCwoANAftn6IxkTg",
+            publishedEpochMs = System.currentTimeMillis(),
+            thumbnailUrl = "",
+            watchUrl = "https://www.youtube.com/watch?v=v123",
+            embedUrl = "https://www.youtube.com/embed/v123?autoplay=1",
+            languageCode = "ar"
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                LiveStreamsScreen(
+                    liveVideos = listOf(sampleVideo),
+                    isLoadingVideos = false,
+                    onRefreshVideos = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("live_streams_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("live_player_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("live_channel_card_alarabiya").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("live_channel_card_alhadath").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("live_tab_videos").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("live_video_item_v123").assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings screen supports arabic-english switcher and rich test notification button`() {
+        var switchedToEn = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(
+                darkTheme = true,
+                fontOption = ArabicFontOption.CAIRO,
+                appLanguage = AppLanguage.EN
+            ) {
+                SettingsScreen(
+                    session = null,
+                    preferences = UserPreferences(appLanguage = AppLanguage.EN),
+                    categories = DefaultCategories.canonical,
+                    isFirebaseConfigured = true,
+                    onToggleDarkTheme = {},
+                    onSelectFontScale = {},
+                    onToggleNotifications = {},
+                    onSelectAppLanguage = { if (it == AppLanguage.EN) switchedToEn = true },
+                    onToggleFavoriteCategory = {},
+                    onSignOut = {},
+                    onAuthFeedback = {},
+                    onNavigate = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen")
+            .performScrollToNode(hasTestTag("language_selector_card"))
+        composeTestRule.onNodeWithTag("language_chip_AR").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("language_chip_EN").assertIsDisplayed().performClick()
+        assertTrue(switchedToEn)
+        composeTestRule.onNodeWithTag("settings_screen")
+            .performScrollToNode(hasTestTag("settings_test_rich_notif_btn"))
+        composeTestRule.onNodeWithTag("settings_test_rich_notif_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun `admin dashboard comments moderation tab lists comments with controls`() {
+        val adminSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true
+        )
+        val comment = ArticleComment(
+            id = "adm_c1",
+            newsId = "wire_1",
+            newsTitle = "خبر عاجل اليوم",
+            authorName = "قارئ مشارك",
+            text = "تعليق تجريبي للإدارة",
+            status = "approved"
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                AdminDashboardScreen(
+                    session = adminSession,
+                    allNews = emptyList(),
+                    breakingItems = emptyList(),
+                    categories = DefaultCategories.canonical,
+                    allComments = listOf(comment),
+                    contactMessages = emptyList(),
+                    appSettings = AppSettings(),
+                    isSyncingToCloud = false,
+                    onSyncWireToCloud = {},
+                    onAddNews = {},
+                    onEditNews = {},
+                    onDeleteNews = {},
+                    onChangeStatus = { _, _ -> },
+                    onTogglePinned = {},
+                    onToggleBreaking = {},
+                    onSaveBreakingItem = { _, _, _, _, _ -> },
+                    onDeleteBreakingItem = {},
+                    onSaveCategory = { _, _, _, _ -> },
+                    onDeleteCategory = {},
+                    onSendNotification = { _, _, _, _, _ -> },
+                    onDeleteContactMessage = {},
+                    onSaveAppSettings = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("التعليقات (1)").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("تعليق تجريبي للإدارة").assertIsDisplayed()
+    }
 }
+

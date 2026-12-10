@@ -23,16 +23,16 @@ class NewsSyncWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val repository = NewsRepository(applicationContext)
-            val wireResult = repository.refreshLiveWireNews()
             val prefsStore = PreferencesStore(applicationContext)
+            val prefs = prefsStore.preferences.first()
+            val repository = NewsRepository(applicationContext)
+            val wireResult = repository.refreshLiveWireNews(prefs.appLanguage)
             if (wireResult.isSuccess) {
                 prefsStore.setLastSyncEpochMs(System.currentTimeMillis())
-                val prefs = prefsStore.preferences.first()
                 if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(applicationContext)) {
-                    val latestArticle = repository.getLatestPublishedArticleOnce()
+                    val latestArticle = repository.getLatestPublishedArticleOnce(prefs.appLanguage)
                     if (latestArticle != null && latestArticle.id != prefs.lastNotifiedArticleId) {
-                        if (NewsNotificationHelper.showLatestNewsNotification(applicationContext, latestArticle)) {
+                        if (NewsNotificationHelper.showLatestNewsNotification(applicationContext, latestArticle, prefs.appLanguage)) {
                             prefsStore.setLastNotifiedArticleId(latestArticle.id)
                         }
                     }

@@ -10,7 +10,6 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import com.example.data.model.ArticleStatus
 import com.example.data.model.BookmarkItem
 import com.example.data.model.NewsArticle
 import com.google.firebase.Timestamp
@@ -38,7 +37,8 @@ data class CachedArticleEntity(
     val pinned: Boolean,
     val status: String,
     val publishedEpochMs: Long,
-    val isExternalWire: Boolean
+    val isExternalWire: Boolean,
+    val languageCode: String = "ar"
 ) {
     fun toDomain(): NewsArticle = NewsArticle(
         id = id,
@@ -61,7 +61,8 @@ data class CachedArticleEntity(
         status = status,
         publishedAt = if (publishedEpochMs > 0L) Timestamp(Date(publishedEpochMs)) else null,
         isExternalWire = isExternalWire,
-        localPublishedEpochMs = publishedEpochMs
+        localPublishedEpochMs = publishedEpochMs,
+        languageCode = languageCode
     )
 
     companion object {
@@ -85,7 +86,8 @@ data class CachedArticleEntity(
             pinned = article.pinned,
             status = article.status,
             publishedEpochMs = article.effectivePublishedMs().takeIf { it > 0L } ?: System.currentTimeMillis(),
-            isExternalWire = article.isExternalWire
+            isExternalWire = article.isExternalWire,
+            languageCode = article.languageCode.ifBlank { "ar" }
         )
     }
 }
@@ -119,13 +121,34 @@ data class LocalBookmarkEntity(
     )
 }
 
+enum class InteractionType {
+    SHARE,
+    COMMENT,
+    BOOKMARK,
+    LINK_COPY
+}
+
+@Entity(tableName = "category_engagement")
+data class CategoryEngagementEntity(
+    @PrimaryKey val categoryId: String,
+    val sharesCount: Long = 0L,
+    val commentsCount: Long = 0L,
+    val bookmarksCount: Long = 0L,
+    val linkCopiesCount: Long = 0L
+) {
+    fun totalInteractions(): Long = sharesCount + commentsCount + bookmarksCount + linkCopiesCount
+}
+
 @Dao
 interface ArticleDao {
     @Query("SELECT * FROM cached_articles WHERE status = 'published' ORDER BY publishedEpochMs DESC")
     fun observePublished(): Flow<List<CachedArticleEntity>>
 
-    @Query("SELECT * FROM cached_articles WHERE status = 'published' ORDER BY publishedEpochMs DESC LIMIT 1")
-    suspend fun getLatestPublishedOnce(): CachedArticleEntity?
+    @Query("SELECT * FROM cached_articles WHERE status = 'published' AND languageCode = :languageCode ORDER BY publishedEpochMs DESC")
+    fun observePublishedByLanguage(languageCode: String): Flow<List<CachedArticleEntity>>
+
+    @Query("SELECT * FROM cached_articles WHERE status = 'published' AND languageCode = :languageCode ORDER BY publishedEpochMs DESC LIMIT 1")
+    suspend fun getLatestPublishedOnce(languageCode: String = "ar"): CachedArticleEntity?
 
     @Query("SELECT * FROM cached_articles WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): CachedArticleEntity?
@@ -135,6 +158,9 @@ interface ArticleDao {
 
     @Query("DELETE FROM cached_articles WHERE isExternalWire = 1")
     suspend fun clearExternalWire()
+
+    @Query("DELETE FROM cached_articles WHERE isExternalWire = 1 AND languageCode = :languageCode")
+    suspend fun clearExternalWireByLanguage(languageCode: String)
 
     @Query("DELETE FROM cached_articles WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -158,14 +184,27 @@ interface BookmarkDao {
     suspend fun deleteByNewsId(newsId: String)
 }
 
+@Dao
+interface CategoryEngagementDao {
+    @Query("SELECT * FROM category_engagement")
+    fun observeAll(): Flow<List<CategoryEngagementEntity>>
+
+    @Query("SELECT * FROM category_engagement WHERE categoryId = :categoryId LIMIT 1")
+    suspend fun getByCategory(categoryId: String): CategoryEngagementEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: CategoryEngagementEntity)
+}
+
 @Database(
-    entities = [CachedArticleEntity::class, LocalBookmarkEntity::class],
-    version = 1,
+    entities = [CachedArticleEntity::class, LocalBookmarkEntity::class, CategoryEngagementEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class NegmDatabase : RoomDatabase() {
     abstract fun articleDao(): ArticleDao
     abstract fun bookmarkDao(): BookmarkDao
+    abstract fun categoryEngagementDao(): CategoryEngagementDao
 
     companion object {
         @Volatile

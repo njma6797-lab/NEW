@@ -15,16 +15,32 @@ import kotlinx.coroutines.flow.map
 
 private val Context.negmDataStore by preferencesDataStore(name = "negm_news_prefs")
 
-enum class ImageQualityMode(val label: String, val subtitle: String, val maxTargetPx: Int) {
-    HIGH("عالية HD", "أعلى دقة أصلية مع تحسين مصادر الوكالات", 0),
-    BALANCED("متوازنة", "جودة واضحة مع استهلاك معتدل للبيانات", 960),
-    DATA_SAVER("توفير البيانات", "تحميل أسرع وحجم أقل للصور", 560);
+enum class AppLanguage(val code: String, val label: String, val nativeName: String) {
+    AR("ar", "العربية (RTL)", "العربية"),
+    EN("en", "English (LTR)", "English");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) || it.name.equals(code, ignoreCase = true) } ?: AR
+    }
+}
+
+enum class ImageQualityMode(val label: String, val labelEn: String, val subtitle: String, val subtitleEn: String, val maxTargetPx: Int) {
+    HIGH("عالية HD", "High HD", "أعلى دقة أصلية مع تحسين مصادر الوكالات", "Highest original clarity with agency CDN boost", 0),
+    BALANCED("متوازنة", "Balanced", "جودة واضحة مع استهلاك معتدل للبيانات", "Crisp quality with moderate data usage", 960),
+    DATA_SAVER("توفير البيانات", "Data Saver", "تحميل أسرع وحجم أقل للصور", "Faster loads and lower data consumption", 560);
 
     companion object {
         fun fromName(name: String?): ImageQualityMode =
             entries.firstOrNull { it.name == name } ?: HIGH
     }
 }
+
+fun ImageQualityMode.localizedLabel(language: AppLanguage): String =
+    if (language == AppLanguage.EN) labelEn else label
+
+fun ImageQualityMode.localizedSubtitle(language: AppLanguage): String =
+    if (language == AppLanguage.EN) subtitleEn else subtitle
 
 data class UserPreferences(
     val darkTheme: Boolean = true,
@@ -40,7 +56,8 @@ data class UserPreferences(
     val notificationPermissionPrompted: Boolean = false,
     val lastNotifiedArticleId: String = "",
     val subscribedTopics: Set<String> = setOf("breaking_news"),
-    val languageLabel: String = "العربية (RTL)",
+    val appLanguage: AppLanguage = AppLanguage.AR,
+    val languageLabel: String = appLanguage.label,
     val liveWireFeedsEnabled: Boolean = true,
     val lastSyncEpochMs: Long = 0L
 )
@@ -61,11 +78,13 @@ class PreferencesStore(private val context: Context) {
         val NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")
         val LAST_NOTIFIED_ARTICLE_ID = stringPreferencesKey("last_notified_article_id")
         val SUBSCRIBED_TOPICS = stringSetPreferencesKey("subscribed_topics")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val LIVE_WIRE_ENABLED = booleanPreferencesKey("live_wire_enabled")
         val LAST_SYNC_EPOCH_MS = longPreferencesKey("last_sync_epoch_ms")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
+        val lang = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE])
         UserPreferences(
             darkTheme = prefs[Keys.DARK_THEME] ?: true,
             amoledBlack = prefs[Keys.AMOLED_BLACK] ?: false,
@@ -80,6 +99,8 @@ class PreferencesStore(private val context: Context) {
             notificationPermissionPrompted = prefs[Keys.NOTIFICATION_PERMISSION_PROMPTED] ?: false,
             lastNotifiedArticleId = prefs[Keys.LAST_NOTIFIED_ARTICLE_ID] ?: "",
             subscribedTopics = prefs[Keys.SUBSCRIBED_TOPICS] ?: setOf("breaking_news"),
+            appLanguage = lang,
+            languageLabel = lang.label,
             liveWireFeedsEnabled = prefs[Keys.LIVE_WIRE_ENABLED] ?: true,
             lastSyncEpochMs = prefs[Keys.LAST_SYNC_EPOCH_MS] ?: 0L
         )
@@ -115,6 +136,10 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setAutoSyncEnabled(enabled: Boolean) {
         context.negmDataStore.edit { it[Keys.AUTO_SYNC_ENABLED] = enabled }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        context.negmDataStore.edit { it[Keys.APP_LANGUAGE] = language.code }
     }
 
     suspend fun toggleFavoriteCategory(categoryId: String) {

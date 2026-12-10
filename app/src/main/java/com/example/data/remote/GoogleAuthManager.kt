@@ -296,9 +296,11 @@ object GoogleAuthManager {
         return m.contains("certificate hash") ||
             m.contains("بصمة توقيع") ||
             m.contains("sha-1") ||
+            m.contains("sha-256") ||
             m.contains("10:") ||
             m.contains("developer") ||
-            m.contains("authorized")
+            m.contains("authorized") ||
+            m.contains("invalid_cert_hash")
     }
 
     fun isApkSigningShaMismatch(context: Context): Boolean {
@@ -349,8 +351,9 @@ object GoogleAuthManager {
         val msg = error.localizedMessage.orEmpty()
         return when {
             msg.contains("package certificate hash", ignoreCase = true) ||
-                msg.contains("INVALID_CERT_HASH", ignoreCase = true) ->
-                "بصمة توقيع هذه النسخة (SHA-1) غير مضافة في Firebase Console لحزمة ${BuildConfigPackageNote}. انسخ البصمة الظاهرة بالأسفل وأضفها في إعدادات مشروع Firebase ليعمل الدخول مباشرة."
+                msg.contains("INVALID_CERT_HASH", ignoreCase = true) ||
+                msg.contains("DEVELOPER_ERROR", ignoreCase = true) ->
+                "بصمة توقيع هذه النسخة (SHA-1 / SHA-256) غير مسجلة في Firebase Console لحزمة $BuildConfigPackageNote. انسخ البصمتين أدناه وأضفهما في إعدادات مشروع Firebase ليعمل الدخول مباشرة."
             code == "ERROR_NETWORK_REQUEST_FAILED" || msg.contains("network", ignoreCase = true) ->
                 "تعذر الاتصال بخوادم المصادقة. تأكد من اتصالك بالإنترنت ثم أعد المحاولة."
             code == "ERROR_OPERATION_NOT_ALLOWED" ->

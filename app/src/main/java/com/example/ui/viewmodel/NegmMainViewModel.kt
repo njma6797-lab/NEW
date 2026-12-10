@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
+import com.example.data.local.AppLanguage
 import com.example.data.local.ImageQualityMode
+import com.example.data.local.InteractionType
 import com.example.data.local.PreferencesStore
 import com.example.data.local.UserPreferences
 import com.example.data.model.AppNotification
@@ -15,10 +17,13 @@ import com.example.data.model.ArticleStatus
 import com.example.data.model.AuthUserSession
 import com.example.data.model.BookmarkItem
 import com.example.data.model.BreakingNewsItem
+import com.example.data.model.CategoryAnalyticsPoint
 import com.example.data.model.ContactMessage
 import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
+import com.example.data.model.NewsVideoItem
+import com.example.data.model.localizedName
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.repository.NewsRepository
@@ -38,6 +43,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -73,14 +81,26 @@ class NegmMainViewModel @JvmOverloads constructor(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _liveVideos = MutableStateFlow<List<NewsVideoItem>>(emptyList())
+    val liveVideos: StateFlow<List<NewsVideoItem>> = _liveVideos.asStateFlow()
+
+    private val _isLoadingVideos = MutableStateFlow(false)
+    val isLoadingVideos: StateFlow<Boolean> = _isLoadingVideos.asStateFlow()
+
     val isFirebaseConfigured: Boolean
         get() = newsRepository.isFirebaseConfigured
 
     val preferences: StateFlow<UserPreferences> = preferencesStore.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UserPreferences())
 
-    val publishedNews: StateFlow<List<NewsArticle>> = _pageLimit
-        .flatMapLatest { limit -> newsRepository.observePublishedNews(limit) }
+    private val activeLanguageFlow = preferences
+        .map { it.appLanguage }
+        .distinctUntilChanged()
+
+    val publishedNews: StateFlow<List<NewsArticle>> = combine(_pageLimit, activeLanguageFlow) { limit, lang ->
+        limit to lang
+    }
+        .flatMapLatest { (limit, lang) -> newsRepository.observePublishedNews(limit, lang) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val todayTop50News: StateFlow<List<NewsArticle>> = publishedNews
@@ -133,12 +153,55 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val adminAllComments: StateFlow<List<ArticleComment>> = _session
+        .flatMapLatest { s ->
+            if (s?.isAdminVerified == true) newsRepository.observeAllCommentsForAdmin()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val categoryAnalytics: StateFlow<List<CategoryAnalyticsPoint>> = combine(
+        categories,
+        adminAllNews,
+        publishedNews,
+        bookmarks,
+        newsRepository.observeCategoryEngagements()
+    ) { cats, adminArticles, pubArticles, userBookmarks, engagements ->
+        val mergedArticles = (adminArticles + pubArticles).distinctBy { it.id }
+        val engagementByCat = engagements.associateBy { it.categoryId }
+
+        cats.map { cat ->
+            val catArticles = mergedArticles.filter {
+                it.categoryId == cat.id || (cat.id == "breaking" && it.breaking)
+            }
+            val reads = catArticles.sumOf { it.viewsCount }
+            val engagement = engagementByCat[cat.id]
+            val activeBookmarksCount = userBookmarks.count { it.categoryId == cat.id }.toLong()
+            val bookmarksTotal = maxOf(engagement?.bookmarksCount ?: 0L, activeBookmarksCount)
+            val sharesTotal = engagement?.sharesCount ?: 0L
+            val commentsTotal = engagement?.commentsCount ?: 0L
+            val linkCopiesTotal = engagement?.linkCopiesCount ?: 0L
+            CategoryAnalyticsPoint(
+                categoryId = cat.id,
+                categoryName = cat.localizedName(preferences.value.appLanguage),
+                articleCount = catArticles.size,
+                readsCount = reads,
+                interactionsCount = bookmarksTotal + sharesTotal + commentsTotal + linkCopiesTotal,
+                bookmarksCount = bookmarksTotal,
+                sharesCount = sharesTotal,
+                commentsCount = commentsTotal,
+                linkCopiesCount = linkCopiesTotal
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     private var authListener: FirebaseAuth.AuthStateListener? = null
 
     init {
         attachAuthListener()
         NewsSyncScheduler.schedulePeriodicSync(getApplication())
         refreshNewsFeed()
+        refreshLiveVideos()
         startFifteenMinuteAutoRefreshLoop()
     }
 
@@ -153,29 +216,54 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    private suspend fun performOnlineRefresh(showSpinner: Boolean, notifyOnDone: Boolean = false) {
+    private suspend fun performOnlineRefresh(
+        showSpinner: Boolean,
+        notifyOnDone: Boolean = false,
+        languageOverride: AppLanguage? = null
+    ) {
         if (showSpinner) _isRefreshing.value = true
-        val res = newsRepository.refreshLiveWireNews()
+        val prefs = preferencesStore.preferences.first()
+        val lang = languageOverride ?: prefs.appLanguage
+        val res = newsRepository.refreshLiveWireNews(lang)
         res.onSuccess { count ->
             preferencesStore.setLastSyncEpochMs(System.currentTimeMillis())
-            val prefs = preferences.value
             if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
-                val latest = newsRepository.getLatestPublishedArticleOnce()
+                val latest = newsRepository.getLatestPublishedArticleOnce(lang)
                 if (latest != null && latest.id != prefs.lastNotifiedArticleId) {
-                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest)) {
+                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest, lang)) {
                         preferencesStore.setLastNotifiedArticleId(latest.id)
                     }
                 }
             }
             if (notifyOnDone) {
-                _statusMessage.value = "تم تحديث $count خبرًا من المصادر الرسمية الحية"
+                _statusMessage.value = if (lang == AppLanguage.EN) {
+                    "Synced $count verified articles from live agencies"
+                } else {
+                    "تم تحديث $count خبرًا من المصادر الرسمية الحية"
+                }
             }
         }.onFailure {
             if (notifyOnDone) {
-                _statusMessage.value = "تعذر الاتصال بالمصادر الحية حالياً"
+                _statusMessage.value = if (lang == AppLanguage.EN) {
+                    "Unable to reach live agencies right now"
+                } else {
+                    "تعذر الاتصال بالمصادر الحية حالياً"
+                }
             }
         }
         if (showSpinner) _isRefreshing.value = false
+    }
+
+    fun refreshLiveVideos(languageOverride: AppLanguage? = null) {
+        viewModelScope.launch {
+            _isLoadingVideos.value = true
+            val lang = languageOverride ?: preferences.value.appLanguage
+            newsRepository.fetchLiveVideoBulletins(lang)
+                .onSuccess { videos ->
+                    if (videos.isNotEmpty()) _liveVideos.value = videos
+                }
+            _isLoadingVideos.value = false
+        }
     }
 
     private fun attachAuthListener() {
@@ -209,6 +297,7 @@ class NegmMainViewModel @JvmOverloads constructor(
     fun refreshNewsFeed(notifyOnDone: Boolean = false) {
         viewModelScope.launch {
             performOnlineRefresh(showSpinner = true, notifyOnDone = notifyOnDone)
+            refreshLiveVideos()
         }
     }
 
@@ -254,11 +343,26 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
+    fun recordArticleShare(article: NewsArticle) {
+        viewModelScope.launch {
+            newsRepository.recordCategoryInteraction(article.categoryId, InteractionType.SHARE)
+        }
+    }
+
+    fun recordArticleLinkCopy(article: NewsArticle) {
+        viewModelScope.launch {
+            newsRepository.recordCategoryInteraction(article.categoryId, InteractionType.LINK_COPY)
+        }
+    }
+
     fun toggleBookmark(article: NewsArticle, listName: String = "المفضلة") {
         viewModelScope.launch {
             val exists = bookmarks.value.any { it.newsId == article.id }
             val result = userRepository.toggleBookmark(article, exists, listName)
             result.onSuccess { saved ->
+                if (saved) {
+                    newsRepository.recordCategoryInteraction(article.categoryId, InteractionType.BOOKMARK)
+                }
                 _statusMessage.value = if (saved) "تم حفظ الخبر في $listName" else "تمت إزالة الخبر من المحفوظات"
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "تعذر تحديث المحفوظات"
@@ -266,14 +370,131 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun submitComment(newsId: String, text: String, onDone: () -> Unit) {
+    fun submitComment(
+        newsId: String,
+        text: String,
+        parentCommentId: String = "",
+        onDone: () -> Unit
+    ) {
         viewModelScope.launch {
-            val result = newsRepository.addComment(newsId, text)
+            val matched = (publishedNews.value + adminAllNews.value).firstOrNull { it.id == newsId }
+            val result = newsRepository.addComment(
+                newsId = newsId,
+                newsTitle = matched?.title.orEmpty(),
+                categoryId = matched?.categoryId.orEmpty(),
+                text = text,
+                parentCommentId = parentCommentId
+            )
             result.onSuccess {
-                _statusMessage.value = "تم نشر تعليقك بنجاح"
+                val categoryId = matched?.categoryId.orEmpty()
+                if (categoryId.isNotBlank()) {
+                    newsRepository.recordCategoryInteraction(categoryId, InteractionType.COMMENT)
+                }
+                val isEn = preferences.value.appLanguage == AppLanguage.EN
+                _statusMessage.value = if (isEn) "Your comment was published" else "تم نشر تعليقك بنجاح"
                 onDone()
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "تعذر نشر التعليق"
+            }
+        }
+    }
+
+    fun editComment(commentId: String, newText: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            newsRepository.editComment(commentId, newText)
+                .onSuccess {
+                    val isEn = preferences.value.appLanguage == AppLanguage.EN
+                    _statusMessage.value = if (isEn) "Comment updated" else "تم تحديث التعليق"
+                    onDone()
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "تعذر تحديث التعليق"
+                }
+        }
+    }
+
+    fun toggleCommentLike(commentId: String) {
+        viewModelScope.launch {
+            newsRepository.toggleCommentLike(commentId)
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "سجّل الدخول للإعجاب بالتعليق"
+                }
+        }
+    }
+
+    fun moderateCommentStatus(commentId: String, status: String) {
+        viewModelScope.launch {
+            newsRepository.moderateCommentStatus(commentId, status)
+                .onSuccess {
+                    val isEn = preferences.value.appLanguage == AppLanguage.EN
+                    _statusMessage.value = if (status == "approved") {
+                        if (isEn) "Comment approved" else "تم اعتماد التعليق ونشره"
+                    } else {
+                        if (isEn) "Comment hidden" else "تم إخفاء التعليق"
+                    }
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "تعذر تحديث حالة التعليق"
+                }
+        }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            preferencesStore.setAppLanguage(language)
+            _statusMessage.value = if (language == AppLanguage.EN) {
+                "Switched to English (LTR) — updating news feed..."
+            } else {
+                "تم التحويل إلى العربية (RTL) — جاري تحديث الأخبار..."
+            }
+            performOnlineRefresh(showSpinner = true, notifyOnDone = false, languageOverride = language)
+            refreshLiveVideos(languageOverride = language)
+        }
+    }
+
+    fun sendTestRichNotification() {
+        viewModelScope.launch {
+            val lang = preferences.value.appLanguage
+            val app = getApplication<Application>()
+            if (!NewsNotificationHelper.hasNotificationPermission(app)) {
+                _statusMessage.value = if (lang == AppLanguage.EN) {
+                    "Please grant notification permission first."
+                } else {
+                    "يرجى السماح بإذن الإشعارات أولاً."
+                }
+                return@launch
+            }
+            val article = publishedNews.value.firstOrNull { it.imageUrl.startsWith("http") }
+                ?: publishedNews.value.firstOrNull()
+                ?: newsRepository.getLatestPublishedArticleOnce(lang)
+                ?: NewsArticle(
+                    id = "breaking_live_preview",
+                    title = if (lang == AppLanguage.EN) {
+                        "NEGM NEWS Live Desk: 24/7 Breaking Coverage Active"
+                    } else {
+                        "تغطية عاجلة من غرفة أخبار نجم نيوز: البث الإخباري يعمل على مدار الساعة"
+                    },
+                    summary = if (lang == AppLanguage.EN) {
+                        "Live headlines, breaking ticker, and instant photo alerts every 15 minutes."
+                    } else {
+                        "تصلك أخبار الساعة العاجلة بالصور الكاملة والتنبيهات الفورية كل 15 دقيقة."
+                    },
+                    categoryId = "breaking",
+                    categoryName = if (lang == AppLanguage.EN) "Breaking News" else "الأخبار العاجلة",
+                    sourceName = "NEGM NEWS",
+                    breaking = true,
+                    languageCode = lang.code
+                )
+            val shown = NewsNotificationHelper.showLatestNewsNotification(
+                context = app,
+                article = article.copy(breaking = true),
+                language = lang,
+                forceBreakingLabel = true
+            )
+            _statusMessage.value = if (shown) {
+                if (lang == AppLanguage.EN) "Breaking picture notification sent" else "تم إرسال إشعار خبر عاجل بالصورة"
+            } else {
+                if (lang == AppLanguage.EN) "Notification blocked by system settings" else "تعذر إرسال الإشعار من إعدادات النظام"
             }
         }
     }
@@ -357,11 +578,12 @@ class NegmMainViewModel @JvmOverloads constructor(
             preferencesStore.setNotificationsEnabled(enabled)
             userRepository.updateTopicSubscription("breaking_news", enabled)
             if (enabled) {
+                val lang = preferences.value.appLanguage
                 NewsNotificationHelper.ensureLatestChannel(getApplication())
                 NewsSyncScheduler.schedulePeriodicSync(getApplication())
-                val latest = publishedNews.value.firstOrNull() ?: newsRepository.getLatestPublishedArticleOnce()
+                val latest = publishedNews.value.firstOrNull() ?: newsRepository.getLatestPublishedArticleOnce(lang)
                 if (latest != null && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
-                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest)) {
+                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest, lang)) {
                         preferencesStore.setLastNotifiedArticleId(latest.id)
                     }
                 }
@@ -455,6 +677,8 @@ class NegmMainViewModel @JvmOverloads constructor(
         status: ArticleStatus,
         scheduledEpochMs: Long?,
         preserveExistingPublishDate: Boolean,
+        remoteImageUrlDraft: String = "",
+        autoWatermarkOnPublish: Boolean = true,
         onComplete: (String?) -> Unit
     ) {
         viewModelScope.launch {
@@ -462,10 +686,29 @@ class NegmMainViewModel @JvmOverloads constructor(
             var finalOrigUrl = existingOriginalUrl
             var storageWarning = false
 
-            if (processedCover != null) {
+            var effectiveCover = processedCover
+            val candidateUrl = remoteImageUrlDraft.trim().ifBlank { existingImageUrl.trim() }
+            if (effectiveCover == null &&
+                autoWatermarkOnPublish &&
+                candidateUrl.startsWith("http") &&
+                !candidateUrl.contains("news_images%2Fwatermarked") &&
+                !candidateUrl.contains("wm_")
+            ) {
+                val autoResult = newsRepository.processImageUrlWithWatermark(candidateUrl)
+                autoResult.onSuccess {
+                    effectiveCover = it
+                }.onFailure {
+                    if (finalImageUrl.isBlank() && remoteImageUrlDraft.trim().startsWith("http")) {
+                        finalImageUrl = remoteImageUrlDraft.trim()
+                        finalOrigUrl = remoteImageUrlDraft.trim()
+                    }
+                }
+            }
+
+            effectiveCover?.let { cover ->
                 val outcome = newsRepository.uploadProcessedImages(
-                    watermarkedFile = processedCover.watermarkedFile,
-                    originalFile = processedCover.originalFile
+                    watermarkedFile = cover.watermarkedFile,
+                    originalFile = cover.originalFile
                 )
                 finalImageUrl = outcome.watermarkedUrl
                 finalOrigUrl = outcome.originalUrl
@@ -474,11 +717,32 @@ class NegmMainViewModel @JvmOverloads constructor(
                 }
             }
 
+            val finalExistingAdditional = if (autoWatermarkOnPublish) {
+                val watermarkedExisting = mutableListOf<String>()
+                for (url in existingAdditionalUrls) {
+                    if (url.startsWith("http") && !url.contains("news_images%2Fwatermarked") && !url.contains("wm_")) {
+                        val processedExtra = newsRepository.processImageUrlWithWatermark(url).getOrNull()
+                        if (processedExtra != null) {
+                            val (uploaded, ok) = newsRepository.uploadProcessedGalleryImages(listOf(processedExtra))
+                            if (!ok) storageWarning = true
+                            watermarkedExisting.addAll(uploaded)
+                        } else {
+                            watermarkedExisting.add(url)
+                        }
+                    } else {
+                        watermarkedExisting.add(url)
+                    }
+                }
+                watermarkedExisting
+            } else {
+                existingAdditionalUrls
+            }
+
             val (uploadedExtras, extrasOk) = newsRepository.uploadProcessedGalleryImages(processedAdditionalImages)
             if (processedAdditionalImages.isNotEmpty() && !extrasOk) {
                 storageWarning = true
             }
-            val finalAdditionalImages = (existingAdditionalUrls + uploadedExtras).distinct().take(10)
+            val finalAdditionalImages = (finalExistingAdditional + uploadedExtras).distinct().take(10)
 
             val tags = tagsCsv.split(",", "،").map { it.trim() }.filter { it.isNotBlank() }
             val result = newsRepository.saveArticle(
@@ -591,10 +855,16 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun deleteComment(newsId: String, commentId: String) {
+    fun deleteComment(commentId: String) {
         viewModelScope.launch {
-            newsRepository.deleteComment(newsId, commentId)
-                .onSuccess { _statusMessage.value = "تم حذف التعليق" }
+            newsRepository.deleteArticleComment(commentId)
+                .onSuccess {
+                    val isEn = preferences.value.appLanguage == AppLanguage.EN
+                    _statusMessage.value = if (isEn) "Comment deleted" else "تم حذف التعليق"
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "تعذر حذف التعليق"
+                }
         }
     }
 

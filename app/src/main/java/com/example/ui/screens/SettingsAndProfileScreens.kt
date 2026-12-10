@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Policy
@@ -91,12 +92,16 @@ import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.local.AppLanguage
 import com.example.data.local.ImageQualityMode
 import com.example.data.local.UserPreferences
+import com.example.data.local.localizedLabel
+import com.example.data.local.localizedSubtitle
 import com.example.data.model.AuthUserSession
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.NegmBrandLogo
@@ -106,6 +111,8 @@ import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
@@ -134,6 +141,8 @@ fun SettingsScreen(
     onComputeCacheSizeBytes: () -> Long = { 0L },
     onClearImageCache: (onCleared: () -> Unit) -> Unit = { it() },
     onToggleNotifications: (Boolean) -> Unit,
+    onSelectAppLanguage: (AppLanguage) -> Unit = {},
+    onSendTestRichNotification: () -> Unit = {},
     onToggleFavoriteCategory: (String) -> Unit,
     onSignOut: () -> Unit,
     onAuthFeedback: (String) -> Unit,
@@ -141,6 +150,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     var isSigningIn by remember { mutableStateOf(false) }
     var localAuthMessage by remember { mutableStateOf<String?>(null) }
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
@@ -184,7 +195,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "حساب القارئ والمزامنة السحابية",
+                                text = if (strings.isEnglish) "Reader Account & Cloud Sync" else "حساب القارئ والمزامنة السحابية",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -204,7 +215,11 @@ fun SettingsScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = if (isFirebaseConfigured) "السحابة نشطة" else "تصفح مباشر",
+                                        text = if (isFirebaseConfigured) {
+                                            if (strings.isEnglish) "Cloud Active" else "السحابة نشطة"
+                                        } else {
+                                            if (strings.isEnglish) "Direct Wire" else "تصفح مباشر"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isFirebaseConfigured) NegmLiveEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Bold
@@ -215,7 +230,10 @@ fun SettingsScreen(
 
                         if (session == null) {
                             Text(
-                                text = "يمكنك قراءة كافة الأخبار أونلاين دون تسجيل دخول. سجل الدخول اختيارياً بحساب Google لمزامنة محفوظاتك، التعليقات، أو فتح لوحة تحكم المالك.",
+                                text = if (strings.isEnglish)
+                                    "All live stories and TV streams are open without sign-in. Sign in with Google to sync bookmarks, comment & reply, or open the Owner Dashboard."
+                                else
+                                    "يمكنك قراءة كافة الأخبار أونلاين دون تسجيل دخول. سجل الدخول اختيارياً بحساب Google لمزامنة محفوظاتك، التعليقات، أو فتح لوحة تحكم المالك.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -288,7 +306,7 @@ fun SettingsScreen(
                                 if (isSigningIn) {
                                     CircularProgressIndicator(Modifier.size(20.dp), color = NegmWhite, strokeWidth = 2.dp)
                                 } else {
-                                    Text("تسجيل الدخول عبر Google", color = NegmWhite, fontWeight = FontWeight.Bold)
+                                    Text(strings.signInWithGoogle, color = NegmWhite, fontWeight = FontWeight.Bold)
                                 }
                             }
                             OutlinedButton(
@@ -301,7 +319,7 @@ fun SettingsScreen(
                                         onAuthSuccess = {
                                             isSigningIn = false
                                             localAuthMessage = null
-                                            onAuthFeedback("تم تسجيل الدخول بنجاح — مرحباً بك في NEGM NEWS")
+                                            onAuthFeedback(if (strings.isEnglish) "Signed in successfully" else "تم تسجيل الدخول بنجاح — مرحباً بك في NEGM NEWS")
                                         },
                                         onAuthError = { err ->
                                             isSigningIn = false
@@ -327,7 +345,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text("الدخول عبر متصفح Google (بديل موثق)", fontWeight = FontWeight.SemiBold)
+                                Text(strings.signInWebOAuth, fontWeight = FontWeight.SemiBold)
                             }
                         } else {
                             Row(
@@ -368,14 +386,14 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    if (session.isAdminVerified) {
+                                if (session.isAdminVerified) {
                                         Spacer(Modifier.height(4.dp))
                                         Surface(
                                             color = NegmLiveEmerald.copy(alpha = 0.2f),
                                             shape = RoundedCornerShape(6.dp)
                                         ) {
                                             Text(
-                                                text = "المالك والمسؤول الموثق",
+                                                text = strings.verifiedOwnerTag,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = NegmLiveEmerald,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -383,7 +401,7 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "الملف الشخصي")
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = strings.profileTitle)
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -391,7 +409,7 @@ fun SettingsScreen(
                                     onClick = { onNavigate(NegmRoutes.PROFILE) },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("الملف الشخصي")
+                                    Text(strings.profileTitle)
                                 }
                                 OutlinedButton(
                                     onClick = onSignOut,
@@ -401,9 +419,74 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("تسجيل الخروج")
+                                    Text(strings.signOut)
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Interactive App & News Language Switcher Card (Arabic RTL <-> English LTR)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("language_selector_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Language, contentDescription = null, tint = NegmCrimson)
+                            Column {
+                                Text(
+                                    text = strings.languageSectionTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = strings.languageSectionSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = preferences.appLanguage == AppLanguage.AR,
+                                onClick = { onSelectAppLanguage(AppLanguage.AR) },
+                                label = { Text(strings.arabicOptionLabel) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("language_chip_AR")
+                            )
+                            FilterChip(
+                                selected = preferences.appLanguage == AppLanguage.EN,
+                                onClick = { onSelectAppLanguage(AppLanguage.EN) },
+                                label = { Text(strings.englishOptionLabel) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("language_chip_EN")
+                            )
                         }
                     }
                 }
@@ -434,13 +517,16 @@ fun SettingsScreen(
                                 Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(28.dp))
                                 Column {
                                     Text(
-                                        text = "لوحة تحكم المالك",
+                                        text = strings.adminDashboardTitle,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = NegmWhite
                                     )
                                     Text(
-                                        text = "إدارة الأخبار، العلامة المائية، العاجل، والإشعارات",
+                                        text = if (strings.isEnglish)
+                                            "News, watermarking, breaking ticker, comments & analytics"
+                                        else
+                                            "إدارة الأخبار، التعليقات، العلامة المائية، العاجل، والإحصائيات",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NegmWhite.copy(alpha = 0.9f)
                                     )
@@ -454,7 +540,10 @@ fun SettingsScreen(
 
             // 2. Reading & Arabic Font Studio
             item {
-                SectionHeaderRow(title = "استوديو القراءة والخطوط", badge = preferences.fontStyle.arabicName)
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Reading & Font Studio" else "استوديو القراءة والخطوط",
+                    badge = preferences.fontStyle.arabicName
+                )
                 Spacer(Modifier.height(6.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -733,7 +822,9 @@ fun SettingsScreen(
 
             // 3. Image Quality, Online Sync & Cache Control
             item {
-                SectionHeaderRow(title = "جودة الصور والمزامنة أونلاين")
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Media Quality, Sync & Alerts" else "جودة الصور، المزامنة والإشعارات"
+                )
                 Spacer(Modifier.height(6.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -745,9 +836,12 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.HighQuality, contentDescription = null, tint = NegmCrimson)
                                 Column {
-                                    Text("دقة وجودة عرض الصور", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = preferences.imageQuality.subtitle,
+                                        if (strings.isEnglish) "Image Resolution Mode" else "دقة وجودة عرض الصور",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = preferences.imageQuality.localizedSubtitle(lang),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -758,7 +852,7 @@ fun SettingsScreen(
                                     FilterChip(
                                         selected = preferences.imageQuality == mode,
                                         onClick = { onSelectImageQuality(mode) },
-                                        label = { Text(mode.label) },
+                                        label = { Text(mode.localizedLabel(lang)) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = NegmCrimson,
                                             selectedLabelColor = NegmWhite
@@ -784,11 +878,17 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Default.Sync, contentDescription = null, tint = NegmLiveEmerald)
                                 Column {
-                                    Text("المزامنة التلقائية كل 15 دقيقة", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        if (strings.isEnglish) "Auto-Sync Every 15 Minutes" else "المزامنة التلقائية كل 15 دقيقة",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
                                     val lastSyncText = if (preferences.lastSyncEpochMs > 0L) {
-                                        "آخر تحديث: ${DateFormatters.formatRelativeArabic(preferences.lastSyncEpochMs)}"
+                                        if (strings.isEnglish)
+                                            "Last sync: ${DateFormatters.formatRelative(preferences.lastSyncEpochMs, lang)}"
+                                        else
+                                            "آخر تحديث: ${DateFormatters.formatRelative(preferences.lastSyncEpochMs, lang)}"
                                     } else {
-                                        "جلب أخبار الواقع والوكالات تلقائياً"
+                                        strings.syncEvery15MinSubtitle
                                     }
                                     Text(
                                         text = lastSyncText,
@@ -815,11 +915,15 @@ fun SettingsScreen(
                             if (isRefreshing) {
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NegmCrimson)
                                 Spacer(Modifier.width(8.dp))
-                                Text("جاري جلب أحدث الأخبار...")
+                                Text(strings.refreshing)
                             } else {
                                 Icon(Icons.Default.Refresh, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("مزامنة الأخبار والصور عالية الدقة الآن", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (strings.isEnglish) "Sync News & HD Photos Now" else "مزامنة الأخبار والصور عالية الدقة الآن",
+                                    color = NegmCrimson,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
 
@@ -838,9 +942,15 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Default.CleaningServices, contentDescription = null, tint = NegmCrimson)
                                 Column {
-                                    Text("ذاكرة الصور المؤقتة", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "المساحة المستخدمة: ${formatSizeMb(cacheSizeBytes)}",
+                                        if (strings.isEnglish) "Image Cache Storage" else "ذاكرة الصور المؤقتة",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = if (strings.isEnglish)
+                                            "Used: ${formatSizeMb(cacheSizeBytes, true)}"
+                                        else
+                                            "المساحة المستخدمة: ${formatSizeMb(cacheSizeBytes, false)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -855,7 +965,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.testTag("clear_cache_btn")
                             ) {
-                                Text("مسح الكاش")
+                                Text(if (strings.isEnglish) "Clear Cache" else "مسح الكاش")
                             }
                         }
 
@@ -868,7 +978,10 @@ fun SettingsScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.Notifications, contentDescription = null, tint = NegmCrimson)
-                                Text("تنبيهات الأخبار العاجلة", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    if (strings.isEnglish) "Breaking News Picture Alerts" else "تنبيهات الأخبار العاجلة بالصور",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
                             }
                             Switch(
                                 checked = preferences.notificationsEnabled,
@@ -888,6 +1001,29 @@ fun SettingsScreen(
                             )
                         }
 
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onSendTestRichNotification()
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_test_rich_notif_btn")
+                        ) {
+                            Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.testRichNotificationBtn, color = NegmCrimson, fontWeight = FontWeight.Bold)
+                        }
+
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
                         Row(
@@ -897,9 +1033,13 @@ fun SettingsScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.Language, contentDescription = null, tint = NegmCrimson)
-                                Text("اللغة والاتجاه", style = MaterialTheme.typography.titleSmall)
+                                Text(strings.languageSectionTitle, style = MaterialTheme.typography.titleSmall)
                             }
-                            Text(preferences.languageLabel, style = MaterialTheme.typography.labelLarge, color = NegmCrimson)
+                            Text(
+                                text = if (lang == AppLanguage.EN) strings.englishOptionLabel else strings.arabicOptionLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NegmCrimson
+                            )
                         }
                     }
                 }
@@ -907,7 +1047,9 @@ fun SettingsScreen(
 
             // 4. Favorite Categories
             item {
-                SectionHeaderRow(title = "الأقسام المفضلة")
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Favorite Sections" else "الأقسام المفضلة"
+                )
                 Spacer(Modifier.height(6.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -918,7 +1060,7 @@ fun SettingsScreen(
                         FilterChip(
                             selected = selected,
                             onClick = { onToggleFavoriteCategory(cat.id) },
-                            label = { Text(cat.name) },
+                            label = { Text(cat.localizedName(lang)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = NegmCrimson,
                                 selectedLabelColor = NegmWhite
@@ -930,7 +1072,9 @@ fun SettingsScreen(
 
             // 5. About, Share, Contact, Legal, Version
             item {
-                SectionHeaderRow(title = "عن نجم نيوز والدعم والقانونية")
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "About NEGM NEWS, Support & Legal" else "عن نجم نيوز والدعم والقانونية"
+                )
                 Spacer(Modifier.height(6.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -938,34 +1082,37 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Column {
-                        SettingsLinkRow("إعدادات الإشعارات التفصيلية", Icons.Default.Notifications) {
+                        SettingsLinkRow(strings.notificationsTitle, Icons.Default.Notifications) {
                             onNavigate(NegmRoutes.NOTIFICATIONS)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        SettingsLinkRow("مشاركة تطبيق NEGM NEWS", Icons.Default.Share) {
+                        SettingsLinkRow(
+                            if (strings.isEnglish) "Share NEGM NEWS App" else "مشاركة تطبيق NEGM NEWS",
+                            Icons.Default.Share
+                        ) {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "تابع أحدث الأخبار العربية والعالمية العاجلة لحظة بلحظة عبر تطبيق NEGM NEWS | نجم نيوز:\nhttps://negmnews.app/"
+                                    "NEGM NEWS | نجم نيوز — 24/7 Live Breaking News:\nhttps://negmnews.app/"
                                 )
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, "مشاركة نجم نيوز"))
+                            context.startActivity(Intent.createChooser(shareIntent, strings.share))
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        SettingsLinkRow("من نحن", Icons.Default.Info) {
+                        SettingsLinkRow(strings.aboutTitle, Icons.Default.Info) {
                             onNavigate(NegmRoutes.ABOUT)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        SettingsLinkRow("تواصل معنا ($OWNER_EMAIL)", Icons.Default.Mail) {
+                        SettingsLinkRow("${strings.contactTitle} ($OWNER_EMAIL)", Icons.Default.Mail) {
                             onNavigate(NegmRoutes.CONTACT)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        SettingsLinkRow("سياسة الخصوصية", Icons.Default.Policy) {
+                        SettingsLinkRow(strings.privacyTitle, Icons.Default.Policy) {
                             onNavigate(NegmRoutes.PRIVACY)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        SettingsLinkRow("شروط الاستخدام", Icons.Default.VerifiedUser) {
+                        SettingsLinkRow(strings.termsTitle, Icons.Default.VerifiedUser) {
                             onNavigate(NegmRoutes.TERMS)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -975,7 +1122,7 @@ fun SettingsScreen(
                                 .padding(16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("إصدار التطبيق", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (strings.isEnglish) "App Version" else "إصدار التطبيق", style = MaterialTheme.typography.bodyMedium)
                             Text("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.labelLarge, color = NegmCrimson)
                         }
                     }
@@ -985,10 +1132,11 @@ fun SettingsScreen(
     }
 }
 
-private fun formatSizeMb(bytes: Long): String {
-    if (bytes <= 0L) return "0.0 ميجابايت"
+private fun formatSizeMb(bytes: Long, isEnglish: Boolean): String {
+    val unit = if (isEnglish) "MB" else "ميجابايت"
+    if (bytes <= 0L) return "0.0 $unit"
     val mb = bytes / (1024.0 * 1024.0)
-    return String.format(Locale.US, "%.1f ميجابايت", mb)
+    return String.format(Locale.US, "%.1f %s", mb, unit)
 }
 
 @Composable

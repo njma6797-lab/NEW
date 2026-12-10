@@ -3,7 +3,10 @@ package com.example.data.repository
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.example.data.local.AppLanguage
 import com.example.data.local.CachedArticleEntity
+import com.example.data.local.CategoryEngagementEntity
+import com.example.data.local.InteractionType
 import com.example.data.local.NegmDatabase
 import com.example.data.model.AppNotification
 import com.example.data.model.AppSettings
@@ -14,6 +17,7 @@ import com.example.data.model.ContactMessage
 import com.example.data.model.DefaultCategories
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
+import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.remote.FirebaseSafe
@@ -62,9 +66,12 @@ class NewsRepository(
     val isFirebaseConfigured: Boolean
         get() = FirebaseSafe.isAvailable(appContext)
 
-    fun observePublishedNews(limitCount: Long = 100L): Flow<List<NewsArticle>> {
+    fun observePublishedNews(
+        limitCount: Long = 100L,
+        language: AppLanguage = AppLanguage.AR
+    ): Flow<List<NewsArticle>> {
         val db = firestore
-        val roomFlow = dbRoom.articleDao().observePublished()
+        val roomFlow = dbRoom.articleDao().observePublishedByLanguage(language.code)
             .map { list -> list.map { it.toDomain() } }
             .distinctUntilChanged()
 
@@ -97,13 +104,16 @@ class NewsRepository(
             }
 
         return combine(firestoreFlow, roomFlow) { remote, cached ->
-            val remoteIds = remote.map { it.id }.toSet()
-            val fallbackCached = if (remote.isEmpty()) {
+            val filteredRemote = remote.filter {
+                it.languageCode.ifBlank { AppLanguage.AR.code } == language.code
+            }
+            val remoteIds = filteredRemote.map { it.id }.toSet()
+            val fallbackCached = if (filteredRemote.isEmpty()) {
                 cached
             } else {
                 cached.filter { it.isExternalWire && it.id !in remoteIds }
             }
-            (remote + fallbackCached)
+            (filteredRemote + fallbackCached)
                 .distinctBy { it.id }
                 .sortedWith(
                     compareByDescending<NewsArticle> { it.pinned }
@@ -229,10 +239,11 @@ class NewsRepository(
 
     fun observeComments(newsId: String): Flow<List<ArticleComment>> {
         val db = firestore
-        if (db == null || newsId.isBlank() || newsId.startsWith("wire_")) {
+        if (db == null || newsId.isBlank()) {
             return flowOf(emptyList())
         }
-        return db.collection("news").document(newsId).collection("comments")
+        return db.collection("article_comments")
+            .whereEqualTo("newsId", newsId)
             .whereEqualTo("status", "approved")
             .snapshots()
             .map { snapshot ->
@@ -244,7 +255,26 @@ class NewsRepository(
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
-                handleFirestoreError(fsErr ?: error, OperationType.LIST, "news/$newsId/comments")
+                handleFirestoreError(fsErr ?: error, OperationType.LIST, "article_comments/$newsId")
+                emit(emptyList())
+            }
+    }
+
+    fun observeAllCommentsForAdmin(): Flow<List<ArticleComment>> {
+        val db = firestore ?: return flowOf(emptyList())
+        return db.collection("article_comments")
+            .limit(200L)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(ArticleComment::class.java, ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                handleFirestoreError(fsErr ?: error, OperationType.LIST, "article_comments")
                 emit(emptyList())
             }
     }
@@ -281,11 +311,11 @@ class NewsRepository(
         }
     }
 
-    suspend fun refreshLiveWireNews(): Result<Int> {
+    suspend fun refreshLiveWireNews(language: AppLanguage = AppLanguage.AR): Result<Int> {
         return try {
-            val articles = rssWireClient.fetchLiveVerifiedNews(maxPerSource = 18)
+            val articles = rssWireClient.fetchLiveVerifiedNews(maxPerSource = 18, language = language)
             if (articles.isNotEmpty()) {
-                dbRoom.articleDao().clearExternalWire()
+                dbRoom.articleDao().clearExternalWireByLanguage(language.code)
                 dbRoom.articleDao().upsertAll(articles.map { CachedArticleEntity.fromDomain(it) })
             }
             Result.success(articles.size)
@@ -297,8 +327,20 @@ class NewsRepository(
         }
     }
 
-    suspend fun getLatestPublishedArticleOnce(): NewsArticle? =
-        dbRoom.articleDao().getLatestPublishedOnce()?.toDomain()
+    suspend fun fetchLiveVideoBulletins(language: AppLanguage = AppLanguage.AR): Result<List<NewsVideoItem>> {
+        return try {
+            val videos = rssWireClient.fetchLiveVideoBulletins(language = language)
+            Result.success(videos)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("NewsRepository", "Live video fetch failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getLatestPublishedArticleOnce(language: AppLanguage = AppLanguage.AR): NewsArticle? =
+        dbRoom.articleDao().getLatestPublishedOnce(language.code)?.toDomain()
 
     suspend fun getArticleById(newsId: String): NewsArticle? {
         val cached = dbRoom.articleDao().getById(newsId)?.toDomain()
@@ -308,6 +350,28 @@ class NewsRepository(
             snap.toObject(NewsArticle::class.java, ServerTimestampBehavior.ESTIMATE) ?: cached
         } catch (_: Exception) {
             cached
+        }
+    }
+
+    fun observeCategoryEngagements(): Flow<List<CategoryEngagementEntity>> =
+        dbRoom.categoryEngagementDao().observeAll()
+
+    suspend fun recordCategoryInteraction(categoryId: String, type: InteractionType) {
+        val cleanCat = categoryId.trim().ifBlank { return }
+        withContext(Dispatchers.IO) {
+            try {
+                val dao = dbRoom.categoryEngagementDao()
+                val current = dao.getByCategory(cleanCat) ?: CategoryEngagementEntity(categoryId = cleanCat)
+                val updated = when (type) {
+                    InteractionType.SHARE -> current.copy(sharesCount = current.sharesCount + 1L)
+                    InteractionType.COMMENT -> current.copy(commentsCount = current.commentsCount + 1L)
+                    InteractionType.BOOKMARK -> current.copy(bookmarksCount = current.bookmarksCount + 1L)
+                    InteractionType.LINK_COPY -> current.copy(linkCopiesCount = current.linkCopiesCount + 1L)
+                }
+                dao.upsert(updated)
+            } catch (e: Exception) {
+                Log.d("NewsRepository", "Category engagement update note: ${e.message}")
+            }
         }
     }
 
@@ -326,28 +390,129 @@ class NewsRepository(
         }
     }
 
-    suspend fun addComment(newsId: String, text: String): Result<Unit> {
+    suspend fun addComment(
+        newsId: String,
+        newsTitle: String,
+        categoryId: String,
+        text: String,
+        parentCommentId: String = ""
+    ): Result<Unit> {
         val db = firestore ?: return Result.failure(IllegalStateException("خدمة التعليقات تتطلب تفعيل Firebase."))
         val user = auth?.currentUser ?: return Result.failure(IllegalStateException("يجب تسجيل الدخول أولاً لإضافة تعليق."))
         val cleanText = text.trim()
         if (cleanText.isEmpty() || cleanText.length > 1000) {
             return Result.failure(IllegalArgumentException("يجب أن يكون التعليق بين 1 و 1000 حرف."))
         }
-        val path = "news/$newsId/comments"
         return try {
             val payload = mapOf(
+                "newsId" to newsId.trim().take(128),
+                "newsTitle" to newsTitle.trim().take(280),
+                "categoryId" to categoryId.trim().take(64),
                 "userId" to user.uid,
                 "authorName" to (user.displayName ?: "قارئ نجم نيوز").take(80),
+                "authorPhotoUrl" to (user.photoUrl?.toString().orEmpty()).take(1000),
                 "text" to cleanText,
+                "parentCommentId" to parentCommentId.trim().take(128),
+                "likesCount" to 0L,
+                "likedByUids" to emptyList<String>(),
                 "status" to "approved",
-                "createdAt" to FieldValue.serverTimestamp()
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
             )
-            db.collection("news").document(newsId).collection("comments").document().set(payload).await()
+            db.collection("article_comments").document().set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
+            handleFirestoreError(e, OperationType.CREATE, "article_comments/$newsId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun editComment(commentId: String, newText: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val cleanText = newText.trim()
+        if (cleanText.isEmpty() || cleanText.length > 1000) {
+            return Result.failure(IllegalArgumentException("يجب أن يكون التعليق بين 1 و 1000 حرف."))
+        }
+        return try {
+            db.collection("article_comments").document(commentId).update(
+                mapOf(
+                    "text" to cleanText,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "article_comments/$commentId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleCommentLike(commentId: String): Result<Boolean> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val user = auth?.currentUser ?: return Result.failure(IllegalStateException("يجب تسجيل الدخول للإعجاب بالتعليق."))
+        val ref = db.collection("article_comments").document(commentId)
+        return try {
+            val nowLiked = db.runTransaction { tx ->
+                val snap = tx.get(ref)
+                @Suppress("UNCHECKED_CAST")
+                val currentList = (snap.get("likedByUids") as? List<String>).orEmpty().toMutableList()
+                val added = if (user.uid in currentList) {
+                    currentList.remove(user.uid)
+                    false
+                } else {
+                    currentList.add(user.uid)
+                    true
+                }
+                tx.update(
+                    ref,
+                    mapOf(
+                        "likedByUids" to currentList,
+                        "likesCount" to currentList.size.toLong(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                added
+            }.await()
+            Result.success(nowLiked)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "article_comments/$commentId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun moderateCommentStatus(commentId: String, status: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        return try {
+            db.collection("article_comments").document(commentId).update(
+                mapOf(
+                    "status" to status,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "article_comments/$commentId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteArticleComment(commentId: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        return try {
+            db.collection("article_comments").document(commentId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "article_comments/$commentId")
             Result.failure(e)
         }
     }
@@ -440,13 +605,16 @@ class NewsRepository(
     }
 
     // --- SYNC VERIFIED LIVE WIRE ARTICLES TO FIRESTORE ---
-    suspend fun syncWireArticlesToFirestore(existingCloudArticles: List<NewsArticle>): Result<Int> {
+    suspend fun syncWireArticlesToFirestore(
+        existingCloudArticles: List<NewsArticle>,
+        language: AppLanguage = AppLanguage.AR
+    ): Result<Int> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح حالياً."))
         val user = auth?.currentUser ?: return Result.failure(IllegalStateException("يجب تسجيل الدخول بحساب المالك."))
 
         return try {
             val liveItems = withContext(Dispatchers.IO) {
-                rssWireClient.fetchLiveVerifiedNews(maxPerSource = 10)
+                rssWireClient.fetchLiveVerifiedNews(maxPerSource = 10, language = language)
             }
             if (liveItems.isEmpty()) {
                 return Result.failure(IllegalStateException("تعذر جلب أخبار جديدة من المصادر الرسمية حالياً. تحقق من الاتصال بالإنترنت."))

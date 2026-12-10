@@ -66,16 +66,24 @@
     },
     "ArticleComment": {
       "title": "ArticleComment",
-      "description": "Reader comment moderated by admin",
+      "description": "Interactive reader comment and reply with likes and moderation status",
       "type": "object",
       "properties": {
+        "newsId": { "type": "string", "description": "Target news article ID (supports cloud and live wire articles)" },
+        "newsTitle": { "type": "string", "description": "Headline snapshot for moderation dashboard" },
+        "categoryId": { "type": "string", "description": "Article category ID" },
         "userId": { "type": "string", "description": "Comment author UID" },
         "authorName": { "type": "string", "description": "Comment author display name" },
+        "authorPhotoUrl": { "type": "string", "description": "Comment author avatar URL" },
         "text": { "type": "string", "description": "Comment body" },
+        "parentCommentId": { "type": "string", "description": "Optional parent comment ID for replies" },
+        "likesCount": { "type": "integer", "description": "Number of reader likes" },
+        "likedByUids": { "type": "array", "description": "UIDs of users who liked this comment" },
         "status": { "type": "string", "enum": ["approved", "pending", "hidden"], "description": "Moderation status" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
       },
-      "required": ["userId", "authorName", "text", "status", "createdAt"]
+      "required": ["newsId", "userId", "authorName", "text", "likesCount", "likedByUids", "status", "createdAt", "updatedAt"]
     },
     "NewsCategory": {
       "title": "NewsCategory",
@@ -189,7 +197,11 @@
     },
     "/news/{newsId}/comments/{commentId}": {
       "schema": { "$ref": "#/entities/ArticleComment" },
-      "description": "Moderated reader comments on articles"
+      "description": "Legacy subcollection comments on editorial articles"
+    },
+    "/article_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ArticleComment" },
+      "description": "Unified interactive comments, replies, likes, and moderation across all articles"
     },
     "/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/NewsCategory" },

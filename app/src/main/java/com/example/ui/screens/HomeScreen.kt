@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -40,9 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
+import com.example.data.model.localizedName
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.NewsHeroCard
 import com.example.ui.components.NewsHorizontalCard
@@ -50,6 +53,8 @@ import com.example.ui.components.NewsListCard
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.SkeletonNewsLoader
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
@@ -74,6 +79,8 @@ fun HomeScreen(
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit
 ) {
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     var selectedCategoryId by remember { mutableStateOf("all") }
 
     val filteredFeed = remember(publishedNews, selectedCategoryId) {
@@ -100,7 +107,7 @@ fun HomeScreen(
                     .widthIn(max = 820.dp)
                     .testTag("home_feed_list"),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
                     Surface(
@@ -129,18 +136,22 @@ fun HomeScreen(
                                 Column {
                                     Text(
                                         text = if (isFirebaseConfigured) {
-                                            "بث مباشر أونلاين • تحديث تلقائي كل 15 دقيقة"
+                                            strings.liveOnlineBannerTitle
                                         } else {
-                                            "متصل أونلاين بالمصادر الحية • تحديث كل 15 دقيقة"
+                                            strings.liveOnlineBannerFallbackTitle
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     val syncLabel = if (lastSyncEpochMs > 0L) {
-                                        "آخر تحديث: ${DateFormatters.formatRelativeArabic(lastSyncEpochMs)} • اليوم ${todayTop50News.size} خبرًا"
+                                        if (strings.isEnglish) {
+                                            "Updated: ${DateFormatters.formatRelative(lastSyncEpochMs, lang)} • ${todayTop50News.size} today"
+                                        } else {
+                                            "آخر تحديث: ${DateFormatters.formatRelative(lastSyncEpochMs, lang)} • اليوم ${todayTop50News.size} خبرًا"
+                                        }
                                     } else {
-                                        "مزامنة فورية للأخبار العاجلة والعالمية كل 15 دقيقة"
+                                        strings.syncEvery15MinSubtitle
                                     }
                                     Text(
                                         text = syncLabel,
@@ -159,15 +170,86 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
-                                    contentDescription = "تحديث الأخبار",
+                                    contentDescription = strings.refresh,
                                     tint = NegmCrimson,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = if (isRefreshing) "جاري التحديث" else "تحديث",
+                                    text = if (isRefreshing) strings.refreshing else strings.refresh,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = NegmCrimson,
                                     fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 24/7 Live News TV & Video Reports Banner
+                item {
+                    Surface(
+                        color = NegmCrimson.copy(alpha = 0.13f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigate(NegmRoutes.LIVE) }
+                            .testTag("home_live_tv_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    color = NegmCrimson,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.LiveTv,
+                                            contentDescription = strings.navLive,
+                                            tint = NegmWhite,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = strings.live247BannerTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = strings.live247BannerSubtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = NegmCrimson,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = strings.watchNow,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmWhite,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -204,13 +286,19 @@ fun HomeScreen(
                                     )
                                     Column {
                                         Text(
-                                            text = "تفعيل إشعارات آخر خبر كل 15 دقيقة",
+                                            text = if (strings.isEnglish)
+                                                "Enable Breaking News Picture Alerts (15 min)"
+                                            else
+                                                "تفعيل إشعارات آخر خبر بالصورة كل 15 دقيقة",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "اسمح بالإشعارات لتصلك الأخبار العاجلة فور تحديثها.",
+                                            text = if (strings.isEnglish)
+                                                "Allow alerts to receive breaking news with headline photos."
+                                            else
+                                                "اسمح بالإشعارات لتصلك الأخبار العاجلة بصورتها فور تحديثها.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -223,7 +311,11 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("home_enable_notifications_btn")
                                 ) {
-                                    Text("السماح", color = NegmWhite, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (strings.isEnglish) "Allow" else "السماح",
+                                        color = NegmWhite,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -250,7 +342,7 @@ fun HomeScreen(
                                     .testTag("home_cat_chip_all")
                             ) {
                                 Text(
-                                    text = "الكل",
+                                    text = strings.allLabel,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
@@ -274,7 +366,7 @@ fun HomeScreen(
                                     .testTag("home_cat_chip_${cat.id}")
                             ) {
                                 Text(
-                                    text = cat.name,
+                                    text = cat.localizedName(lang),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
@@ -289,22 +381,25 @@ fun HomeScreen(
                     item { SkeletonNewsLoader() }
                 } else if (filteredFeed.isEmpty()) {
                     item {
-                        val activeCatName = categories.firstOrNull { it.id == selectedCategoryId }?.name
+                        val activeCatName = categories.firstOrNull { it.id == selectedCategoryId }?.localizedName(lang)
                         EmptyNewsState(
-                            title = if (activeCatName != null) "لا توجد أخبار في قسم $activeCatName حالياً" else "لا توجد أخبار منشورة حالياً",
-                            subtitle = if (activeCatName != null) {
-                                "اضغط على «الكل» لعرض جميع الأخبار أو افتح صفحة القسم."
+                            title = if (activeCatName != null) {
+                                if (strings.isEnglish) "No stories in $activeCatName right now" else "لا توجد أخبار في قسم $activeCatName حالياً"
                             } else {
-                                "اسحب للتحديث لجلب أحدث الأخبار من المصادر الموثوقة، أو قم بنشر أخبار جديدة من لوحة تحكم المالك."
+                                if (strings.isEnglish) "No stories loaded yet" else "لا توجد أخبار منشورة حالياً"
                             },
-                            actionLabel = if (selectedCategoryId != "all") "عرض كل الأخبار" else "تحديث الآن",
+                            subtitle = if (activeCatName != null) {
+                                if (strings.isEnglish) "Tap All to see every section or open the category page." else "اضغط على «الكل» لعرض جميع الأخبار أو افتح صفحة القسم."
+                            } else {
+                                if (strings.isEnglish) "Pull down to refresh live news agencies or publish from Owner Dashboard." else "اسحب للتحديث لجلب أحدث الأخبار من المصادر الموثوقة، أو قم بنشر أخبار جديدة من لوحة تحكم المالك."
+                            },
+                            actionLabel = if (selectedCategoryId != "all") strings.allLabel else strings.refresh,
                             onActionClick = {
                                 if (selectedCategoryId != "all") selectedCategoryId = "all" else onRefresh()
                             }
                         )
                     }
                 } else {
-                    // 4-8. Hero Featured Story
                     if (heroArticle != null) {
                         item {
                             NewsHeroCard(
@@ -317,11 +412,10 @@ fun HomeScreen(
                         }
                     }
 
-                    // 11. Breaking News Section
                     if (breakingSection.isNotEmpty() && selectedCategoryId == "all") {
                         item {
                             SectionHeaderRow(
-                                title = "الأخبار العاجلة",
+                                title = strings.breakingNewsTitle,
                                 badge = "${breakingSection.size}",
                                 onMoreClick = { onNavigate(NegmRoutes.BREAKING) }
                             )
@@ -337,12 +431,11 @@ fun HomeScreen(
                         }
                     }
 
-                    // 9. Latest News Section
                     if (latestSection.isNotEmpty()) {
                         val selectedCat = categories.firstOrNull { it.id == selectedCategoryId }
                         item {
                             SectionHeaderRow(
-                                title = if (selectedCat != null) "أخبار ${selectedCat.name}" else "آخر الأخبار",
+                                title = selectedCat?.localizedName(lang) ?: strings.latestNewsTitle,
                                 onMoreClick = {
                                     if (selectedCat != null) {
                                         onNavigate(NegmRoutes.categoryDetail(selectedCat.id))
@@ -363,20 +456,19 @@ fun HomeScreen(
                         }
                     }
 
-                    // Dedicated Section: آخر 50 خبرًا اليوم
                     item {
                         SectionHeaderRow(
-                            title = "آخر 50 خبرًا اليوم",
-                            badge = "متاح ${todayTop50News.size} من 50",
+                            title = strings.todayTop50Title,
+                            badge = if (strings.isEnglish) "${todayTop50News.size} / 50" else "متاح ${todayTop50News.size} من 50",
                             onMoreClick = { onNavigate(NegmRoutes.TODAY) }
                         )
                     }
                     if (todayTop50News.isEmpty()) {
                         item {
                             EmptyNewsState(
-                                title = "لا توجد أخبار منشورة اليوم بعد (0 من 50)",
-                                subtitle = "يعرض هذا القسم آخر 50 خبرًا منشورًا فعليًا خلال اليوم دون اختلاق أي أخبار.",
-                                actionLabel = "عرض أرشيف الأخبار",
+                                title = if (strings.isEnglish) "No stories published today yet (0 / 50)" else "لا توجد أخبار منشورة اليوم بعد (0 من 50)",
+                                subtitle = if (strings.isEnglish) "This feed tracks real articles published today without placeholders." else "يعرض هذا القسم آخر 50 خبرًا منشورًا فعليًا خلال اليوم دون اختلاق أي أخبار.",
+                                actionLabel = strings.latestNewsTitle,
                                 onActionClick = { onNavigate(NegmRoutes.LATEST) }
                             )
                         }
@@ -398,7 +490,10 @@ fun HomeScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "عرض كافة أخبار اليوم (${todayTop50News.size})",
+                                    text = if (strings.isEnglish)
+                                        "View All Today's Stories (${todayTop50News.size})"
+                                    else
+                                        "عرض كافة أخبار اليوم (${todayTop50News.size})",
                                     color = NegmWhite,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -406,11 +501,10 @@ fun HomeScreen(
                         }
                     }
 
-                    // 10. Most Read Section
                     if (popularSection.isNotEmpty()) {
                         item {
                             SectionHeaderRow(
-                                title = "الأكثر قراءة",
+                                title = strings.mostReadTitle,
                                 onMoreClick = { onNavigate(NegmRoutes.POPULAR) }
                             )
                             Spacer(Modifier.height(8.dp))
@@ -425,14 +519,13 @@ fun HomeScreen(
                         }
                     }
 
-                    // 12-20. Editorial Category Sections (Local, World, Sports, Tech, Economy, Art, Accidents, Politics, Variety)
                     val editorialCategoryIds = listOf(
                         "local", "world", "politics", "economy",
                         "tech", "sports", "art", "accidents", "variety"
                     )
                     editorialCategoryIds.forEach { catId ->
-                        val catObj = categories.firstOrNull { it.id == catId }
-                        val catName = catObj?.name ?: return@forEach
+                        val catObj = categories.firstOrNull { it.id == catId } ?: return@forEach
+                        val catName = catObj.localizedName(lang)
                         val catArticles = publishedNews.filter { it.categoryId == catId }.take(5)
                         item(key = "sec_$catId") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -465,12 +558,15 @@ fun HomeScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "لا توجد أخبار منشورة في قسم $catName حالياً",
+                                                text = if (strings.isEnglish)
+                                                    "No stories in $catName right now"
+                                                else
+                                                    "لا توجد أخبار منشورة في قسم $catName حالياً",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Text(
-                                                text = "تصفح القسم",
+                                                text = strings.readMore,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = NegmCrimson
                                             )
@@ -485,3 +581,4 @@ fun HomeScreen(
         }
     }
 }
+

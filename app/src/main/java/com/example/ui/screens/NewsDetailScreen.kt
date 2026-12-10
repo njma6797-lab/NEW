@@ -25,11 +25,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -42,6 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +69,8 @@ import com.example.ui.components.NegmNewsImage
 import com.example.ui.components.NewsHorizontalCard
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.VerifiedJournalistBadge
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
@@ -80,15 +88,22 @@ fun NewsDetailScreen(
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit,
     onCopyLink: (NewsArticle) -> Unit,
-    onSubmitComment: (String, String, () -> Unit) -> Unit,
-    onDeleteComment: (String, String) -> Unit,
+    onSubmitComment: (newsId: String, text: String, parentCommentId: String, onDone: () -> Unit) -> Unit,
+    onEditComment: (commentId: String, newText: String, onDone: () -> Unit) -> Unit = { _, _, cb -> cb() },
+    onToggleCommentLike: (commentId: String) -> Unit = {},
+    onDeleteComment: (commentId: String) -> Unit,
     onOpenArticle: (NewsArticle) -> Unit,
     onOpenCategory: (String) -> Unit,
     onNavigateToLogin: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
     var showFullSourceNotice by remember { mutableStateOf(false) }
     var commentDraft by remember { mutableStateOf("") }
+    var replyTarget by remember { mutableStateOf<ArticleComment?>(null) }
+    var editingCommentId by remember { mutableStateOf<String?>(null) }
+    var editingText by remember { mutableStateOf("") }
 
     LaunchedEffect(article?.id) {
         if (article != null) {
@@ -104,8 +119,8 @@ fun NewsDetailScreen(
             contentAlignment = Alignment.Center
         ) {
             EmptyNewsState(
-                title = "الخبر غير متوفر",
-                subtitle = "قد يكون الخبر قد أُزيل أو أن الرابط غير مكتمل."
+                title = if (strings.isEnglish) "Article unavailable" else "الخبر غير متوفر",
+                subtitle = if (strings.isEnglish) "This article may have been removed or the link is incomplete." else "قد يكون الخبر قد أُزيل أو أن الرابط غير مكتمل."
             )
         }
         return
@@ -147,7 +162,7 @@ fun NewsDetailScreen(
                         if (article.breaking) {
                             Surface(color = NegmCrimson, shape = RoundedCornerShape(6.dp)) {
                                 Text(
-                                    text = "عاجل",
+                                    text = strings.breakingLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = NegmWhite,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -173,12 +188,12 @@ fun NewsDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Visibility,
-                            contentDescription = "عدد المشاهدات",
+                            contentDescription = strings.viewsSuffix,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "${article.viewsCount} مشاهدة",
+                            text = "${article.viewsCount} ${strings.viewsSuffix}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -196,7 +211,11 @@ fun NewsDetailScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "نُشر في: ${DateFormatters.formatDateTime(article.effectivePublishedMs())}",
+                    text = if (strings.isEnglish) {
+                        "Published: ${DateFormatters.formatDateTime(article.effectivePublishedMs(), lang)}"
+                    } else {
+                        "نُشر في: ${DateFormatters.formatDateTime(article.effectivePublishedMs(), lang)}"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -208,13 +227,13 @@ fun NewsDetailScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "المصدر: ${article.sourceName}",
+                    text = "${strings.sourcePrefix}${article.sourceName}",
                     style = MaterialTheme.typography.labelLarge,
                     color = NegmCrimson
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "الرابط الثابت: ${article.permanentLink()}",
+                    text = "${if (strings.isEnglish) "Permalink: " else "الرابط الثابت: "}${article.permanentLink()}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -236,7 +255,7 @@ fun NewsDetailScreen(
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("مشاركة", color = NegmWhite, maxLines = 1)
+                        Text(strings.share, color = NegmWhite, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { onToggleBookmark(article) },
@@ -253,14 +272,14 @@ fun NewsDetailScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isBookmarked) "محفوظ" else "حفظ", maxLines = 1)
+                        Text(if (isBookmarked) strings.saved else strings.save, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { onCopyLink(article) },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("detail_copy_link_btn")
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "نسخ الرابط", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLink, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -312,12 +331,16 @@ fun NewsDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "المصدر الأصلي: ${article.sourceName}",
+                                    text = "${strings.sourcePrefix}${article.sourceName}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (showFullSourceNotice) "إخفاء" else "عرض المزيد",
+                                    text = if (showFullSourceNotice) {
+                                        if (strings.isEnglish) "Hide" else "إخفاء"
+                                    } else {
+                                        strings.readMore
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = NegmCrimson,
                                     modifier = Modifier.clickable { showFullSourceNotice = !showFullSourceNotice }
@@ -325,7 +348,11 @@ fun NewsDetailScreen(
                             }
                             if (showFullSourceNotice) {
                                 Text(
-                                    text = "تلتزم نجم نيوز بنشر ملخصات أصلية وتوجيه القارئ مباشرةً إلى رابط المصدر الموثوق للاطلاع على التغطية الكاملة.",
+                                    text = if (strings.isEnglish) {
+                                        "NEGM NEWS publishes editorial summaries and links readers directly to the verified source agency."
+                                    } else {
+                                        "تلتزم نجم نيوز بنشر ملخصات أصلية وتوجيه القارئ مباشرةً إلى رابط المصدر الموثوق للاطلاع على التغطية الكاملة."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -343,7 +370,7 @@ fun NewsDetailScreen(
                             ) {
                                 Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmCrimson)
                                 Spacer(Modifier.width(8.dp))
-                                Text("فتح رابط المصدر الأصلي", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                                Text(strings.openOriginalSource, color = NegmCrimson, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -353,13 +380,13 @@ fun NewsDetailScreen(
             // Additional Gallery Images
             if (article.additionalImages.isNotEmpty()) {
                 item {
-                    SectionHeaderRow(title = "صور إضافية")
+                    SectionHeaderRow(title = if (strings.isEnglish) "More Photos" else "صور إضافية")
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(article.additionalImages) { extraImg ->
                             NegmNewsImage(
                                 imageUrl = extraImg,
-                                contentDescription = "${article.title} - صورة إضافية",
+                                contentDescription = article.title,
                                 showWatermarkChip = true,
                                 modifier = Modifier
                                     .size(width = 220.dp, height = 140.dp)
@@ -373,7 +400,7 @@ fun NewsDetailScreen(
             // Keywords / Tags
             if (article.tags.isNotEmpty()) {
                 item {
-                    SectionHeaderRow(title = "الكلمات المفتاحية")
+                    SectionHeaderRow(title = if (strings.isEnglish) "Topics & Tags" else "الكلمات المفتاحية")
                     Spacer(Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -396,74 +423,159 @@ fun NewsDetailScreen(
                 }
             }
 
-            // Comments (when enabled and not an external wire item)
-            if (commentsEnabled && !article.isExternalWire) {
+            // Interactive Comments (available across ALL articles — cloud & live wire)
+            if (commentsEnabled) {
+                val topLevelComments = comments.filter { it.parentCommentId.isBlank() }
+                val repliesByParent = comments.filter { it.parentCommentId.isNotBlank() }
+                    .groupBy { it.parentCommentId }
+
                 item {
-                    SectionHeaderRow(title = "التعليقات", badge = "${comments.size}")
+                    SectionHeaderRow(
+                        title = strings.commentsTitle,
+                        badge = "${comments.size}",
+                        modifier = Modifier.testTag("detail_comments_section_header")
+                    )
                     Spacer(Modifier.height(8.dp))
                     if (session != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = commentDraft,
-                                onValueChange = { commentDraft = it },
-                                placeholder = { Text("أضف تعليقك...") },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (commentDraft.isNotBlank()) {
-                                        onSubmitComment(article.id, commentDraft) {
-                                            commentDraft = ""
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            replyTarget?.let { target ->
+                                Surface(
+                                    color = NegmCrimson.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (strings.isEnglish) "Replying to ${target.authorName}" else "الرد على: ${target.authorName}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = NegmCrimson
+                                        )
+                                        IconButton(
+                                            onClick = { replyTarget = null },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmCrimson)
                                         }
                                     }
                                 }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "إرسال التعليق", tint = NegmCrimson)
+                                OutlinedTextField(
+                                    value = commentDraft,
+                                    onValueChange = { commentDraft = it },
+                                    placeholder = {
+                                        Text(if (replyTarget != null) strings.replyHint else strings.addCommentHint)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("detail_comment_input"),
+                                    singleLine = false,
+                                    maxLines = 3
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (commentDraft.isNotBlank()) {
+                                            onSubmitComment(article.id, commentDraft, replyTarget?.id.orEmpty()) {
+                                                commentDraft = ""
+                                                replyTarget = null
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("detail_send_comment_btn")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = strings.commentsTitle, tint = NegmCrimson)
+                                }
                             }
                         }
                     } else {
                         OutlinedButton(
                             onClick = onNavigateToLogin,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_login_to_comment_btn")
                         ) {
-                            Text("سجّل الدخول عبر Google للمشاركة في التعليقات")
+                            Text(strings.signInToComment)
                         }
                     }
                 }
 
-                items(comments, key = { it.id }) { comment ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = comment.authorName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = NegmCrimson
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = comment.text,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                            if (session?.isAdminVerified == true || session?.uid == comment.userId) {
-                                IconButton(onClick = { onDeleteComment(article.id, comment.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "حذف التعليق", tint = MaterialTheme.colorScheme.error)
+                if (topLevelComments.isEmpty()) {
+                    item {
+                        Text(
+                            text = if (strings.isEnglish) {
+                                "Be the first to share your view on this story."
+                            } else {
+                                "كن أول من يشارك برأيه وتعليقه حول هذا الخبر."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    items(topLevelComments, key = { "cmt_${it.id}" }) { comment ->
+                        val replies = repliesByParent[comment.id].orEmpty()
+                            .sortedBy { it.createdAt?.toDate()?.time ?: 0L }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            InteractiveCommentCard(
+                                comment = comment,
+                                session = session,
+                                isEditing = editingCommentId == comment.id,
+                                editingText = editingText,
+                                onEditingTextChange = { editingText = it },
+                                onStartEdit = {
+                                    editingCommentId = comment.id
+                                    editingText = comment.text
+                                },
+                                onCancelEdit = { editingCommentId = null },
+                                onSaveEdit = {
+                                    onEditComment(comment.id, editingText) {
+                                        editingCommentId = null
+                                    }
+                                },
+                                onToggleLike = { onToggleCommentLike(comment.id) },
+                                onReplyClick = {
+                                    if (session != null) replyTarget = comment
+                                    else onNavigateToLogin()
+                                },
+                                onDeleteClick = { onDeleteComment(comment.id) },
+                                allowReply = true
+                            )
+
+                            replies.forEach { reply ->
+                                Box(modifier = Modifier.padding(start = 24.dp)) {
+                                    InteractiveCommentCard(
+                                        comment = reply,
+                                        session = session,
+                                        isEditing = editingCommentId == reply.id,
+                                        editingText = editingText,
+                                        onEditingTextChange = { editingText = it },
+                                        onStartEdit = {
+                                            editingCommentId = reply.id
+                                            editingText = reply.text
+                                        },
+                                        onCancelEdit = { editingCommentId = null },
+                                        onSaveEdit = {
+                                            onEditComment(reply.id, editingText) {
+                                                editingCommentId = null
+                                            }
+                                        },
+                                        onToggleLike = { onToggleCommentLike(reply.id) },
+                                        onReplyClick = {},
+                                        onDeleteClick = { onDeleteComment(reply.id) },
+                                        allowReply = false
+                                    )
                                 }
                             }
                         }
@@ -474,13 +586,178 @@ fun NewsDetailScreen(
             // Related Articles
             if (relatedArticles.isNotEmpty()) {
                 item {
-                    SectionHeaderRow(title = "أخبار ذات صلة")
+                    SectionHeaderRow(title = strings.relatedNewsTitle)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(relatedArticles, key = { "rel_${it.id}" }) { rel ->
                             NewsHorizontalCard(
                                 article = rel,
                                 onClick = { onOpenArticle(rel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InteractiveCommentCard(
+    comment: ArticleComment,
+    session: AuthUserSession?,
+    isEditing: Boolean,
+    editingText: String,
+    onEditingTextChange: (String) -> Unit,
+    onStartEdit: () -> Unit,
+    onCancelEdit: () -> Unit,
+    onSaveEdit: () -> Unit,
+    onToggleLike: () -> Unit,
+    onReplyClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    allowReply: Boolean
+) {
+    val lang = LocalAppLanguage.current
+    val strings = LocalNegmStrings.current
+    val likedByMe = session?.uid != null && session.uid in comment.likedByUids
+    val isAuthor = session?.uid == comment.userId
+    val canDelete = session?.isAdminVerified == true || isAuthor
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("comment_card_${comment.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = comment.authorName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = NegmCrimson
+                )
+                Text(
+                    text = DateFormatters.formatRelative(comment.createdAt?.toDate()?.time ?: 0L, lang),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (isEditing) {
+                OutlinedTextField(
+                    value = editingText,
+                    onValueChange = onEditingTextChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 4
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onSaveEdit) {
+                        Text(if (strings.isEnglish) "Save" else "حفظ", color = NegmCrimson)
+                    }
+                    TextButton(onClick = onCancelEdit) {
+                        Text(if (strings.isEnglish) "Cancel" else "إلغاء")
+                    }
+                }
+            } else {
+                Text(
+                    text = comment.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clickable(onClick = onToggleLike)
+                            .padding(vertical = 4.dp, horizontal = 4.dp)
+                            .testTag("comment_like_btn_${comment.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (likedByMe) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
+                            contentDescription = if (strings.isEnglish) "Like" else "إعجاب",
+                            tint = if (likedByMe) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${comment.likesCount}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (likedByMe) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (allowReply) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clickable(onClick = onReplyClick)
+                                .padding(vertical = 4.dp, horizontal = 4.dp)
+                                .testTag("comment_reply_btn_${comment.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChatBubbleOutline,
+                                contentDescription = if (strings.isEnglish) "Reply" else "رد",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (strings.isEnglish) "Reply" else "رد",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                Row {
+                    if (isAuthor && !isEditing) {
+                        IconButton(
+                            onClick = onStartEdit,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = if (strings.isEnglish) "Edit" else "تعديل",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    if (canDelete) {
+                        IconButton(
+                            onClick = onDeleteClick,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .testTag("comment_delete_btn_${comment.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = if (strings.isEnglish) "Delete" else "حذف التعليق",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }

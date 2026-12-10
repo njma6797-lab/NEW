@@ -6,6 +6,7 @@ import com.example.data.model.DEEP_LINK_HOST
 
 object NegmRoutes {
     const val HOME = "home"
+    const val LIVE = "live"
     const val LATEST = "latest"
     const val TODAY = "today"
     const val BREAKING = "breaking"
@@ -47,6 +48,7 @@ object NegmRoutes {
 
         return when {
             normalizedPath.isBlank() || normalizedPath == "/" -> HOME
+            normalizedPath == "/live" -> LIVE
             normalizedPath == "/latest" -> LATEST
             normalizedPath == "/today" -> TODAY
             normalizedPath == "/breaking" -> BREAKING
@@ -79,7 +81,7 @@ object NegmRoutes {
         }
     }
 
-    val bottomNavRoutes = setOf(HOME, LATEST, CATEGORIES, BOOKMARKS, SETTINGS)
+    val bottomNavRoutes = setOf(HOME, LIVE, CATEGORIES, BOOKMARKS, SETTINGS)
 
     fun canonicalPathForDeepLink(route: String): String = when {
         route == HOME -> "$DEEP_LINK_HOST/"
