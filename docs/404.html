@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEGM NEWS | نجم نيوز</title>
+  <script>
+    (function () {
+      var path = window.location.pathname || "";
+      var newsMatch = path.match(/\/news\/([^/?#]+)/i);
+      var base = path.indexOf("/docs/") !== -1 ? path.slice(0, path.indexOf("/docs/") + 6) : "./";
+      if (newsMatch && newsMatch[1]) {
+        window.location.replace(base + "?news=" + encodeURIComponent(newsMatch[1]));
+      } else {
+        window.location.replace(base);
+      }
+    })();
+  </script>
+</head>
+<body style="background:#070c17;color:#fff;font-family:sans-serif;text-align:center;padding:48px;">
+  <p>جاري التحويل إلى NEGM NEWS...</p>
+</body>
+</html>
