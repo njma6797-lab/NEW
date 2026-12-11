@@ -260,36 +260,47 @@ object ImageWatermarkProcessor {
                 photoPaint
             )
 
-            // 2. Top & Bottom Editorial Scrims
+            // 2. Top & Bottom Editorial Scrims + Signature Curved Broadcast Arcs ("قوس إخباري")
             val topScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
-                    0f, 0f, 0f, 280f,
-                    Color.argb(215, 11, 13, 17),
+                    0f, 0f, 0f, 300f,
+                    Color.argb(230, 7, 15, 32),
                     Color.TRANSPARENT,
                     Shader.TileMode.CLAMP
                 )
             }
-            canvas.drawRect(0f, 0f, size.toFloat(), 280f, topScrim)
+            canvas.drawRect(0f, 0f, size.toFloat(), 300f, topScrim)
 
             val bottomScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     0f, 340f, 0f, size.toFloat(),
                     intArrayOf(
                         Color.TRANSPARENT,
-                        Color.argb(200, 11, 13, 17),
-                        Color.argb(248, 11, 13, 17)
+                        Color.argb(215, 7, 15, 32),
+                        Color.argb(250, 7, 15, 32)
                     ),
-                    floatArrayOf(0f, 0.38f, 1f),
+                    floatArrayOf(0f, 0.36f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
             canvas.drawRect(0f, 340f, size.toFloat(), size.toFloat(), bottomScrim)
 
-            // 3. Top Crimson Broadcast Bar
+            // Dual sweeping blue & crimson curved broadcast arcs (قوس النشر) framing the poster
+            drawBroadcastCurvedArcs(canvas, size.toFloat())
+
+            // 3. Top Sapphire-Crimson Broadcast Bar
             val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(217, 30, 42)
             }
-            canvas.drawRect(0f, 0f, size.toFloat(), 14f, barPaint)
+            val topStripePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, size.toFloat(), 0f,
+                    intArrayOf(Color.rgb(6, 182, 212), Color.rgb(37, 99, 235), Color.rgb(217, 30, 42)),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, size.toFloat(), 14f, topStripePaint)
 
             val cairoTypeface = try {
                 ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT_BOLD
@@ -298,12 +309,12 @@ object ImageWatermarkProcessor {
             }
             val boldTypeface = Typeface.create(cairoTypeface, Typeface.BOLD)
 
-            // 4. Top-Left Star + NEGM NEWS Brand Stamp
-            val pad = 48f
-            val starRadius = 30f
-            val starCx = pad + starRadius
-            val starCy = 74f
-            drawNegmStar(canvas, starCx, starCy, starRadius)
+            // 4. Top-Left Official NEGM NEWS Logo Emblem + Brand Stamp
+            val pad = 44f
+            val logoSize = 84f
+            val logoLeft = pad
+            val logoTop = 34f
+            drawOfficialLogoBadge(canvas, context, logoLeft, logoTop, logoSize)
 
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
@@ -311,12 +322,12 @@ object ImageWatermarkProcessor {
                 typeface = boldTypeface
             }
             val subBrandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(255, 209, 102)
-                textSize = 23f
+                color = Color.rgb(56, 189, 248)
+                textSize = 22f
                 typeface = boldTypeface
             }
-            canvas.drawText("NEGM NEWS", starCx + starRadius + 18f, 70f, brandPaint)
-            canvas.drawText("نجم نيوز • الشبكة الإخبارية", starCx + starRadius + 18f, 99f, subBrandPaint)
+            canvas.drawText("NEGM NEWS", logoLeft + logoSize + 16f, 70f, brandPaint)
+            canvas.drawText("نجم نيوز • @N3gmNews", logoLeft + logoSize + 16f, 102f, subBrandPaint)
 
             // 5. Top-Right Breaking / Category Pill
             val badgeLabel = if (article.breaking) {
@@ -326,22 +337,22 @@ object ImageWatermarkProcessor {
             }
             val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                textSize = 28f
+                textSize = 27f
                 typeface = boldTypeface
             }
             val pillTextW = pillTextPaint.measureText(badgeLabel)
-            val pillW = (pillTextW + 52f).coerceAtMost(420f)
+            val pillW = (pillTextW + 52f).coerceAtMost(410f)
             val pillRect = RectF(size - pad - pillW, 44f, size - pad, 102f)
             val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (article.breaking) Color.rgb(217, 30, 42) else Color.argb(220, 26, 31, 41)
+                color = if (article.breaking) Color.rgb(217, 30, 42) else Color.argb(225, 15, 23, 42)
             }
-            canvas.drawRoundRect(pillRect, 18f, 18f, pillBgPaint)
+            canvas.drawRoundRect(pillRect, 28f, 28f, pillBgPaint)
             val pillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2f
-                color = if (article.breaking) Color.rgb(255, 209, 102) else Color.argb(140, 255, 255, 255)
+                strokeWidth = 2.5f
+                color = if (article.breaking) Color.rgb(255, 209, 102) else Color.rgb(6, 182, 212)
             }
-            canvas.drawRoundRect(pillRect, 18f, 18f, pillBorderPaint)
+            canvas.drawRoundRect(pillRect, 28f, 28f, pillBorderPaint)
             canvas.drawText(
                 badgeLabel,
                 pillRect.left + (pillRect.width() - pillTextW) / 2f,
@@ -402,7 +413,7 @@ object ImageWatermarkProcessor {
                 typeface = boldTypeface
             }
             val byline = "${article.sourceName.ifBlank { "NEGM NEWS" }} • $VERIFIED_JOURNALIST_NAME ✓"
-            val domainTag = "negmnews.app"
+            val domainTag = "fb.com/N3gmNews"
             val domainW = metaPaintRight.measureText(domainTag)
             canvas.drawText(byline, pad, footerTop + 56f, metaPaintLeft)
             canvas.drawText(domainTag, size - pad - domainW, footerTop + 56f, metaPaintRight)
@@ -554,10 +565,16 @@ object ImageWatermarkProcessor {
         )
         canvas.drawRoundRect(accentRect, accentWidth / 2f, accentWidth / 2f, accentPaint)
 
-        // Draw crisp 8-point NEGM NEWS star emblem on the left side of the badge
+        // Draw official NEGM NEWS emblem on the left side of the badge
         val starCx = badgeLeft + innerPad + starRadius
         val starCy = (badgeTop + badgeBottom) / 2f
-        drawNegmStar(canvas, starCx, starCy, starRadius)
+        val logoRadius = starRadius * 1.15f
+        val logoRectLeft = starCx - logoRadius
+        val logoRectTop = starCy - logoRadius
+        val officialDrawn = drawOfficialLogoBadge(canvas, context, logoRectLeft, logoRectTop, logoRadius * 2f)
+        if (!officialDrawn) {
+            drawNegmStar(canvas, starCx, starCy, starRadius)
+        }
 
         // Draw English & Arabic names
         val textX = starCx + starRadius + (innerPad * 0.75f)
@@ -567,6 +584,104 @@ object ImageWatermarkProcessor {
         canvas.drawText(labelAr, textX, arBaseline, arabicPaint)
 
         return result
+    }
+
+    private fun drawBroadcastCurvedArcs(canvas: Canvas, canvasSize: Float) {
+        // Upper sweeping cyan-sapphire curved broadcast arc ("قوس إخباري")
+        val blueArcPath = Path().apply {
+            moveTo(-40f, 172f)
+            quadTo(canvasSize * 0.48f, 108f, canvasSize + 40f, 198f)
+        }
+        val blueArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 7f
+            shader = LinearGradient(
+                0f, 140f, canvasSize, 180f,
+                intArrayOf(
+                    Color.argb(230, 6, 182, 212),
+                    Color.argb(240, 37, 99, 235),
+                    Color.argb(0, 37, 99, 235)
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(blueArcPath, blueArcPaint)
+
+        // Lower sweeping crimson-gold curved broadcast arc framing the headline chyron
+        val crimsonArcPath = Path().apply {
+            moveTo(-40f, canvasSize * 0.56f)
+            cubicTo(
+                canvasSize * 0.28f, canvasSize * 0.47f,
+                canvasSize * 0.72f, canvasSize * 0.59f,
+                canvasSize + 40f, canvasSize * 0.50f
+            )
+        }
+        val crimsonArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 8.5f
+            shader = LinearGradient(
+                0f, canvasSize * 0.5f, canvasSize, canvasSize * 0.56f,
+                intArrayOf(
+                    Color.argb(0, 217, 30, 42),
+                    Color.argb(240, 225, 29, 46),
+                    Color.argb(220, 251, 191, 36)
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(crimsonArcPath, crimsonArcPaint)
+
+        // Bottom outer corner curved border frame
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            shader = LinearGradient(
+                0f, 0f, canvasSize, canvasSize,
+                intArrayOf(Color.rgb(6, 182, 212), Color.rgb(217, 30, 42)),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(
+            RectF(16f, 22f, canvasSize - 16f, canvasSize - 16f),
+            36f,
+            36f,
+            framePaint
+        )
+    }
+
+    private fun drawOfficialLogoBadge(
+        canvas: Canvas,
+        context: Context,
+        left: Float,
+        top: Float,
+        sizePx: Float
+    ): Boolean {
+        val logoBitmap = try {
+            BitmapFactory.decodeResource(context.resources, R.drawable.img_negm_official_logo)
+        } catch (_: Exception) {
+            null
+        } ?: return false
+
+        val rect = RectF(left, top, left + sizePx, top + sizePx)
+        val corner = sizePx * 0.22f
+        canvas.save()
+        val clipPath = Path().apply { addRoundRect(rect, corner, corner, Path.Direction.CW) }
+        canvas.clipPath(clipPath)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(logoBitmap, null, rect, paint)
+        canvas.restore()
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (sizePx * 0.035f).coerceAtLeast(1.5f)
+            color = Color.argb(210, 56, 189, 248)
+        }
+        canvas.drawRoundRect(rect, corner, corner, borderPaint)
+        logoBitmap.recycle()
+        return true
     }
 
     private fun drawNegmStar(canvas: Canvas, cx: Float, cy: Float, outerR: Float) {

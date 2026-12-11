@@ -65,40 +65,158 @@ object ShareHelper {
         language: AppLanguage = AppLanguage.AR
     ): String {
         val headline = headlineOverride.trim().ifBlank { article.title }
-        val cleanCategoryTag = article.categoryName
-            .replace(Regex("[^\\p{L}\\p{N}_]+"), "_")
-            .trim('_')
-            .ifBlank { "عاجل" }
         val summaryLine = article.summary.trim().take(240)
+        val viralHashtags = buildViralHashtags(article, headline, language)
         return if (language == AppLanguage.EN) {
             buildString {
-                if (article.breaking) appendLine("🔴 BREAKING | $headline")
-                else appendLine("📰 $headline")
-                if (summaryLine.isNotBlank()) {
+                if (article.breaking) appendLine("🔴 【 BREAKING • NEGM NEWS 】 $headline")
+                else appendLine("📰 【 NEGM NEWS • EXCLUSIVE 】 $headline")
+                if (summaryLine.isNotBlank() && summaryLine != headline) {
                     appendLine()
                     appendLine(summaryLine)
                 }
                 appendLine()
-                appendLine("🎙️ Coverage: $VERIFIED_JOURNALIST_NAME • ${article.sourceName.ifBlank { "NEGM NEWS" }}")
-                appendLine("🔗 Read full story on NEGM NEWS:")
-                appendLine(article.permanentLink())
-                append("#NEGM_NEWS #BreakingNews #$cleanCategoryTag")
+                appendLine("🎙️ $VERIFIED_JOURNALIST_NAME • ${article.sourceName.ifBlank { "NEGM NEWS" }}")
+                appendLine("📲 Follow Page: facebook.com/N3gmNews")
+                appendLine("🔗 Full Story: ${article.permanentLink()}")
+                appendLine()
+                append(viralHashtags)
             }
         } else {
             buildString {
-                if (article.breaking) appendLine("🔴 عاجل | $headline")
-                else appendLine("📰 $headline")
-                if (summaryLine.isNotBlank()) {
+                if (article.breaking) appendLine("🔴 【 عاجل • نجم نيوز 】 $headline")
+                else appendLine("📰 【 نجم نيوز • تغطية خاصة 】 $headline")
+                if (summaryLine.isNotBlank() && summaryLine != headline) {
                     appendLine()
                     appendLine(summaryLine)
                 }
                 appendLine()
                 appendLine("🎙️ تغطية: $VERIFIED_JOURNALIST_NAME • المصدر: ${article.sourceName.ifBlank { "نجم نيوز" }}")
-                appendLine("🔗 التفاصيل الكاملة عبر نجم نيوز:")
-                appendLine(article.permanentLink())
-                append("#نجم_نيوز #NEGM_NEWS #أخبار_عاجلة #$cleanCategoryTag")
+                appendLine("📲 تابع صفحتنا الرسمية: facebook.com/N3gmNews")
+                appendLine("🔗 التفاصيل الكاملة: ${article.permanentLink()}")
+                appendLine()
+                append(viralHashtags)
             }
         }
+    }
+
+    fun buildViralHashtags(
+        article: NewsArticle,
+        headline: String = article.title,
+        language: AppLanguage = AppLanguage.AR
+    ): String {
+        val tags = LinkedHashSet<String>()
+        val cleanCategoryTag = article.categoryName
+            .replace(Regex("[^\\p{L}\\p{N}_]+"), "_")
+            .trim('_')
+            .ifBlank { if (language == AppLanguage.EN) "BreakingNews" else "عاجل" }
+
+        // 1. Core Brand + High-Velocity Viral Reach Hashtags
+        if (language == AppLanguage.EN) {
+            tags += listOf(
+                "#NEGM_NEWS", "#N3gmNews", "#BreakingNews", "#TrendingNow",
+                "#ViralNews", "#WorldNews", "#NewsUpdate", "#Explore", "#LiveNews",
+                "#$cleanCategoryTag"
+            )
+        } else {
+            tags += listOf(
+                "#نجم_نيوز", "#NEGM_NEWS", "#N3gmNews", "#عاجل", "#خبر_عاجل",
+                "#أخبار_اليوم", "#ترند", "#ترند_اليوم", "#اكسبلور", "#الآن",
+                "#$cleanCategoryTag"
+            )
+        }
+
+        // 2. Category-specific viral boosters
+        when (article.categoryId.lowercase()) {
+            "breaking" -> tags += if (language == AppLanguage.EN)
+                listOf("#Breaking", "#Urgent", "#LatestNews", "#LiveUpdates")
+            else
+                listOf("#عاجل_الآن", "#حدث_الساعة", "#متابعات", "#اخبار_عاجلة")
+
+            "politics" -> tags += if (language == AppLanguage.EN)
+                listOf("#Politics", "#MiddleEast", "#Geopolitics", "#GlobalNews")
+            else
+                listOf("#سياسة", "#الشرق_الأوسط", "#أخبار_العالم", "#قرارات")
+
+            "economy" -> tags += if (language == AppLanguage.EN)
+                listOf("#Economy", "#GoldPrice", "#Markets", "#Finance")
+            else
+                listOf("#اقتصاد", "#سعر_الذهب", "#الدولار", "#أسواق", "#مال_وأعمال")
+
+            "sports" -> tags += if (language == AppLanguage.EN)
+                listOf("#Sports", "#Football", "#MatchDay", "#Champions")
+            else
+                listOf("#رياضة", "#كرة_القدم", "#الدوري", "#مباريات_اليوم", "#الكورة")
+
+            "tech" -> tags += if (language == AppLanguage.EN)
+                listOf("#Tech", "#AI", "#Innovation", "#TechNews")
+            else
+                listOf("#تكنولوجيا", "#الذكاء_الاصطناعي", "#تقنية", "#أخبار_التقنية")
+
+            "local" -> tags += if (language == AppLanguage.EN)
+                listOf("#LocalNews", "#Egypt", "#SaudiArabia", "#ArabWorld")
+            else
+                listOf("#مصر", "#السعودية", "#الإمارات", "#أخبار_محلية")
+
+            "world" -> tags += if (language == AppLanguage.EN)
+                listOf("#WorldNews", "#International", "#Global")
+            else
+                listOf("#أخبار_العالم", "#دولي", "#الشرق_الأوسط")
+
+            "art" -> tags += if (language == AppLanguage.EN)
+                listOf("#Entertainment", "#Cinema", "#Trending")
+            else
+                listOf("#فن", "#نجوم", "#سينما", "#ترند_الفن")
+
+            "accidents" -> tags += if (language == AppLanguage.EN)
+                listOf("#Alerts", "#Emergency", "#PublicSafety")
+            else
+                listOf("#حوادث", "#متابعة_فورية", "#الشارع")
+
+            "food" -> tags += if (language == AppLanguage.EN)
+                listOf("#Food", "#Recipes", "#Kitchen", "#Foodie")
+            else
+                listOf("#أكلتي", "#مطبخ", "#وصفات", "#أكلات")
+        }
+
+        // 3. Dynamic entity/keyword viral tags from headline & article tags
+        val text = "$headline ${article.summary}".lowercase()
+        val entityTagMap = listOf(
+            "مصر" to "#مصر",
+            "القاهرة" to "#القاهرة",
+            "غزة" to "#غزة",
+            "فلسطين" to "#فلسطين",
+            "السعودية" to "#السعودية",
+            "الرياض" to "#الرياض",
+            "الإمارات" to "#الإمارات",
+            "لبنان" to "#لبنان",
+            "سوريا" to "#سوريا",
+            "العراق" to "#العراق",
+            "الأردن" to "#الأردن",
+            "المغرب" to "#المغرب",
+            "أمريكا" to "#أمريكا",
+            "الذهب" to "#سعر_الذهب",
+            "الدولار" to "#سعر_الدولار",
+            "الأهلي" to "#الأهلي",
+            "الزمالك" to "#الزمالك",
+            "صلاح" to "#محمد_صلاح",
+            "ذكاء اصطناعي" to "#الذكاء_الاصطناعي",
+            "egypt" to "#Egypt",
+            "gaza" to "#Gaza",
+            "saudi" to "#SaudiArabia",
+            "gold" to "#Gold",
+            "bitcoin" to "#Bitcoin"
+        )
+        entityTagMap.forEach { (needle, tag) ->
+            if (text.contains(needle)) tags += tag
+        }
+
+        article.tags.forEach { raw ->
+            val sanitized = raw.replace(Regex("[^\\p{L}\\p{N}_]+"), "_").trim('_')
+            if (sanitized.length >= 2) tags += "#$sanitized"
+        }
+
+        return tags.take(16).joinToString(" ")
     }
 
     fun sharePosterToFacebook(

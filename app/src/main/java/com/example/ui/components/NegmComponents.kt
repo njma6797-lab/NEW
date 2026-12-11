@@ -123,6 +123,8 @@ import com.example.data.model.AuthUserSession
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
+import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
+import com.example.data.model.OFFICIAL_FACEBOOK_URL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
@@ -142,6 +144,7 @@ import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.FacebookPostStudioState
 import com.example.util.DateFormatters
+import com.example.util.ShareHelper
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -191,11 +194,11 @@ fun NegmBrandLogo(
     ) {
         Box(
             modifier = Modifier
-                .size(if (compact || iconOnly) 38.dp else 44.dp)
+                .size(if (compact || iconOnly) 38.dp else 46.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF060E21))
+                .background(Color(0xFF0B1F38))
                 .border(
-                    width = 1.5.dp,
+                    width = 1.4.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(NegmCyanAccent, NegmCrimson, NegmGoldAccent)
                     ),
@@ -204,8 +207,8 @@ fun NegmBrandLogo(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.img_negm_n_icon),
-                contentDescription = "NEGM NEWS N Emblem",
+                painter = painterResource(id = R.drawable.img_negm_official_logo),
+                contentDescription = "NEGM NEWS Official Logo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -872,11 +875,11 @@ fun NegmNewsImage(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_negm_n_icon),
+                        painter = painterResource(id = R.drawable.img_negm_official_logo),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(13.dp)
+                            .size(14.dp)
                             .clip(RoundedCornerShape(3.dp))
                     )
                     Text(
@@ -1891,6 +1894,20 @@ fun NegmEditorialDrawerSheet(
                 icon = { Icon(Icons.Default.Mail, contentDescription = null) },
                 colors = drawerItemColors
             )
+            val drawerUriHandler = LocalUriHandler.current
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = if (strings.isEnglish) "Facebook Page $OFFICIAL_FACEBOOK_HANDLE" else "صفحة فيسبوك الرسمية $OFFICIAL_FACEBOOK_HANDLE",
+                        color = NegmFacebookBlue,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                selected = false,
+                onClick = { runCatching { drawerUriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
+                icon = { Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmFacebookBlue) },
+                colors = drawerItemColors
+            )
         }
     }
 }
@@ -2007,6 +2024,8 @@ fun FacebookPostStudioDialog(
 ) {
     val article = state.article ?: return
     val strings = LocalNegmStrings.current
+    val lang = LocalAppLanguage.current
+    val uriHandler = LocalUriHandler.current
     var headlineInput by remember(article.id, state.headlineDraft) {
         mutableStateOf(state.headlineDraft.ifBlank { article.title })
     }
@@ -2060,7 +2079,7 @@ fun FacebookPostStudioDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (strings.isEnglish) "Branded 1080×1080 poster + auto-copied caption" else "بوستر احترافي بشعار نجم نيوز + نسخ النص تلقائياً",
+                                text = if (strings.isEnglish) "Curved NEGM NEWS poster • $OFFICIAL_FACEBOOK_HANDLE • Viral hashtags" else "بوستر قوسي بشعار نجم نيوز • $OFFICIAL_FACEBOOK_HANDLE • هاشتاجات فيرال",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2116,23 +2135,53 @@ fun FacebookPostStudioDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedButton(
-                    onClick = { onHeadlineRegenerate(headlineInput) },
-                    enabled = !state.isGenerating && headlineInput.isNotBlank(),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmCrimson)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (strings.isEnglish) "Regenerate Poster Design" else "تحديث تصميم البوستر بالعنوان الجديد", color = NegmCrimson)
+                    OutlinedButton(
+                        onClick = { onHeadlineRegenerate(headlineInput) },
+                        enabled = !state.isGenerating && headlineInput.isNotBlank(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmCrimson)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (strings.isEnglish) "Refresh Poster" else "تحديث البوستر",
+                            color = NegmCrimson,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onCaptionChange(ShareHelper.buildFacebookPostCaption(article, headlineInput, lang))
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NegmGoldAccent),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("fb_studio_viral_tags_btn")
+                    ) {
+                        Icon(Icons.Default.FlashOn, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmGoldAccent)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (strings.isEnglish) "Viral Hashtags" else "هاشتاجات فيرال",
+                            color = NegmGoldAccent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 OutlinedTextField(
                     value = state.captionDraft,
                     onValueChange = onCaptionChange,
-                    label = { Text(if (strings.isEnglish) "Facebook Post Text" else "نص البوست (يُنسخ تلقائياً للحافظة)") },
-                    minLines = 4,
-                    maxLines = 7,
+                    label = { Text(if (strings.isEnglish) "Facebook Post Text + Viral Hashtags" else "نص البوست + هاشتاجات الترند (يُنسخ تلقائياً)") },
+                    minLines = 5,
+                    maxLines = 8,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -2147,7 +2196,19 @@ fun FacebookPostStudioDialog(
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (strings.isEnglish) "Copy Text" else "نسخ النص")
+                        Text(if (strings.isEnglish) "Copy" else "نسخ", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { runCatching { uriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NegmFacebookBlue),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("fb_studio_open_page_btn")
+                    ) {
+                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmFacebookBlue, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("N3gmNews", color = NegmFacebookBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Button(
                         onClick = { onPublishFacebook(state.posterUri, state.captionDraft) },
@@ -2155,15 +2216,16 @@ fun FacebookPostStudioDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
-                            .weight(1.5f)
+                            .weight(1.4f)
                             .testTag("fb_studio_publish_btn")
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            text = if (strings.isEnglish) "Open Facebook to Post" else "نشر على فيسبوك الآن",
+                            text = if (strings.isEnglish) "Post Now" else "نشر الآن",
                             color = NegmWhite,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }

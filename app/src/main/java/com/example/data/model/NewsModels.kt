@@ -12,6 +12,8 @@ const val OWNER_EMAIL = "njma6797@gmail.com"
 const val VERIFIED_JOURNALIST_NAME = "Mohamed negm"
 const val DEEP_LINK_HOST = "https://negmnews.app"
 const val CUSTOM_SCHEME = "negmnews"
+const val OFFICIAL_FACEBOOK_URL = "https://www.facebook.com/N3gmNews"
+const val OFFICIAL_FACEBOOK_HANDLE = "@N3gmNews"
 
 enum class ArticleStatus(val wireValue: String, val arabicLabel: String) {
     PUBLISHED("published", "منشور"),

@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +100,8 @@ import com.example.data.local.localizedLabel
 import com.example.data.local.localizedSubtitle
 import com.example.data.model.AuthUserSession
 import com.example.data.model.NewsCategory
+import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
+import com.example.data.model.OFFICIAL_FACEBOOK_URL
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.localizedName
@@ -114,6 +117,7 @@ import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmFacebookBlue
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
@@ -1100,6 +1104,14 @@ fun SettingsScreen(
                             context.startActivity(Intent.createChooser(shareIntent, strings.share))
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        val settingsUriHandler = LocalUriHandler.current
+                        SettingsLinkRow(
+                            if (strings.isEnglish) "Official Facebook Page ($OFFICIAL_FACEBOOK_HANDLE)" else "صفحة فيسبوك الرسمية ($OFFICIAL_FACEBOOK_HANDLE)",
+                            Icons.Default.OpenInBrowser
+                        ) {
+                            runCatching { settingsUriHandler.openUri(OFFICIAL_FACEBOOK_URL) }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         SettingsLinkRow(strings.aboutTitle, Icons.Default.Info) {
                             onNavigate(NegmRoutes.ABOUT)
                         }
@@ -1323,6 +1335,22 @@ fun AboutScreen(aboutSummary: String) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(14.dp))
+                val aboutUriHandler = LocalUriHandler.current
+                Button(
+                    onClick = { runCatching { aboutUriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = NegmWhite)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "تابع صفحتنا الرسمية على فيسبوك ($OFFICIAL_FACEBOOK_HANDLE)",
+                        color = NegmWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -1337,6 +1365,7 @@ fun ContactScreen(
     var email by remember { mutableStateOf(session?.email.orEmpty()) }
     var subject by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    val contactUriHandler = LocalUriHandler.current
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -1353,6 +1382,17 @@ fun ContactScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = NegmCrimson
                 )
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { runCatching { contactUriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, NegmFacebookBlue),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = NegmFacebookBlue)
+                    Spacer(Modifier.width(6.dp))
+                    Text("صفحة فيسبوك: facebook.com/N3gmNews", color = NegmFacebookBlue, fontWeight = FontWeight.Bold)
+                }
             }
             item {
                 OutlinedTextField(
