@@ -61,6 +61,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.canPublishAsOwner
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.NegmCrimson
@@ -103,7 +104,7 @@ fun AdminNewsEditorScreen(
     onFeedback: (String) -> Unit,
     onBackAfterSave: (String) -> Unit
 ) {
-    if (session?.isAdminVerified != true) {
+    if (!session.canPublishAsOwner()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -111,8 +112,8 @@ fun AdminNewsEditorScreen(
             contentAlignment = Alignment.Center
         ) {
             EmptyNewsState(
-                title = "غير مصرح بالتحرير",
-                subtitle = "تعديل وإضافة الأخبار متاح حصرياً للمالك الموثق $OWNER_EMAIL."
+                title = "غير مصرح بالنشر أو التحرير",
+                subtitle = "إضافة الأخبار ونشرها متاح حصرياً للمالك الموثق $OWNER_EMAIL فقط."
             )
         }
         return

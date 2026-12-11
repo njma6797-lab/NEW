@@ -144,11 +144,11 @@ enum class ArabicFontOption(
     }
 }
 
-enum class FontScaleOption(val label: String, val factor: Float) {
-    SMALL("صغير", 0.90f),
-    MEDIUM("متوسط", 1.00f),
-    LARGE("كبير", 1.15f),
-    EXTRA_LARGE("كبير جداً", 1.30f);
+enum class FontScaleOption(val label: String, val labelEn: String, val factor: Float) {
+    SMALL("صغير", "Small", 0.80f),
+    MEDIUM("قياسي", "Standard", 0.90f),
+    LARGE("كبير", "Large", 1.02f),
+    EXTRA_LARGE("كبير جداً", "XL", 1.14f);
 
     companion object {
         fun fromName(name: String?): FontScaleOption =
@@ -156,10 +156,10 @@ enum class FontScaleOption(val label: String, val factor: Float) {
     }
 }
 
-enum class LineSpacingOption(val label: String, val multiplier: Float) {
-    COMPACT("مضغوط", 0.92f),
-    COMFORT("مريح", 1.05f),
-    WIDE("واسع", 1.20f);
+enum class LineSpacingOption(val label: String, val labelEn: String, val multiplier: Float) {
+    COMPACT("مضغوط", "Compact", 0.92f),
+    COMFORT("مريح", "Comfort", 1.02f),
+    WIDE("واسع", "Wide", 1.15f);
 
     companion object {
         fun fromName(name: String?): LineSpacingOption =
@@ -168,7 +168,7 @@ enum class LineSpacingOption(val label: String, val multiplier: Float) {
 }
 
 fun negmTypography(
-    scale: Float = 1.0f,
+    scale: Float = 0.90f,
     fontOption: ArabicFontOption = ArabicFontOption.CAIRO,
     lineSpacing: LineSpacingOption = LineSpacingOption.COMFORT
 ): Typography {
@@ -180,80 +180,80 @@ fun negmTypography(
         displaySmall = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Bold,
-            fontSize = (27f * s).sp,
-            lineHeight = (36f * lh).sp
+            fontSize = (24f * s).sp,
+            lineHeight = (32f * lh).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Bold,
-            fontSize = (23f * s).sp,
-            lineHeight = (31f * lh).sp
+            fontSize = (21f * s).sp,
+            lineHeight = (28f * lh).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Bold,
-            fontSize = (20f * s).sp,
-            lineHeight = (28f * lh).sp
+            fontSize = (18f * s).sp,
+            lineHeight = (25f * lh).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (18f * s).sp,
-            lineHeight = (26f * lh).sp
+            fontSize = (16.5f * s).sp,
+            lineHeight = (23f * lh).sp
         ),
         titleLarge = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Bold,
-            fontSize = (17f * s).sp,
-            lineHeight = (24f * lh).sp
+            fontSize = (15.5f * s).sp,
+            lineHeight = (22f * lh).sp
         ),
         titleMedium = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (15f * s).sp,
-            lineHeight = (22f * lh).sp
+            fontSize = (14f * s).sp,
+            lineHeight = (20f * lh).sp
         ),
         titleSmall = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Medium,
-            fontSize = (13f * s).sp,
-            lineHeight = (19f * lh).sp
+            fontSize = (12.5f * s).sp,
+            lineHeight = (18f * lh).sp
         ),
         bodyLarge = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Normal,
-            fontSize = (16f * s).sp,
-            lineHeight = (26f * lh).sp
+            fontSize = (14.5f * s).sp,
+            lineHeight = (23f * lh).sp
         ),
         bodyMedium = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Normal,
-            fontSize = (14f * s).sp,
-            lineHeight = (22f * lh).sp
+            fontSize = (13f * s).sp,
+            lineHeight = (20f * lh).sp
         ),
         bodySmall = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Normal,
-            fontSize = (12f * s).sp,
-            lineHeight = (18f * lh).sp
+            fontSize = (11.5f * s).sp,
+            lineHeight = (17f * lh).sp
         ),
         labelLarge = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Bold,
-            fontSize = (13f * s).sp,
-            lineHeight = (18f * lh).sp
+            fontSize = (12f * s).sp,
+            lineHeight = (17f * lh).sp
         ),
         labelMedium = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (11f * s).sp,
-            lineHeight = (16f * lh).sp
+            fontSize = (10.5f * s).sp,
+            lineHeight = (15f * lh).sp
         ),
         labelSmall = TextStyle(
             fontFamily = activeFont,
             fontWeight = FontWeight.Medium,
-            fontSize = (10f * s).sp,
-            lineHeight = (14f * lh).sp
+            fontSize = (9.5f * s).sp,
+            lineHeight = (13.5f * lh).sp
         )
     )
 }

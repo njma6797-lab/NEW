@@ -25,6 +25,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
@@ -148,38 +149,38 @@ class NegmMainViewModel @JvmOverloads constructor(
         .flatMapLatest { s -> userRepository.observeBookmarks(s?.uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    // Admin-only real-time streams (strictly gated behind verified server admin)
+    // Owner-only real-time streams (strictly gated behind verified owner account)
     val adminAllNews: StateFlow<List<NewsArticle>> = _session
         .flatMapLatest { s ->
-            if (s?.isAdminVerified == true) newsRepository.observeAllNewsForAdmin()
+            if (s.canPublishAsOwner()) newsRepository.observeAllNewsForAdmin()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val adminAllBreakingNews: StateFlow<List<BreakingNewsItem>> = _session
         .flatMapLatest { s ->
-            if (s?.isAdminVerified == true) newsRepository.observeAllBreakingNewsForAdmin()
+            if (s.canPublishAsOwner()) newsRepository.observeAllBreakingNewsForAdmin()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val adminContactMessages: StateFlow<List<ContactMessage>> = _session
         .flatMapLatest { s ->
-            if (s?.isAdminVerified == true) newsRepository.observeContactMessagesForAdmin()
+            if (s.canPublishAsOwner()) newsRepository.observeContactMessagesForAdmin()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val adminAllComments: StateFlow<List<ArticleComment>> = _session
         .flatMapLatest { s ->
-            if (s?.isAdminVerified == true) newsRepository.observeAllCommentsForAdmin()
+            if (s.canPublishAsOwner()) newsRepository.observeAllCommentsForAdmin()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val adminModerators: StateFlow<List<ModeratorAccess>> = _session
         .flatMapLatest { s ->
-            if (s?.isPrimaryOwner == true) newsRepository.observeModerators()
+            if (s.canPublishAsOwner()) newsRepository.observeModerators()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -678,6 +679,10 @@ class NegmMainViewModel @JvmOverloads constructor(
         newsRepository.processImageUrlWithWatermark(imageUrl)
 
     fun syncWireToFirestore() {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "النشر والمزامنة السحابية للمالك فقط"
+            return
+        }
         if (_isSyncingToCloud.value) return
         viewModelScope.launch {
             _isSyncingToCloud.value = true
@@ -719,6 +724,11 @@ class NegmMainViewModel @JvmOverloads constructor(
         autoWatermarkOnPublish: Boolean = true,
         onComplete: (String?) -> Unit
     ) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "النشر والتعديل متاح للمالك فقط"
+            onComplete(null)
+            return
+        }
         viewModelScope.launch {
             var finalImageUrl = existingImageUrl
             var finalOrigUrl = existingOriginalUrl
@@ -953,6 +963,10 @@ class NegmMainViewModel @JvmOverloads constructor(
         summary: String,
         sendPushNotification: Boolean
     ) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "نشر الأخبار العاجلة للمالك فقط"
+            return
+        }
         val cleanTitle = title.trim()
         if (cleanTitle.length < 3) {
             _statusMessage.value = "يرجى كتابة عنوان العاجل أولاً (3 أحرف على الأقل)."
@@ -1019,6 +1033,10 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     // --- OWNER FACEBOOK POST STUDIO ---
     fun openFacebookPostStudio(article: NewsArticle) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "النشر على فيسبوك متاح للمالك فقط"
+            return
+        }
         val lang = preferences.value.appLanguage
         val initialCaption = ShareHelper.buildFacebookPostCaption(article, article.title, lang)
         _facebookPostStudio.value = FacebookPostStudioState(

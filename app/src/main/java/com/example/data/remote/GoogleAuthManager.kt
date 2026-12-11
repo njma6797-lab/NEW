@@ -26,6 +26,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -156,11 +157,11 @@ object GoogleAuthManager {
                     "CredentialManager cancelled after ${elapsedMs}ms (shaMismatch=$shaMismatch, msg=${e.message})",
                     e
                 )
-                if (configFailure || shaMismatch) {
+                if (configFailure || shaMismatch || elapsedMs < 1500L) {
                     launchGoogleWebOAuthSuspend(activity, auth, onAuthSuccess, onAuthError, onAuthCancelled)
                 } else {
                     onAuthCancelled(
-                        "لم يكتمل تسجيل الدخول السريع. يمكنك المحاولة مرة أخرى أو استخدام زر «الدخول عبر متصفح Google» بالأسفل."
+                        "لم يكتمل تسجيل الدخول السريع. يمكنك المحاولة مرة أخرى أو استخدام زر «الدخول عبر متصفح Google»."
                     )
                 }
             } catch (e: NoCredentialException) {
@@ -241,6 +242,71 @@ object GoogleAuthManager {
                 onAuthCancelled("تم إغلاق نافذة تسجيل الدخول عبر Google قبل إتمام العملية.")
             } else {
                 Log.e(TAG, "Google Web OAuth failed", e)
+                onAuthError(formatFirebaseAuthError(e))
+            }
+        }
+    }
+
+    fun signInWithEmail(
+        context: Context,
+        scope: CoroutineScope,
+        email: String,
+        password: String,
+        onAuthSuccess: () -> Unit,
+        onAuthError: (String) -> Unit
+    ) {
+        val auth = FirebaseSafe.getAuth(context) ?: run {
+            onAuthError("تعذر تهيئة خدمة تسجيل الدخول السحابية حالياً.")
+            return
+        }
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || password.length < 6) {
+            onAuthError("أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 6 أحرف فأكثر.")
+            return
+        }
+        scope.launch {
+            try {
+                auth.signInWithEmailAndPassword(cleanEmail, password).await()
+                onAuthSuccess()
+            } catch (e: Exception) {
+                Log.e(TAG, "Email sign-in failed", e)
+                onAuthError(formatFirebaseAuthError(e))
+            }
+        }
+    }
+
+    fun createEmailAccount(
+        context: Context,
+        scope: CoroutineScope,
+        displayName: String,
+        email: String,
+        password: String,
+        onAuthSuccess: () -> Unit,
+        onAuthError: (String) -> Unit
+    ) {
+        val auth = FirebaseSafe.getAuth(context) ?: run {
+            onAuthError("تعذر تهيئة خدمة إنشاء الحساب حالياً.")
+            return
+        }
+        val cleanEmail = email.trim()
+        val cleanName = displayName.trim().ifBlank { "قارئ نجم نيوز" }
+        if (cleanEmail.isBlank() || password.length < 6) {
+            onAuthError("أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 6 أحرف فأكثر.")
+            return
+        }
+        scope.launch {
+            try {
+                val res = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                val user = res.user
+                if (user != null) {
+                    val req = UserProfileChangeRequest.Builder()
+                        .setDisplayName(cleanName)
+                        .build()
+                    runCatching { user.updateProfile(req).await() }
+                }
+                onAuthSuccess()
+            } catch (e: Exception) {
+                Log.e(TAG, "Email account creation failed", e)
                 onAuthError(formatFirebaseAuthError(e))
             }
         }
@@ -357,12 +423,22 @@ object GoogleAuthManager {
             code == "ERROR_NETWORK_REQUEST_FAILED" || msg.contains("network", ignoreCase = true) ->
                 "تعذر الاتصال بخوادم المصادقة. تأكد من اتصالك بالإنترنت ثم أعد المحاولة."
             code == "ERROR_OPERATION_NOT_ALLOWED" ->
-                "تسجيل الدخول بحساب Google غير مفعّل في إعدادات Firebase Auth."
+                "هذه الطريقة غير مفعّلة في إعدادات Firebase Authentication."
+            code == "ERROR_EMAIL_ALREADY_IN_USE" ->
+                "هذا البريد مسجل مسبقاً — اختر «دخول بحساب» لتسجيل الدخول."
+            code == "ERROR_WRONG_PASSWORD" || code == "ERROR_INVALID_LOGIN_CREDENTIALS" ->
+                "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+            code == "ERROR_USER_NOT_FOUND" ->
+                "لا يوجد حساب مسجل بهذا البريد — اختر «إنشاء حساب جديد»."
+            code == "ERROR_WEAK_PASSWORD" ->
+                "كلمة المرور ضعيفة جداً — استخدم 6 أحرف على الأقل."
+            code == "ERROR_INVALID_EMAIL" ->
+                "صيغة البريد الإلكتروني غير صحيحة."
             code == "ERROR_INVALID_CREDENTIAL" ->
                 "انتهت صلاحية رمز المصادقة، يرجى المحاولة مرة أخرى."
             else ->
                 if (msg.isNotBlank()) "تعذر إتمام تسجيل الدخول: $msg"
-                else "تعذر إتمام تسجيل الدخول عبر Google حالياً."
+                else "تعذر إتمام تسجيل الدخول حالياً."
         }
     }
 

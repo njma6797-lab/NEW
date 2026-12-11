@@ -126,6 +126,7 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
 import com.example.data.model.OFFICIAL_FACEBOOK_URL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.navigation.NegmRoutes
@@ -485,13 +486,13 @@ fun NegmTopAppBar(
                                         .clip(RoundedCornerShape(12.dp))
                                         .border(
                                             1.6.dp,
-                                            if (session.isAdminVerified) NegmLiveEmerald else NegmCyanAccent,
+                                            if (session.canPublishAsOwner()) NegmLiveEmerald else NegmCyanAccent,
                                             RoundedCornerShape(12.dp)
                                         )
                                 )
                             } else {
                                 Surface(
-                                    color = if (session.isAdminVerified) NegmLiveEmerald else NegmSapphire,
+                                    color = if (session.canPublishAsOwner()) NegmLiveEmerald else NegmSapphire,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.size(34.dp)
                                 ) {
@@ -505,7 +506,7 @@ fun NegmTopAppBar(
                                     }
                                 }
                             }
-                            if (session.isAdminVerified) {
+                            if (session.canPublishAsOwner()) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -1822,7 +1823,7 @@ fun NegmEditorialDrawerSheet(
                 colors = drawerItemColors
             )
 
-            if (session?.isAdminVerified == true) {
+            if (session.canPublishAsOwner()) {
                 NavigationDrawerItem(
                     label = { Text(strings.adminDashboardTitle, fontWeight = FontWeight.Bold) },
                     selected = currentRoute == NegmRoutes.ADMIN,

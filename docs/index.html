@@ -3,137 +3,178 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NEGM NEWS | نجم نيوز — منصة الأخبار العربية والعالمية</title>
-  <meta name="description" content="نجم نيوز (NEGM NEWS) منصة إخبارية رقمية متكاملة تنقل الخبر الموثوق، البث المباشر 24/7، والتحليل العميق لحظة بلحظة." />
-  <meta name="theme-color" content="#070C17" />
+  <title>NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية</title>
+  <meta name="description" content="نجم نيوز (NEGM NEWS) بوابة إخبارية متكاملة: أخبار عاجلة، سياسة، اقتصاد، رياضة، تكنولوجيا، أكلتي، وبث تلفزيوني مباشر 24/7." />
+  <meta name="theme-color" content="#090d16" />
+  <link rel="canonical" href="https://negmnews.duckdns.org/" />
+  <link rel="manifest" href="./manifest.webmanifest" />
 
-  <!-- Open Graph / Facebook Card -->
+  <!-- Open Graph / Facebook Rich Preview -->
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://negmnews.duckdns.org/" />
   <meta property="og:site_name" content="NEGM NEWS | نجم نيوز" />
   <meta property="og:title" content="NEGM NEWS | نجم نيوز — تغطية إخبارية حية على مدار الساعة" />
-  <meta property="og:description" content="تابع أحدث الأخبار العاجلة، البث التلفزيوني المباشر، وقسم أكلتي والمنوعات مع المزامنة الكاملة مع تطبيق نجم نيوز." />
-  <meta property="og:image" content="./assets/logo.png" />
+  <meta property="og:description" content="تابع أحدث الأخبار العاجلة، البث التلفزيوني المباشر 24/7، ونشرات الفيديو الحصرية لحظة بلحظة." />
+  <meta property="og:image" content="https://negmnews.duckdns.org/assets/logo.png" />
 
   <link rel="icon" type="image/png" href="./assets/n-icon.png" />
   <link rel="apple-touch-icon" href="./assets/logo.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Live Breaking News Ticker -->
-  <div id="breakingTickerBar" class="ticker-bar" aria-live="polite">
-    <div class="ticker-badge">
-      <span class="pulse-dot"></span>
-      <span data-i18n="breaking_label">عاجل</span>
-    </div>
-    <div class="ticker-viewport">
-      <div id="breakingTickerTrack" class="ticker-track">
-        <span class="ticker-item">مرحباً بكم في غرفة أخبار نجم نيوز المباشرة — تغطية حية على مدار الساعة</span>
+  <!-- Top Broadcast Utility Strip -->
+  <div class="utility-strip">
+    <div class="container utility-inner">
+      <div class="utility-left">
+        <span class="live-status-tag">
+          <span class="pulse-dot"></span>
+          <span data-i18n="on_air">بث مباشر 24/7</span>
+        </span>
+        <span id="liveDateDisplay" class="utility-date"></span>
+      </div>
+      <div class="utility-right">
+        <button id="pushEnableBtn" class="push-pill" type="button" title="تفعيل إشعارات الأخبار العاجلة">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span id="pushBtnLabel" data-i18n="enable_push">تفعيل الإشعارات</span>
+        </button>
+        <button id="langToggleBtn" class="util-btn" type="button" title="Switch Language">EN</button>
+        <button id="themeToggleBtn" class="util-btn" type="button" title="تبديل المظهر" aria-label="تبديل المظهر">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- Main Sticky Broadcast Header -->
+  <!-- Main Sticky Editorial Header -->
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#home" class="brand-lockup" data-nav="home" aria-label="NEGM NEWS Home">
-        <img src="./assets/logo.png" alt="NEGM NEWS Logo" class="brand-logo" />
+      <a href="#home" class="brand-lockup" data-tab="home" aria-label="NEGM NEWS">
+        <img src="./assets/logo.png" alt="NEGM NEWS" class="brand-logo" />
         <div class="brand-text">
           <div class="brand-title">
             <span class="brand-white">NEGM</span>
-            <span class="brand-coral">NEWS</span>
+            <span class="brand-crimson">NEWS</span>
           </div>
-          <span class="brand-sub" data-i18n="brand_tagline">غرفة الأخبار المباشرة • نجم نيوز</span>
+          <span class="brand-sub" data-i18n="brand_tagline">شبكة نجم نيوز الإخبارية</span>
         </div>
       </a>
 
-      <!-- Search Box -->
-      <div class="search-wrap">
-        <span class="search-icon" aria-hidden="true">🔍</span>
-        <input
-          id="searchInput"
-          type="search"
-          class="search-input"
-          placeholder="ابحث في العناوين، الأقسام، أو الكلمات المفتاحية..."
-          aria-label="بحث في الأخبار"
-        />
-        <button id="clearSearchBtn" class="clear-search hidden" type="button" aria-label="مسح البحث">✕</button>
-      </div>
-
-      <!-- Actions -->
       <div class="header-actions">
-        <button id="langToggleBtn" class="icon-pill" type="button" title="تبديل اللغة / Switch Language">EN</button>
-        <button id="themeToggleBtn" class="icon-pill" type="button" title="الوضع النهاري / الليلي">☀️</button>
+        <button id="searchToggleBtn" class="icon-circle-btn" type="button" aria-label="بحث في الأخبار" title="بحث">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </button>
+
         <a
           href="https://www.facebook.com/N3gmNews"
           target="_blank"
           rel="noopener noreferrer"
-          class="fb-header-btn"
+          class="fb-pill-btn"
           title="صفحة فيسبوك الرسمية @N3gmNews"
         >
-          <span class="fb-f">f</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
           <span class="hide-sm">@N3gmNews</span>
         </a>
+
         <button id="authActionBtn" class="auth-btn" type="button">
           <span id="authAvatar" class="auth-avatar hidden"></span>
-          <span id="authBtnLabel" data-i18n="sign_in">دخول Google</span>
+          <svg id="authDefaultIcon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span id="authBtnLabel" data-i18n="sign_in">دخول</span>
         </button>
       </div>
     </div>
 
-    <!-- Navigation Tabs -->
-    <nav class="main-nav container" aria-label="التنقل الرئيسي">
-      <button class="nav-tab active" data-tab="home" type="button">
-        <span>🏠</span> <span data-i18n="tab_home">الرئيسية</span>
-      </button>
+    <!-- Collapsible Search Bar -->
+    <div id="searchDrawer" class="search-drawer hidden">
+      <div class="container search-drawer-inner">
+        <input
+          id="searchInput"
+          type="search"
+          class="search-input"
+          placeholder="ابحث في العناوين، التقارير، الأقسام..."
+          aria-label="بحث في الأخبار"
+        />
+        <button id="clearSearchBtn" class="btn-outline-sm hidden" type="button">مسح</button>
+      </div>
+    </div>
+
+    <!-- Primary News Desk Nav -->
+    <nav class="main-nav container" aria-label="أقسام البوابة">
+      <button class="nav-tab active" data-tab="home" type="button" data-i18n="tab_home">الرئيسية</button>
       <button class="nav-tab" data-tab="live" type="button">
-        <span class="live-dot-sm"></span> <span data-i18n="tab_live">البث المباشر 24/7</span>
+        <span class="live-dot-sm"></span>
+        <span data-i18n="tab_live">البث المباشر 24/7</span>
       </button>
+      <button class="nav-tab" data-tab="videos" type="button" data-i18n="tab_videos">فيديو وتقارير</button>
       <button class="nav-tab" data-tab="bookmarks" type="button">
-        <span>🔖</span> <span data-i18n="tab_bookmarks">المحفوظات</span>
+        <span data-i18n="tab_bookmarks">المحفوظات</span>
         <span id="bookmarksCountBadge" class="count-pill">0</span>
       </button>
-      <button class="nav-tab" data-tab="about" type="button">
-        <span>📡</span> <span data-i18n="tab_about">عن نجم نيوز والتطبيق</span>
-      </button>
-      <button id="ownerTabBtn" class="nav-tab owner-tab hidden" data-tab="owner" type="button">
-        <span>🛡️</span> <span data-i18n="tab_owner">لوحة المالك</span>
-      </button>
+      <button class="nav-tab" data-tab="about" type="button" data-i18n="tab_about">عن نجم نيوز</button>
+      <button id="ownerTabBtn" class="nav-tab owner-tab hidden" data-tab="owner" type="button" data-i18n="tab_owner">لوحة المالك</button>
     </nav>
   </header>
+
+  <!-- Breaking News Broadcast Ticker -->
+  <div id="breakingTickerBar" class="ticker-bar" aria-live="polite">
+    <div class="ticker-badge">
+      <span class="pulse-dot white"></span>
+      <span data-i18n="breaking_label">عاجل</span>
+    </div>
+    <div class="ticker-viewport">
+      <div id="breakingTickerTrack" class="ticker-track">
+        <span class="ticker-item">مرحباً بكم في شبكة نجم نيوز الإخبارية — تغطية متواصلة للأحداث العربية والعالمية</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- HTTPS / Security Notice Banner (Shown ONLY if page opened via insecure http://) -->
+  <div id="httpsNoticeBar" class="https-banner hidden">
+    <div class="container https-banner-inner">
+      <span>⚠️ أنت تتصفح عبر رابط غير مشفر (HTTP). للحصول على التوثيق الكامل وتفعيل الإشعارات استخدم HTTPS.</span>
+      <button id="switchHttpsBtn" class="btn-outline-sm" type="button">فتح عبر HTTPS الآمن</button>
+    </div>
+  </div>
 
   <!-- Main Content -->
   <main class="container main-shell">
     <!-- HOME VIEW -->
     <section id="view-home" class="view-section active">
-      <!-- On-Air Masthead Strip -->
-      <div class="on-air-bar">
-        <div class="on-air-left">
-          <span class="on-air-pill"><span class="pulse-dot"></span> ON AIR • بث حي</span>
-          <span id="syncStatusPill" class="sync-pill">جاري المزامنة مع Firebase...</span>
-        </div>
-        <div class="on-air-right">
-          <button id="refreshFeedBtn" class="btn-ghost-sm" type="button">🔄 <span data-i18n="refresh">تحديث الأخبار</span></button>
-        </div>
+      <!-- Category Strip -->
+      <div class="desk-toolbar">
+        <div id="categoryStrip" class="category-strip" role="tablist" aria-label="الأقسام"></div>
+        <button id="refreshFeedBtn" class="refresh-btn" type="button" title="تحديث الأخبار">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span data-i18n="refresh">تحديث</span>
+        </button>
       </div>
 
-      <!-- Category Filter Strip -->
-      <div id="categoryStrip" class="category-strip" role="tablist" aria-label="أقسام الأخبار"></div>
+      <!-- Front-Page Hero + Trending Sidebar -->
+      <div class="frontpage-grid">
+        <div id="heroContainer" class="hero-slot">
+          <div class="hero-skeleton">جاري تحميل الغلاف الإخباري الرئيسي...</div>
+        </div>
 
-      <!-- Featured Hero Article -->
-      <div id="heroContainer" class="hero-container"></div>
+        <aside class="trending-panel" aria-label="الأخبار العاجلة والمتداولة">
+          <div class="trending-head">
+            <span class="crimson-bar"></span>
+            <h2 data-i18n="trending_title">أهم العناوين الآن</h2>
+          </div>
+          <div id="trendingList" class="trending-list"></div>
+        </aside>
+      </div>
 
       <!-- News Feed Grid Header -->
       <div class="section-heading">
-        <h2 id="feedHeading">أحدث الأخبار والتقارير</h2>
+        <h2 id="feedHeading" data-i18n="latest_reports">آخر الأخبار والتقارير</h2>
         <div class="source-filter-pills">
           <button class="filter-chip active" data-source-filter="all" type="button">الكل</button>
-          <button class="filter-chip" data-source-filter="cloud" type="button">غرفة أخبار نجم</button>
-          <button class="filter-chip" data-source-filter="wire" type="button">الوكالات الحية</button>
+          <button class="filter-chip" data-source-filter="cloud" type="button">تحرير نجم</button>
+          <button class="filter-chip" data-source-filter="wire" type="button">وكالات عالمية</button>
         </div>
       </div>
 
@@ -147,8 +188,8 @@
     <!-- LIVE TV 24/7 VIEW -->
     <section id="view-live" class="view-section">
       <div class="section-heading">
-        <h2><span class="pulse-dot inline"></span> البث الإخباري المباشر 24 ساعة</h2>
-        <span class="muted-note">مشاهدة حية مدمجة للقنوات العربية والعالمية</span>
+        <h2><span class="pulse-dot inline"></span> البث التلفزيوني المباشر 24 ساعة</h2>
+        <span class="muted-note">اختر القناة لمتابعة البث الحي مباشرة</span>
       </div>
 
       <div class="live-stage-card">
@@ -163,9 +204,9 @@
           <div id="liveFallbackBox" class="live-fallback hidden">
             <img src="./assets/logo.png" alt="NEGM NEWS" class="fallback-logo" />
             <h3 id="liveFallbackTitle">البث المباشر</h3>
-            <p>بعض القنوات تقيد التضمين المباشر على المتصفح؛ يمكنك فتح البث الرسمي بنقرة واحدة.</p>
+            <p>يمكنك تشغيل البث الرسمي لهذه القناة مباشرة في نافذة مستقلة.</p>
             <a id="liveExternalAnchor" href="#" target="_blank" rel="noopener noreferrer" class="btn-coral">
-              مشاهدة البث الرسمي على YouTube ↗
+              تشغيل البث المباشر ↗
             </a>
           </div>
         </div>
@@ -175,28 +216,48 @@
             <h3 id="activeChannelName">العربية مباشر</h3>
           </div>
           <a id="activeChannelExtLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm">
-            فتح في نافذة مستقلة ↗
+            مشاهدة عبر المصدر ↗
           </a>
         </div>
       </div>
 
-      <h3 class="sub-heading">اختر القناة المباشرة</h3>
+      <h3 class="sub-heading">شبكة القنوات الإخبارية</h3>
       <div id="channelsGrid" class="channels-grid"></div>
+    </section>
+
+    <!-- VIDEO BULLETINS VIEW -->
+    <section id="view-videos" class="view-section">
+      <div class="section-heading">
+        <h2>نشرات الفيديو والتقارير المصورة</h2>
+        <button id="refreshVideosBtn" class="btn-outline-sm" type="button">تحديث النشرات</button>
+      </div>
+
+      <div id="videoPlayerWrap" class="live-stage-card hidden">
+        <div class="player-aspect">
+          <iframe id="videoBulletinIframe" title="تقرير فيديو" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+        </div>
+        <div class="live-player-footer">
+          <h3 id="videoPlayerTitle"></h3>
+          <button id="closeVideoPlayerBtn" class="btn-outline-sm" type="button">إغلاق المشغل</button>
+        </div>
+      </div>
+
+      <div id="videosGrid" class="news-grid"></div>
     </section>
 
     <!-- BOOKMARKS VIEW -->
     <section id="view-bookmarks" class="view-section">
       <div class="section-heading">
-        <h2>🔖 المقالات والأخبار المحفوظة</h2>
-        <span id="bookmarkSyncNote" class="muted-note">يتم الحفظ محلياً وعلى حساب Google الخاص بك</span>
+        <h2>المقالات والأخبار المحفوظة</h2>
+        <span id="bookmarkSyncNote" class="muted-note">مزامنة تلقائية مع حسابك في التطبيق</span>
       </div>
       <div id="bookmarksGrid" class="news-grid"></div>
       <div id="bookmarksEmpty" class="empty-card hidden">
-        <p>لم تقم بحفظ أي خبر بعد. اضغط على أيقونة 🔖 في أي خبر لقراءته لاحقاً أو مزامنته مع التطبيق.</p>
+        <p>لا توجد مقالات محفوظة بعد. اضغط على أيقونة الحفظ في أي خبر لقراءته لاحقاً.</p>
       </div>
     </section>
 
-    <!-- ABOUT, APP DOWNLOAD & CONTACT VIEW -->
+    <!-- ABOUT & CONTACT VIEW -->
     <section id="view-about" class="view-section">
       <div class="about-hero-card">
         <img src="./assets/studio.jpg" alt="استوديو نجم نيوز" class="about-studio-img" />
@@ -213,17 +274,17 @@
           </p>
           <div class="about-cta-row">
             <a href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer" class="btn-fb">
-              تابع صفحة فيسبوك الرسمية (@N3gmNews)
+              صفحة فيسبوك الرسمية (@N3gmNews)
             </a>
-            <a id="apkDownloadLink" href="../../releases/latest" target="_blank" rel="noopener noreferrer" class="btn-coral">
-              📲 تحميل تطبيق الأندرويد (APK)
+            <a href="https://github.com/releases/latest" id="apkDownloadLink" target="_blank" rel="noopener noreferrer" class="btn-coral">
+              تحميل تطبيق الأندرويد (APK)
             </a>
           </div>
         </div>
       </div>
 
       <div class="contact-card">
-        <h3>✉️ تواصل مع غرفة الأخبار</h3>
+        <h3>تواصل مع غرفة التحرير</h3>
         <p class="muted-note">تصل رسالتك مباشرة إلى لوحة تحكم المالك في التطبيق والموقع.</p>
         <form id="contactForm" class="stack-form">
           <div class="form-row-2">
@@ -241,16 +302,15 @@
     <section id="view-owner" class="view-section">
       <div class="owner-banner">
         <div>
-          <h2>🛡️ لوحة تحكم المالك والمشرفين</h2>
-          <p id="ownerRoleSubtitle">إدارة النشر المباشر، الشريط العاجل، الصور بالعلامة المائية، والمشرفين — متزامنة لحظياً مع التطبيق</p>
+          <h2>لوحة تحكم المالك والمشرفين</h2>
+          <p>إدارة النشر المباشر، الشريط العاجل، إشعارات المستخدمين، والمشرفين — متزامنة لحظياً مع التطبيق</p>
         </div>
         <button id="resetEditorBtn" class="btn-outline-sm" type="button">+ خبر جديد</button>
       </div>
 
       <div class="owner-grid">
-        <!-- Publish / Edit Article Form -->
         <div class="owner-card">
-          <h3 id="editorFormTitle">📝 نشر أو تعديل خبر</h3>
+          <h3 id="editorFormTitle">نشر أو تعديل خبر</h3>
           <form id="articleEditorForm" class="stack-form">
             <input type="hidden" id="editArticleId" value="" />
             <label class="field-label">عنوان الخبر</label>
@@ -264,14 +324,14 @@
               <div>
                 <label class="field-label">الحالة</label>
                 <select id="artStatus">
-                  <option value="published">منشور فوراً (published)</option>
-                  <option value="draft">مسودة (draft)</option>
-                  <option value="paused">موقوف (paused)</option>
+                  <option value="published">منشور فوراً</option>
+                  <option value="draft">مسودة</option>
+                  <option value="paused">موقوف</option>
                 </select>
               </div>
             </div>
 
-            <label class="field-label">ملخص الخبر (اختياري)</label>
+            <label class="field-label">ملخص الخبر</label>
             <textarea id="artSummary" rows="2" maxlength="1000" placeholder="ملخص مختصر يظهر في البطاقة والمشاركة..."></textarea>
 
             <label class="field-label">نص الخبر الكامل</label>
@@ -288,11 +348,11 @@
               </div>
             </div>
 
-            <label class="field-label">صورة الخبر (رابط مباشر أو رفع مع شعار NEGM NEWS والقوس)</label>
+            <label class="field-label">صورة الخبر (رابط أو رفع مع شعار NEGM NEWS)</label>
             <div class="image-upload-row">
-              <input id="artImageUrl" type="url" maxlength="1500" placeholder="https://... (أو ارفع صورة من جهازك)" />
+              <input id="artImageUrl" type="url" maxlength="1500" placeholder="https://..." />
               <label class="upload-pill">
-                📷 رفع + شعار
+                رفع صورة + الشعار
                 <input id="artImageFile" type="file" accept="image/*" hidden />
               </label>
             </div>
@@ -305,42 +365,38 @@
             <input id="artTags" type="text" placeholder="عاجل, مصر, نجم_نيوز" />
 
             <div class="checkbox-row">
-              <label class="chk"><input id="artBreaking" type="checkbox" /> خبر عاجل (يُضاف للشريط تلقائياً)</label>
+              <label class="chk"><input id="artBreaking" type="checkbox" /> خبر عاجل (يرسل إشعار فوري + الشريط العلوي)</label>
               <label class="chk"><input id="artPinned" type="checkbox" /> تثبيت في الواجهة الرئيسية</label>
             </div>
 
             <div class="form-actions-row">
-              <button type="submit" class="btn-coral">🚀 حفظ ونشر في التطبيق والموقع</button>
-              <button id="fbStudioFromEditorBtn" type="button" class="btn-fb">📣 تجهيز بوست فيسبوك</button>
+              <button type="submit" class="btn-coral">حفظ ونشر في التطبيق والموقع</button>
+              <button id="fbStudioFromEditorBtn" type="button" class="btn-fb">تجهيز بوست فيسبوك</button>
             </div>
           </form>
         </div>
 
-        <!-- Breaking News, Settings & Moderators Column -->
         <div class="owner-side-col">
-          <!-- Breaking News Manager -->
           <div class="owner-card">
-            <h3>⚡ إدارة الشريط العاجل</h3>
+            <h3>إدارة الشريط العاجل</h3>
             <form id="breakingForm" class="inline-form">
-              <input id="breakingTextInput" type="text" required minlength="3" maxlength="250" placeholder="نص خبر عاجل للشريط العلوي..." />
+              <input id="breakingTextInput" type="text" required minlength="3" maxlength="250" placeholder="نص خبر عاجل..." />
               <button type="submit" class="btn-coral">إضافة</button>
             </form>
             <div id="breakingAdminList" class="mini-list"></div>
           </div>
 
-          <!-- Global App Settings -->
           <div class="owner-card">
-            <h3>⚙️ إعدادات المنصة العامة</h3>
+            <h3>إعدادات المنصة العامة</h3>
             <div class="checkbox-row vertical">
-              <label class="chk"><input id="settingBreakingTicker" type="checkbox" checked /> تفعيل الشريط العاجل في التطبيق والموقع</label>
-              <label class="chk"><input id="settingCommentsEnabled" type="checkbox" checked /> تفعيل التعليقات على الأخبار</label>
+              <label class="chk"><input id="settingBreakingTicker" type="checkbox" checked /> تفعيل الشريط العاجل</label>
+              <label class="chk"><input id="settingCommentsEnabled" type="checkbox" checked /> تفعيل التعليقات</label>
             </div>
             <button id="saveSettingsBtn" type="button" class="btn-outline-sm">حفظ الإعدادات</button>
           </div>
 
-          <!-- Moderators Manager (Primary Owner Only) -->
           <div id="moderatorsAdminCard" class="owner-card hidden">
-            <h3>👥 إدارة المشرفين (للمالك فقط)</h3>
+            <h3>إدارة المشرفين (للمالك فقط)</h3>
             <form id="moderatorForm" class="stack-form">
               <input id="modEmailInput" type="email" required placeholder="بريد المشرف (Gmail)" />
               <div class="form-row-2">
@@ -355,31 +411,33 @@
             <div id="moderatorsList" class="mini-list"></div>
           </div>
 
-          <!-- Contact Messages -->
           <div class="owner-card">
-            <h3>📬 رسائل الزوار</h3>
+            <h3>رسائل الزوار</h3>
             <div id="contactMessagesList" class="mini-list"></div>
           </div>
         </div>
       </div>
 
-      <!-- Manage Cloud Articles Table -->
       <div class="owner-card mt-lg">
-        <h3>📰 الأخبار المنشورة في قاعدة البيانات (<span id="ownerArticlesCount">0</span>)</h3>
+        <h3>الأخبار المنشورة في قاعدة البيانات (<span id="ownerArticlesCount">0</span>)</h3>
         <div id="ownerArticlesList" class="owner-articles-list"></div>
       </div>
     </section>
   </main>
 
-  <!-- Article Full Detail Modal -->
+  <!-- Article Detail Modal -->
   <div id="articleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalArticleTitle">
     <div class="modal-sheet">
       <div class="modal-topbar">
         <span id="modalCategoryPill" class="cat-badge">الأخبار</span>
         <div class="modal-top-actions">
-          <button id="modalBookmarkBtn" class="icon-btn" type="button" title="حفظ الخبر">🔖</button>
-          <button id="modalShareBtn" class="icon-btn" type="button" title="مشاركة / نسخ الرابط">🔗</button>
-          <button id="modalFbShareBtn" class="btn-fb-sm" type="button">📣 فيسبوك</button>
+          <button id="modalBookmarkBtn" class="icon-btn" type="button" title="حفظ الخبر">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+          </button>
+          <button id="modalShareBtn" class="icon-btn" type="button" title="نسخ الرابط والمشاركة">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          </button>
+          <button id="modalFbShareBtn" class="btn-fb-sm" type="button">فيسبوك</button>
           <button id="closeModalBtn" class="close-btn" type="button" aria-label="إغلاق">✕</button>
         </div>
       </div>
@@ -412,13 +470,12 @@
             قراءة من المصدر الأصلي ↗
           </a>
           <button id="modalDownloadPosterBtn" type="button" class="btn-coral hidden">
-            🎨 تحميل بوستر الخبر للفيسبوك (بالشعار والقوس)
+            تصميم بوستر الخبر للفيسبوك (بالشعار والقوس)
           </button>
         </div>
 
-        <!-- Comments Section -->
         <section id="modalCommentsSection" class="comments-section">
-          <h3>💬 التعليقات (<span id="commentsCountLabel">0</span>)</h3>
+          <h3>التعليقات (<span id="commentsCountLabel">0</span>)</h3>
           <form id="commentForm" class="comment-form">
             <textarea id="commentInput" rows="2" maxlength="1000" placeholder="أضف تعليقك (يتطلب تسجيل الدخول بـ Google)..."></textarea>
             <button type="submit" class="btn-coral">نشر التعليق</button>
@@ -433,7 +490,7 @@
   <div id="fbModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet modal-sm">
       <div class="modal-topbar">
-        <h3>📣 استوديو النشر على فيسبوك (@N3gmNews)</h3>
+        <h3>استوديو النشر على فيسبوك (@N3gmNews)</h3>
         <button id="closeFbModalBtn" class="close-btn" type="button">✕</button>
       </div>
       <div class="modal-scroll">
@@ -441,12 +498,51 @@
         <label class="field-label">نص المنشور بالهاشتاجات الفيروسية الجاهزة:</label>
         <textarea id="fbCaptionTextarea" rows="7" class="fb-caption-box"></textarea>
         <div class="form-actions-row">
-          <button id="copyFbCaptionBtn" type="button" class="btn-outline-sm">📋 نسخ النص والهاشتاجات</button>
-          <button id="downloadFbPosterBtn" type="button" class="btn-coral">⬇️ تحميل البوستر</button>
+          <button id="copyFbCaptionBtn" type="button" class="btn-outline-sm">نسخ النص والهاشتاجات</button>
+          <button id="downloadFbPosterBtn" type="button" class="btn-coral">تحميل البوستر</button>
           <a id="openFbComposerBtn" href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer" class="btn-fb">
             فتح فيسبوك للنشر ↗
           </a>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal: Google Sign-In + Optional Regular Reader Account -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-topbar">
+        <h3 id="authModalTitle" data-i18n="auth_modal_title">حساب القارئ والمالك</h3>
+        <button id="closeAuthModalBtn" class="close-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-scroll">
+        <p class="muted-note" data-i18n="auth_modal_desc">
+          التصفح متاح للجميع بدون تسجيل. يمكنك الدخول بحساب Google أو إنشاء حساب عادي اختياري لحفظ الأخبار والتعليق. النشر وإدارة الأخبار للمالك فقط.
+        </p>
+
+        <button id="googleSignInModalBtn" type="button" class="btn-coral" style="width:100%;margin:10px 0 14px;">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/></svg>
+          <span data-i18n="google_login_btn">تسجيل الدخول بحساب Google</span>
+        </button>
+
+        <div class="auth-divider"><span data-i18n="or_email_account">أو حساب عادي بالبريد (اختياري)</span></div>
+
+        <div class="auth-mode-tabs">
+          <button id="tabEmailLogin" type="button" class="filter-chip active" data-i18n="email_login_tab">دخول بحساب</button>
+          <button id="tabEmailSignup" type="button" class="filter-chip" data-i18n="email_signup_tab">إنشاء حساب جديد</button>
+        </div>
+
+        <form id="emailAuthForm" class="stack-form">
+          <div id="signupNameWrap" class="hidden">
+            <label class="field-label" data-i18n="full_name_label">الاسم</label>
+            <input id="authNameInput" type="text" maxlength="80" placeholder="الاسم الكامل" />
+          </div>
+          <label class="field-label" data-i18n="email_label">البريد الإلكتروني</label>
+          <input id="authEmailInput" type="email" required placeholder="name@example.com" />
+          <label class="field-label" data-i18n="password_label">كلمة المرور (6 أحرف فأكثر)</label>
+          <input id="authPasswordInput" type="password" required minlength="6" placeholder="••••••" />
+          <button id="emailAuthSubmitBtn" type="submit" class="btn-outline-sm" data-i18n="email_login_btn">دخول بالبريد الإلكتروني</button>
+        </form>
       </div>
     </div>
   </div>
@@ -461,10 +557,11 @@
         <img src="./assets/logo.png" alt="NEGM NEWS" class="footer-logo" />
         <div>
           <strong>NEGM NEWS | نجم نيوز</strong>
-          <p>متزامن لحظياً مع تطبيق الأندرويد عبر Firebase</p>
+          <p>bوابة إخبارية مستقلة متزامنة مع تطبيق الأندرويد</p>
         </div>
       </div>
       <div class="footer-links">
+        <a href="https://negmnews.duckdns.org">negmnews.duckdns.org</a>
         <a href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer">Facebook (@N3gmNews)</a>
         <a href="mailto:njma6797@gmail.com">njma6797@gmail.com</a>
       </div>

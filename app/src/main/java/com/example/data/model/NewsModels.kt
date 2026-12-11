@@ -317,6 +317,11 @@ data class AuthUserSession(
     val staffRole: String = ""
 )
 
+fun AuthUserSession?.canPublishAsOwner(): Boolean =
+    this != null &&
+        isAdminVerified &&
+        (isPrimaryOwner || (email.equals(OWNER_EMAIL, ignoreCase = true) && isEmailVerified))
+
 data class CategoryAnalyticsPoint(
     val categoryId: String,
     val categoryName: String,

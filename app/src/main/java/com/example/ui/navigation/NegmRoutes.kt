@@ -42,7 +42,10 @@ object NegmRoutes {
                 val h = host.orEmpty()
                 if (h.isBlank()) path else "/$h$path"
             }
-            (scheme == "https" || scheme == "http") && host == "negmnews.app" -> path
+            (scheme == "https" || scheme == "http") && (host == "negmnews.app" || host == "negmnews.duckdns.org") -> {
+                val qNews = uri.getQueryParameter("news")?.trim().orEmpty()
+                if (qNews.isNotBlank()) "/news/$qNews" else path
+            }
             else -> return null
         }.trimEnd('/')
 

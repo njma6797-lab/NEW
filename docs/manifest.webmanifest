@@ -1,0 +1,21 @@
+{
+  "name": "NEGM NEWS | نجم نيوز",
+  "short_name": "NEGM NEWS",
+  "description": "منصة نجم نيوز الإخبارية — أخبار عاجلة وبث مباشر 24/7",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#070c17",
+  "theme_color": "#d9261c",
+  "icons": [
+    {
+      "src": "./assets/n-icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

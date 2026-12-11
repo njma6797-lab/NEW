@@ -68,6 +68,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
+import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.ApkFingerprintCopyCard
@@ -204,7 +205,7 @@ fun NegmNewsAppRoot(
     val liveVideos by viewModel.liveVideos.collectAsStateWithLifecycle()
     val isLoadingVideos by viewModel.isLoadingVideos.collectAsStateWithLifecycle()
     val facebookPostStudio by viewModel.facebookPostStudio.collectAsStateWithLifecycle()
-    val isOwnerStaff = session?.isAdminVerified == true
+    val isOwnerStaff = session.canPublishAsOwner()
 
     val effectiveBreakingTicker = remember(breakingItems, publishedNews) {
         if (breakingItems.isNotEmpty()) {
@@ -952,6 +953,21 @@ fun NegmNewsAppRoot(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(strings.signInWebOAuth, fontWeight = FontWeight.SemiBold)
+                }
+
+                TextButton(
+                    onClick = {
+                        showSignInSheet = false
+                        modalAuthMessage = null
+                        navController.navigate(NegmRoutes.SETTINGS)
+                    },
+                    enabled = !isSigningInModal
+                ) {
+                    Text(
+                        if (strings.isEnglish) "Or create an optional Email account in Settings" else "أو إنشاء حساب عادي بالبريد من الإعدادات",
+                        color = NegmCrimson,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
 
                 TextButton(

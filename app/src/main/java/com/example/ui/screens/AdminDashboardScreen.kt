@@ -75,6 +75,7 @@ import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.canPublishAsOwner
 import com.example.ui.components.CategoryAnalyticsChartCard
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.SectionHeaderRow
@@ -119,7 +120,8 @@ fun AdminDashboardScreen(
     onDeleteContactMessage: (String) -> Unit,
     onSaveAppSettings: (Boolean, Boolean, String) -> Unit
 ) {
-    if (session?.isAdminVerified != true) {
+    val ownerSession = session?.takeIf { it.canPublishAsOwner() }
+    if (ownerSession == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -127,8 +129,8 @@ fun AdminDashboardScreen(
             contentAlignment = Alignment.Center
         ) {
             EmptyNewsState(
-                title = "وصول مقيد — للإدارة فقط",
-                subtitle = "لوحة التحكم متاحة للمالك الموثق ($OWNER_EMAIL) أو المشرفين المعتمدين في فريق نجم نيوز."
+                title = "وصول مقيد — النشر للمالك فقط",
+                subtitle = "النشر ولوحة التحكم متاحان حصرياً للمالك الموثق ($OWNER_EMAIL)."
             )
         }
         return
@@ -173,25 +175,25 @@ fun AdminDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (session.isPrimaryOwner) "لوحة تحكم المالك" else "غرفة تحرير المشرف",
+                                text = "لوحة تحكم المالك",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Surface(
-                                color = if (session.isPrimaryOwner) NegmGold.copy(alpha = 0.2f) else NegmLiveEmerald.copy(alpha = 0.18f),
+                                color = NegmGold.copy(alpha = 0.2f),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
-                                    text = if (session.isPrimaryOwner) "OWNER" else session.staffRole.uppercase().ifBlank { "STAFF" },
+                                    text = "OWNER",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (session.isPrimaryOwner) NegmGold else NegmLiveEmerald,
+                                    color = NegmGold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
                         Text(
-                            text = "الحساب الموثق: ${session.email}",
+                            text = "الحساب الموثق: ${ownerSession.email}",
                             style = MaterialTheme.typography.labelMedium,
                             color = NegmLiveEmerald
                         )
@@ -313,8 +315,8 @@ fun AdminDashboardScreen(
                 1 -> {
                     item {
                         ModeratorsManagementSection(
-                            isPrimaryOwner = session.isPrimaryOwner,
-                            currentEmail = session.email,
+                            isPrimaryOwner = session.canPublishAsOwner(),
+                            currentEmail = session?.email.orEmpty(),
                             moderators = moderators,
                             onAddModerator = onAddModerator,
                             onToggleActive = onToggleModeratorActive,

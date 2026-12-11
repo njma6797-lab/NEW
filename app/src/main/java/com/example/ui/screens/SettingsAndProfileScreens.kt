@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -37,12 +38,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatLineSpacing
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -53,6 +56,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -86,6 +91,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,6 +112,7 @@ import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
 import com.example.data.model.OFFICIAL_FACEBOOK_URL
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.ApkFingerprintCopyCard
@@ -158,6 +167,12 @@ fun SettingsScreen(
     val strings = LocalNegmStrings.current
     var isSigningIn by remember { mutableStateOf(false) }
     var localAuthMessage by remember { mutableStateOf<String?>(null) }
+    var showEmailAuthForm by remember { mutableStateOf(false) }
+    var isCreateAccountMode by remember { mutableStateOf(false) }
+    var emailDisplayName by remember { mutableStateOf("") }
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
@@ -169,7 +184,10 @@ fun SettingsScreen(
     ) { granted ->
         onToggleNotifications(granted)
         if (!granted) {
-            onAuthFeedback("تم رفض إذن الإشعارات من إعدادات النظام.")
+            onAuthFeedback(
+                if (strings.isEnglish) "Notification permission was denied in system settings."
+                else "تم رفض إذن الإشعارات من إعدادات النظام."
+            )
         }
     }
 
@@ -235,9 +253,9 @@ fun SettingsScreen(
                         if (session == null) {
                             Text(
                                 text = if (strings.isEnglish)
-                                    "All live stories and TV streams are open without sign-in. Sign in with Google to sync bookmarks, comment & reply, or open the Owner Dashboard."
+                                    "All live stories and TV streams are open without sign-in. Sign in with Google or create an optional reader account to sync bookmarks & comments. Publishing is Owner-Only."
                                 else
-                                    "يمكنك قراءة كافة الأخبار أونلاين دون تسجيل دخول. سجل الدخول اختيارياً بحساب Google لمزامنة محفوظاتك، التعليقات، أو فتح لوحة تحكم المالك.",
+                                    "يمكنك قراءة كافة الأخبار أونلاين دون تسجيل دخول. سجّل الدخول بحساب Google أو أنشئ حساباً عادياً اختيارياً لمزامنة المحفوظات والتعليقات (النشر للمالك فقط).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -351,6 +369,205 @@ fun SettingsScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(strings.signInWebOAuth, fontWeight = FontWeight.SemiBold)
                             }
+                            OutlinedButton(
+                                onClick = { showEmailAuthForm = !showEmailAuthForm },
+                                enabled = !isSigningIn,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("email_auth_toggle_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Email,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (strings.isEnglish)
+                                        "Optional: Email & Password Account"
+                                    else
+                                        "اختياري: تسجيل الدخول أو إنشاء حساب بالبريد",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            if (showEmailAuthForm) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("email_auth_card")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            FilterChip(
+                                                selected = !isCreateAccountMode,
+                                                onClick = { isCreateAccountMode = false },
+                                                label = {
+                                                    Text(if (strings.isEnglish) "Sign In" else "تسجيل الدخول")
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = NegmCrimson,
+                                                    selectedLabelColor = NegmWhite
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("email_auth_tab_signin")
+                                            )
+                                            FilterChip(
+                                                selected = isCreateAccountMode,
+                                                onClick = { isCreateAccountMode = true },
+                                                label = {
+                                                    Text(if (strings.isEnglish) "Create Account" else "إنشاء حساب عادي")
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = NegmCrimson,
+                                                    selectedLabelColor = NegmWhite
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("email_auth_tab_signup")
+                                            )
+                                        }
+
+                                        if (isCreateAccountMode) {
+                                            OutlinedTextField(
+                                                value = emailDisplayName,
+                                                onValueChange = { emailDisplayName = it },
+                                                label = { Text(if (strings.isEnglish) "Full Name" else "الاسم") },
+                                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                                singleLine = true,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("email_auth_name_input")
+                                            )
+                                        }
+
+                                        OutlinedTextField(
+                                            value = emailInput,
+                                            onValueChange = { emailInput = it },
+                                            label = { Text(if (strings.isEnglish) "Email Address" else "البريد الإلكتروني") },
+                                            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("email_auth_email_input")
+                                        )
+
+                                        OutlinedTextField(
+                                            value = passwordInput,
+                                            onValueChange = { passwordInput = it },
+                                            label = { Text(if (strings.isEnglish) "Password (6+ chars)" else "كلمة المرور (6 أحرف فأكثر)") },
+                                            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                            trailingIcon = {
+                                                androidx.compose.material3.IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                                    Icon(
+                                                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                        contentDescription = null
+                                                    )
+                                                }
+                                            },
+                                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("email_auth_password_input")
+                                        )
+
+                                        Text(
+                                            text = if (strings.isEnglish)
+                                                "Reader accounts sync bookmarks & comments only. Publishing is Owner-Only."
+                                            else
+                                                "الحساب العادي مخصص لحفظ الأخبار والتعليقات فقط — النشر للمالك فقط.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+
+                                        Button(
+                                            onClick = {
+                                                localAuthMessage = null
+                                                isSigningIn = true
+                                                if (isCreateAccountMode) {
+                                                    GoogleAuthManager.createEmailAccount(
+                                                        context = context,
+                                                        scope = scope,
+                                                        displayName = emailDisplayName,
+                                                        email = emailInput,
+                                                        password = passwordInput,
+                                                        onAuthSuccess = {
+                                                            isSigningIn = false
+                                                            localAuthMessage = null
+                                                            showEmailAuthForm = false
+                                                            onAuthFeedback(
+                                                                if (strings.isEnglish) "Account created & signed in"
+                                                                else "تم إنشاء الحساب وتسجيل الدخول بنجاح"
+                                                            )
+                                                        },
+                                                        onAuthError = { err ->
+                                                            isSigningIn = false
+                                                            localAuthMessage = err
+                                                            onAuthFeedback(err)
+                                                        }
+                                                    )
+                                                } else {
+                                                    GoogleAuthManager.signInWithEmail(
+                                                        context = context,
+                                                        scope = scope,
+                                                        email = emailInput,
+                                                        password = passwordInput,
+                                                        onAuthSuccess = {
+                                                            isSigningIn = false
+                                                            localAuthMessage = null
+                                                            showEmailAuthForm = false
+                                                            onAuthFeedback(
+                                                                if (strings.isEnglish) "Signed in successfully"
+                                                                else "تم تسجيل الدخول بنجاح"
+                                                            )
+                                                        },
+                                                        onAuthError = { err ->
+                                                            isSigningIn = false
+                                                            localAuthMessage = err
+                                                            onAuthFeedback(err)
+                                                        }
+                                                    )
+                                                }
+                                            },
+                                            enabled = !isSigningIn,
+                                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("email_auth_submit_btn")
+                                        ) {
+                                            if (isSigningIn) {
+                                                CircularProgressIndicator(Modifier.size(18.dp), color = NegmWhite, strokeWidth = 2.dp)
+                                            } else {
+                                                Text(
+                                                    text = if (isCreateAccountMode) {
+                                                        if (strings.isEnglish) "Create Reader Account" else "إنشاء الحساب"
+                                                    } else {
+                                                        if (strings.isEnglish) "Sign In with Email" else "تسجيل الدخول بالبريد"
+                                                    },
+                                                    color = NegmWhite,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             Row(
                                 modifier = Modifier
@@ -390,8 +607,8 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                if (session.isAdminVerified) {
-                                        Spacer(Modifier.height(4.dp))
+                                    Spacer(Modifier.height(4.dp))
+                                    if (session.canPublishAsOwner()) {
                                         Surface(
                                             color = NegmLiveEmerald.copy(alpha = 0.2f),
                                             shape = RoundedCornerShape(6.dp)
@@ -400,6 +617,21 @@ fun SettingsScreen(
                                                 text = strings.verifiedOwnerTag,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = NegmLiveEmerald,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (strings.isEnglish)
+                                                    "Reader Account • Publishing Owner-Only"
+                                                else
+                                                    "حساب قارئ • النشر للمالك فقط",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
                                         }
@@ -496,8 +728,8 @@ fun SettingsScreen(
                 }
             }
 
-            // Owner Dashboard button (shown ONLY when server-verified admin session is active)
-            if (session?.isAdminVerified == true) {
+            // Owner Dashboard button (shown ONLY when verified Owner njma6797@gmail.com is signed in)
+            if (session.canPublishAsOwner()) {
                 item {
                     Card(
                         modifier = Modifier
@@ -564,8 +796,15 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.DarkMode, contentDescription = null, tint = NegmCrimson)
                                 Column {
-                                    Text("الوضع الليلي الداكن", style = MaterialTheme.typography.titleSmall)
-                                    Text("تباين مريح للقراءة الليلية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (strings.isEnglish) "Dark Broadcast Theme" else "الوضع الليلي الداكن",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        if (strings.isEnglish) "Comfortable high-contrast night reading" else "تباين مريح للقراءة الليلية",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                             Switch(
@@ -589,8 +828,15 @@ fun SettingsScreen(
                                             .background(Color.Black)
                                     )
                                     Column {
-                                        Text("وضع AMOLED الأسود النقي", style = MaterialTheme.typography.titleSmall)
-                                        Text("خلفية سوداء بالكامل لتوفير البطارية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            if (strings.isEnglish) "Pure AMOLED Black" else "وضع AMOLED الأسود النقي",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            if (strings.isEnglish) "True black background to save battery" else "خلفية سوداء بالكامل لتوفير البطارية",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                                 Switch(
@@ -608,9 +854,15 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.FontDownload, contentDescription = null, tint = NegmCrimson)
                                 Column {
-                                    Text("نوع الخط العربي", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "اختر من 8 خطوط عربية أصلية (القاهرة، الرقعة، النسخ، الأميري، الكوفي، تجوال)",
+                                        if (strings.isEnglish) "Arabic Typography Style" else "نوع الخط العربي",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = if (strings.isEnglish)
+                                            "Choose from 8 editorial fonts (Cairo, Ruqah, Naskh, Amiri, Kufi, Tajawal)"
+                                        else
+                                            "اختر من 8 خطوط عربية أصلية (القاهرة، الرقعة، النسخ، الأميري، الكوفي، تجوال)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -637,20 +889,23 @@ fun SettingsScreen(
                                     ) {
                                         Surface(color = NegmCrimson, shape = RoundedCornerShape(6.dp)) {
                                             Text(
-                                                text = "معاينة مباشرة",
+                                                text = if (strings.isEnglish) "LIVE PREVIEW" else "معاينة مباشرة",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = NegmWhite,
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
                                         }
                                         Text(
-                                            text = "${preferences.fontStyle.arabicName} • ${preferences.fontScale.label}",
+                                            text = "${preferences.fontStyle.arabicName} • ${if (strings.isEnglish) preferences.fontScale.labelEn else preferences.fontScale.label}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
-                                        text = "تغطية خاصة: انطلاق قمة التكنولوجيا والاقتصاد العربي بمشاركة دولية واسعة",
+                                        text = if (strings.isEnglish)
+                                            "Special Coverage: Global Technology & Economic Summit Opens in Cairo"
+                                        else
+                                            "تغطية خاصة: انطلاق قمة التكنولوجيا والاقتصاد العربي بمشاركة دولية واسعة",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -660,7 +915,10 @@ fun SettingsScreen(
                                         compact = false
                                     )
                                     Text(
-                                        text = "هكذا سيظهر نص الأخبار والتقارير التحليلية داخل التطبيق بالخط وحجم القراءة وتباعد الأسطر الذي اخترته.",
+                                        text = if (strings.isEnglish)
+                                            "Stories and reports across the app will appear using this selected font scale and line spacing."
+                                        else
+                                            "هكذا سيظهر نص الأخبار والتقارير التحليلية داخل التطبيق بالخط وحجم القراءة وتباعد الأسطر الذي اخترته.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -749,14 +1007,17 @@ fun SettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.FormatSize, contentDescription = null, tint = NegmCrimson)
-                                Text("حجم الخط", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    if (strings.isEnglish) "Font Size" else "حجم الخط",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FontScaleOption.entries.forEach { opt ->
                                     FilterChip(
                                         selected = preferences.fontScale == opt,
                                         onClick = { onSelectFontScale(opt) },
-                                        label = { Text(opt.label) },
+                                        label = { Text(if (strings.isEnglish) opt.labelEn else opt.label) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = NegmCrimson,
                                             selectedLabelColor = NegmWhite
@@ -773,14 +1034,17 @@ fun SettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.FormatLineSpacing, contentDescription = null, tint = NegmCrimson)
-                                Text("تباعد الأسطر", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    if (strings.isEnglish) "Line Spacing" else "تباعد الأسطر",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LineSpacingOption.entries.forEach { opt ->
                                     FilterChip(
                                         selected = preferences.lineSpacing == opt,
                                         onClick = { onSelectLineSpacing(opt) },
-                                        label = { Text(opt.label) },
+                                        label = { Text(if (strings.isEnglish) opt.labelEn else opt.label) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = NegmCrimson,
                                             selectedLabelColor = NegmWhite
@@ -806,9 +1070,12 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Default.Article, contentDescription = null, tint = NegmCrimson)
                                 Column {
-                                    Text("إظهار الملخص في البطاقات", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "عرض مقتطف مختصر أسفل عنوان الخبر",
+                                        if (strings.isEnglish) "Show Summaries in Feed" else "إظهار الملخص في البطاقات",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = if (strings.isEnglish) "Display short excerpt under headline" else "عرض مقتطف مختصر أسفل عنوان الخبر",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1098,7 +1365,7 @@ fun SettingsScreen(
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "NEGM NEWS | نجم نيوز — 24/7 Live Breaking News:\nhttps://negmnews.app/"
+                                    "NEGM NEWS | نجم نيوز — 24/7 Live Breaking News:\nhttps://negmnews.duckdns.org/"
                                 )
                             }
                             context.startActivity(Intent.createChooser(shareIntent, strings.share))
@@ -1187,6 +1454,7 @@ fun ProfileScreen(
     onNavigateToBookmarks: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
+    val strings = LocalNegmStrings.current
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
@@ -1209,17 +1477,31 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         NegmBrandLogo()
-                        Text("أنت تتصفح كزائر حالياً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("انتقل إلى الإعدادات لتسجيل الدخول بحساب Google ومزامنة محفوظاتك.", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (strings.isEnglish) "Browsing as Guest" else "أنت تتصفح كزائر حالياً",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (strings.isEnglish)
+                                "Go to Settings to sign in with Google or create an optional reader account."
+                            else
+                                "انتقل إلى الإعدادات لتسجيل الدخول بحساب Google أو إنشاء حساب عادي اختياري ومزامنة محفوظاتك.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         Button(
                             onClick = onNavigateToSettings,
                             colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson)
                         ) {
-                            Text("فتح الإعدادات وتسجيل الدخول", color = NegmWhite)
+                            Text(
+                                if (strings.isEnglish) "Open Settings & Sign In" else "فتح الإعدادات وتسجيل الدخول",
+                                color = NegmWhite
+                            )
                         }
                     }
                 }
             } else {
+                val isOwner = session.canPublishAsOwner()
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -1245,9 +1527,13 @@ fun ProfileScreen(
                         Text(session.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text(session.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            text = if (session.isAdminVerified) "الصلاحية: مالك المنصة (Admin)" else "الصلاحية: قارئ مشترك",
+                            text = if (isOwner) {
+                                if (strings.isEnglish) "Role: Platform Owner (Publishing Allowed)" else "الصلاحية: مالك المنصة (مصرّح بالنشر)"
+                            } else {
+                                if (strings.isEnglish) "Role: Reader Account (Publishing Owner-Only)" else "الصلاحية: حساب قارئ (النشر للمالك فقط)"
+                            },
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (session.isAdminVerified) NegmLiveEmerald else NegmCrimson
+                            color = if (isOwner) NegmLiveEmerald else NegmCrimson
                         )
                     }
                 }
@@ -1262,7 +1548,7 @@ fun ProfileScreen(
                     ) {
                         Column(Modifier.padding(16.dp)) {
                             Text("$bookmarksCount", style = MaterialTheme.typography.headlineSmall, color = NegmCrimson, fontWeight = FontWeight.Bold)
-                            Text("الأخبار المحفوظة", style = MaterialTheme.typography.bodySmall)
+                            Text(strings.bookmarksTitle, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Card(
@@ -1272,23 +1558,23 @@ fun ProfileScreen(
                     ) {
                         Column(Modifier.padding(16.dp)) {
                             Text("${preferences.favoriteCategories.size}", style = MaterialTheme.typography.headlineSmall, color = NegmCrimson, fontWeight = FontWeight.Bold)
-                            Text("الأقسام المفضلة", style = MaterialTheme.typography.bodySmall)
+                            Text(if (strings.isEnglish) "Favorite Sections" else "الأقسام المفضلة", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
 
-                if (session.isAdminVerified) {
+                if (isOwner) {
                     Button(
                         onClick = onNavigateToAdmin,
                         colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("الدخول إلى لوحة تحكم المالك", color = NegmWhite, fontWeight = FontWeight.Bold)
+                        Text(strings.adminDashboardTitle, color = NegmWhite, fontWeight = FontWeight.Bold)
                     }
                 }
 
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
-                    Text("تسجيل الخروج")
+                    Text(strings.signOut)
                 }
             }
         }

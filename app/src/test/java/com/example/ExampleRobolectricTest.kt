@@ -40,6 +40,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.canPublishAsOwner
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.RssFeedSource
@@ -59,6 +60,7 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.buildInAppStreamHtml
 import com.example.ui.screens.resolveMobileWatchUrl
 import com.example.ui.theme.ArabicFontOption
+import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.negmTypography
@@ -1005,6 +1007,76 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("bookmark_card_wire_10").assertIsDisplayed()
         composeTestRule.onNodeWithTag("bookmark_folder_chip___all__").assertIsDisplayed()
         composeTestRule.onNodeWithText("دون إنترنت", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `owner-only publishing helper, duckdns deep link, compact fonts, and optional email auth card work`() {
+        val ownerSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true,
+            isPrimaryOwner = true
+        )
+        val regularSession = AuthUserSession(
+            uid = "reader_1",
+            email = "reader@example.com",
+            displayName = "قارئ",
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = false,
+            isPrimaryOwner = false
+        )
+        val modSession = AuthUserSession(
+            uid = "mod_1",
+            email = "mod@example.com",
+            displayName = "محرر",
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true,
+            isPrimaryOwner = false
+        )
+        assertTrue(ownerSession.canPublishAsOwner())
+        assertFalse(regularSession.canPublishAsOwner())
+        assertFalse(modSession.canPublishAsOwner())
+        assertFalse((null as AuthUserSession?).canPublishAsOwner())
+
+        assertEquals(
+            "news/n_777",
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/?news=n_777"))
+        )
+        assertTrue(FontScaleOption.MEDIUM.factor <= 0.90f)
+        assertTrue(FontScaleOption.SMALL.factor <= 0.80f)
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                SettingsScreen(
+                    session = null,
+                    preferences = UserPreferences(),
+                    categories = DefaultCategories.canonical,
+                    isFirebaseConfigured = true,
+                    onToggleDarkTheme = {},
+                    onSelectFontScale = {},
+                    onToggleNotifications = {},
+                    onToggleFavoriteCategory = {},
+                    onSignOut = {},
+                    onAuthFeedback = {},
+                    onNavigate = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("email_auth_toggle_btn").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("email_auth_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("email_auth_tab_signup").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("email_auth_name_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("email_auth_email_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("email_auth_password_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("email_auth_submit_btn").assertIsDisplayed()
     }
 }
 
