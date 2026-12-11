@@ -44,12 +44,27 @@ object NegmRoutes {
             }
             (scheme == "https" || scheme == "http") && (host == "negmnews.app" || host == "negmnews.duckdns.org") -> {
                 val qNews = uri.getQueryParameter("news")?.trim().orEmpty()
+                val qCat = uri.getQueryParameter("cat")?.trim().orEmpty()
+                val qTab = uri.getQueryParameter("tab")?.trim()?.lowercase().orEmpty()
+                val qChannel = uri.getQueryParameter("channel")?.trim().orEmpty()
+                val qVideo = uri.getQueryParameter("video")?.trim().orEmpty()
+                val qSearch = uri.getQueryParameter("q")?.trim().orEmpty()
                 val strippedPath = when {
                     path == "/docs" || path == "/docs/" -> "/"
                     path.startsWith("/docs/") -> path.removePrefix("/docs")
                     else -> path
                 }
-                if (qNews.isNotBlank()) "/news/$qNews" else strippedPath
+                when {
+                    qNews.isNotBlank() -> "/news/$qNews"
+                    qCat.isNotBlank() && qCat != "all" -> "/category/$qCat"
+                    qChannel.isNotBlank() || qVideo.isNotBlank() -> "/live"
+                    qTab == "live" || qTab == "videos" -> "/live"
+                    qTab == "bookmarks" -> "/bookmarks"
+                    qTab == "about" -> "/about"
+                    qTab == "owner" -> "/admin"
+                    qSearch.isNotBlank() -> "/search"
+                    else -> strippedPath
+                }
             }
             else -> return null
         }.trimEnd('/')
@@ -93,6 +108,13 @@ object NegmRoutes {
 
     fun canonicalPathForDeepLink(route: String): String = when {
         route == HOME -> "$DEEP_LINK_HOST/"
-        else -> "$DEEP_LINK_HOST/$route"
+        route.startsWith("news/") -> "$DEEP_LINK_HOST/?news=${route.removePrefix("news/")}"
+        route.startsWith("category/") -> "$DEEP_LINK_HOST/?cat=${route.removePrefix("category/")}"
+        route == LIVE -> "$DEEP_LINK_HOST/?tab=live"
+        route == BOOKMARKS -> "$DEEP_LINK_HOST/?tab=bookmarks"
+        route == ABOUT -> "$DEEP_LINK_HOST/?tab=about"
+        route == ADMIN -> "$DEEP_LINK_HOST/?tab=owner"
+        route == SEARCH -> "$DEEP_LINK_HOST/?tab=home&q="
+        else -> "$DEEP_LINK_HOST/?tab=${Uri.encode(route)}"
     }
 }

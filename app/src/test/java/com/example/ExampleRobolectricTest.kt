@@ -1117,6 +1117,34 @@ class ExampleRobolectricTest {
         assertEquals(FontScaleOption.LARGE, currentScale)
         composeTestRule.onNodeWithTag("header_font_decrease_btn").assertIsDisplayed().performClick()
         assertEquals(FontScaleOption.SMALL, currentScale)
+
+        val wireArt = NewsArticle(
+            id = "wire_ar_caa261348c5c8d13",
+            title = "ولي العهد السعودي",
+            categoryId = "world",
+            categoryName = "الأخبار العالمية"
+        )
+        assertEquals(
+            "https://negmnews.duckdns.org/docs/?news=wire_ar_caa261348c5c8d13",
+            wireArt.permanentLink()
+        )
+        assertTrue(
+            ShareHelper.buildFacebookPostCaption(wireArt, wireArt.title, AppLanguage.EN)
+                .contains("https://negmnews.duckdns.org/docs/?news=wire_ar_caa261348c5c8d13")
+        )
+        assertEquals("category/economy", NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?cat=economy")))
+        assertEquals(NegmRoutes.LIVE, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=live&channel=alarabiya")))
+        assertEquals(NegmRoutes.BOOKMARKS, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=bookmarks")))
+        assertEquals(NegmRoutes.ABOUT, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=about")))
+        assertEquals(NegmRoutes.SEARCH, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?q=gold")))
+        assertEquals(
+            "news/wire_ar_caa261348c5c8d13",
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?news=wire_ar_caa261348c5c8d13&web=1"))
+        )
+        assertEquals(
+            "news/wire_ar_caa261348c5c8d13",
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("negmnews://news/wire_ar_caa261348c5c8d13"))
+        )
     }
 }
 

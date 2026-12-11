@@ -42,6 +42,10 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span id="pushBtnLabel" data-i18n="enable_push">تفعيل الإشعارات</span>
         </button>
+        <button id="webSettingsBtn" class="util-btn" type="button" title="إعدادات التصفح والتطبيق" aria-label="الإعدادات">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="hide-xs" data-i18n="settings_btn">الإعدادات</span>
+        </button>
         <button id="langToggleBtn" class="util-btn" type="button" title="Switch Language">EN</button>
         <button id="themeToggleBtn" class="util-btn" type="button" title="تبديل المظهر" aria-label="تبديل المظهر">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -110,18 +114,18 @@
 
     <!-- Primary News Desk Nav -->
     <nav class="main-nav container" aria-label="أقسام البوابة">
-      <button class="nav-tab active" data-tab="home" type="button" data-i18n="tab_home">الرئيسية</button>
-      <button class="nav-tab" data-tab="live" type="button">
+      <a class="nav-tab active" href="./" data-tab="home" data-i18n="tab_home">الرئيسية</a>
+      <a class="nav-tab" href="?tab=live" data-tab="live">
         <span class="live-dot-sm"></span>
         <span data-i18n="tab_live">البث المباشر 24/7</span>
-      </button>
-      <button class="nav-tab" data-tab="videos" type="button" data-i18n="tab_videos">فيديو وتقارير</button>
-      <button class="nav-tab" data-tab="bookmarks" type="button">
+      </a>
+      <a class="nav-tab" href="?tab=videos" data-tab="videos" data-i18n="tab_videos">فيديو وتقارير</a>
+      <a class="nav-tab" href="?tab=bookmarks" data-tab="bookmarks">
         <span data-i18n="tab_bookmarks">المحفوظات</span>
         <span id="bookmarksCountBadge" class="count-pill">0</span>
-      </button>
-      <button class="nav-tab" data-tab="about" type="button" data-i18n="tab_about">عن نجم نيوز</button>
-      <button id="ownerTabBtn" class="nav-tab owner-tab hidden" data-tab="owner" type="button" data-i18n="tab_owner">لوحة المالك</button>
+      </a>
+      <a class="nav-tab" href="?tab=about" data-tab="about" data-i18n="tab_about">عن نجم نيوز</a>
+      <a id="ownerTabBtn" class="nav-tab owner-tab hidden" href="?tab=owner" data-tab="owner" data-i18n="tab_owner">لوحة المالك</a>
     </nav>
   </header>
 
@@ -148,6 +152,26 @@
 
   <!-- Main Content -->
   <main class="container main-shell">
+    <!-- Optional First-Visit App Install & Open Banner -->
+    <section id="appInstallBanner" class="app-install-banner" aria-label="تثبيت تطبيق نجم نيوز">
+      <div class="install-banner-brand">
+        <img src="./assets/logo.png" alt="NEGM NEWS" class="install-banner-logo" />
+        <div class="install-banner-copy">
+          <div class="install-banner-title-row">
+            <strong data-i18n="install_banner_title">تطبيق NEGM NEWS الرسمي</strong>
+            <span class="install-optional-tag" data-i18n="install_optional_badge">اختياري</span>
+          </div>
+          <p data-i18n="install_banner_desc">ثبّت التطبيق الآن لتصلك الأخبار العاجلة وتُفتح أي مقالة مباشرة داخل التطبيق، أو تابع التصفح عبر الويب.</p>
+        </div>
+      </div>
+      <div class="install-banner-actions">
+        <button id="bannerInstallAppBtn" type="button" class="btn-coral" data-i18n="install_app_cta">تثبيت التطبيق</button>
+        <button id="bannerOpenInAppBtn" type="button" class="btn-outline-sm" data-i18n="open_in_app_cta">فتح في التطبيق</button>
+        <button id="bannerNoAppBtn" type="button" class="btn-outline-sm no-app-chip" title="التصفح عبر الويب فقط">No App</button>
+        <button id="bannerDismissInstallBtn" type="button" class="close-btn" aria-label="إغلاق" title="إخفاء">✕</button>
+      </div>
+    </section>
+
     <!-- HOME VIEW -->
     <section id="view-home" class="view-section active">
       <!-- Category Strip -->
@@ -221,9 +245,12 @@
             <span id="activeChannelBadge" class="channel-badge">Al Arabiya</span>
             <h3 id="activeChannelName">العربية مباشر</h3>
           </div>
-          <a id="activeChannelExtLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm">
-            مشاهدة عبر المصدر ↗
-          </a>
+          <div class="modal-top-actions">
+            <button id="copyLiveChannelLinkBtn" type="button" class="btn-outline-sm">نسخ رابط القناة</button>
+            <a id="activeChannelExtLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm">
+              مشاهدة عبر المصدر ↗
+            </a>
+          </div>
         </div>
       </div>
 
@@ -244,7 +271,10 @@
         </div>
         <div class="live-player-footer">
           <h3 id="videoPlayerTitle"></h3>
-          <button id="closeVideoPlayerBtn" class="btn-outline-sm" type="button">إغلاق المشغل</button>
+          <div class="modal-top-actions">
+            <button id="copyVideoLinkBtn" type="button" class="btn-outline-sm">نسخ رابط الفيديو</button>
+            <button id="closeVideoPlayerBtn" class="btn-outline-sm" type="button">إغلاق المشغل</button>
+          </div>
         </div>
       </div>
 
@@ -282,9 +312,12 @@
             <a href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer" class="btn-fb">
               صفحة فيسبوك الرسمية (@N3gmNews)
             </a>
-            <a href="https://github.com/releases/latest" id="apkDownloadLink" target="_blank" rel="noopener noreferrer" class="btn-coral">
-              تحميل تطبيق الأندرويد (APK)
-            </a>
+            <button id="aboutInstallAppBtn" type="button" class="btn-coral" data-i18n="install_app_cta">
+              تثبيت التطبيق على الجهاز
+            </button>
+            <button id="aboutOpenAppBtn" type="button" class="btn-outline-sm" data-i18n="open_in_app_cta">
+              فتح في تطبيق الأندرويد ↗
+            </button>
           </div>
         </div>
       </div>
@@ -466,6 +499,11 @@
           <span id="modalReadTime"></span>
         </div>
 
+        <div class="modal-permalink-bar">
+          <a id="modalPermalinkAnchor" href="#" class="permalink-url" dir="ltr"></a>
+          <button id="modalCopyLinkBtn" type="button" class="btn-outline-sm">نسخ الرابط</button>
+        </div>
+
         <p id="modalSummary" class="modal-summary"></p>
         <div id="modalContentBody" class="modal-body-text"></div>
 
@@ -549,6 +587,65 @@
           <input id="authPasswordInput" type="password" required minlength="6" placeholder="••••••" />
           <button id="emailAuthSubmitBtn" type="submit" class="btn-outline-sm" data-i18n="email_login_btn">دخول بالبريد الإلكتروني</button>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Portal & App Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-topbar">
+        <h3 id="settingsModalTitle" data-i18n="settings_modal_title">إعدادات البوابة والتطبيق</h3>
+        <button id="closeSettingsModalBtn" class="close-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-scroll settings-stack">
+        <div class="setting-row-card setting-row-highlight">
+          <div class="setting-row-info">
+            <strong data-i18n="no_app_label">No App — التصفح بالويب فقط</strong>
+            <p class="muted-note" data-i18n="no_app_desc">
+              عند إيقاف هذا الخيار (الافتراضي): إذا كان تطبيق NEGM NEWS مثبتاً سيتم فتح أي خبر داخل التطبيق تلقائياً. فعّل "No App" إذا كنت تفضل التصفح دائماً عبر المتصفح فقط.
+            </p>
+          </div>
+          <label class="toggle-switch" aria-label="No App">
+            <input id="settingNoAppToggle" type="checkbox" />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row-card">
+          <div class="setting-row-info">
+            <strong data-i18n="settings_app_install_title">تطبيق NEGM NEWS | نجم نيوز</strong>
+            <p class="muted-note" data-i18n="settings_app_install_desc">ثبّت التطبيق كاختصار فوري أو افتح التطبيق المثبت على هاتفك.</p>
+          </div>
+          <div class="setting-row-actions">
+            <button id="settingsInstallAppBtn" type="button" class="btn-coral" data-i18n="install_app_cta">تثبيت التطبيق</button>
+            <button id="settingsOpenAppBtn" type="button" class="btn-outline-sm" data-i18n="open_in_app_cta">فتح في التطبيق</button>
+          </div>
+        </div>
+
+        <div class="setting-row-card">
+          <div class="setting-row-info">
+            <strong data-i18n="settings_font_title">حجم خط المقالات</strong>
+            <p class="muted-note" data-i18n="settings_font_desc">تحكم في حجم قراءة العناوين وتفاصيل الأخبار.</p>
+          </div>
+          <div class="font-size-control">
+            <button id="settingsFontDecBtn" class="font-step-btn" type="button">A-</button>
+            <span id="settingsFontScaleLabel" class="font-scale-badge">100%</span>
+            <button id="settingsFontIncBtn" class="font-step-btn" type="button">A+</button>
+          </div>
+        </div>
+
+        <div class="setting-row-card">
+          <div class="setting-row-info">
+            <strong data-i18n="settings_display_title">اللغة والمظهر والإشعارات</strong>
+            <p class="muted-note" data-i18n="settings_display_desc">بدّل بين العربية والإنجليزية أو الوضع الليلي والنهاري وتنبيهات الأخبار العاجلة.</p>
+          </div>
+          <div class="setting-row-actions">
+            <button id="settingsLangBtn" type="button" class="btn-outline-sm">AR / EN</button>
+            <button id="settingsThemeBtn" type="button" class="btn-outline-sm" data-i18n="toggle_theme_btn">المظهر</button>
+            <button id="settingsPushBtn" type="button" class="btn-outline-sm" data-i18n="enable_push">الإشعارات</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

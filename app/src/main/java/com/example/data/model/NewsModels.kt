@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import android.net.Uri
 import androidx.annotation.Keep
 import com.example.data.local.AppLanguage
 import com.google.firebase.Timestamp
@@ -10,7 +11,7 @@ import com.google.firebase.firestore.ServerTimestamp
 
 const val OWNER_EMAIL = "njma6797@gmail.com"
 const val VERIFIED_JOURNALIST_NAME = "Mohamed negm"
-const val DEEP_LINK_HOST = "https://negmnews.app"
+const val DEEP_LINK_HOST = "https://negmnews.duckdns.org/docs"
 const val CUSTOM_SCHEME = "negmnews"
 const val OFFICIAL_FACEBOOK_URL = "https://www.facebook.com/N3gmNews"
 const val OFFICIAL_FACEBOOK_HANDLE = "@N3gmNews"
@@ -125,7 +126,7 @@ data class NewsArticle(
     fun statusEnum(): ArticleStatus = ArticleStatus.fromWire(status)
 
     @Exclude
-    fun permanentLink(): String = "$DEEP_LINK_HOST/news/$id"
+    fun permanentLink(): String = "$DEEP_LINK_HOST/?news=${Uri.encode(id)}"
 
     @Exclude
     fun paragraphs(): List<String> =

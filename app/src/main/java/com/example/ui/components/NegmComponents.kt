@@ -2263,9 +2263,10 @@ fun FacebookPostStudioDialog(
                     OutlinedButton(
                         onClick = { onCopyCaption(state.captionDraft) },
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(0.9f)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(if (strings.isEnglish) "Copy" else "نسخ", maxLines = 1)
                     }
@@ -2273,11 +2274,12 @@ fun FacebookPostStudioDialog(
                         onClick = { runCatching { uriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, NegmFacebookBlue),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.1f)
                             .testTag("fb_studio_open_page_btn")
                     ) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmFacebookBlue, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmFacebookBlue, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("N3gmNews", color = NegmFacebookBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -2286,12 +2288,13 @@ fun FacebookPostStudioDialog(
                         enabled = !state.isGenerating,
                         colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier
-                            .weight(1.4f)
+                            .weight(1.25f)
                             .testTag("fb_studio_publish_btn")
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
+                        Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (strings.isEnglish) "Post Now" else "نشر الآن",
                             color = NegmWhite,

@@ -1346,7 +1346,44 @@ select {
   flex-wrap: wrap;
   font-size: 0.82rem;
   color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.modal-permalink-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 11px;
   margin-bottom: 12px;
+}
+
+.permalink-url {
+  color: var(--cyan);
+  font-size: 0.78rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.permalink-url:hover {
+  text-decoration: underline;
+}
+
+.card-title-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card-title-link:hover .card-title {
+  color: var(--cyan);
 }
 
 .modal-summary {
@@ -1500,6 +1537,181 @@ select {
   font-weight: 700;
 }
 
+/* Optional First-Visit App Install Banner */
+.app-install-banner {
+  background: linear-gradient(135deg, rgba(15, 22, 36, 0.96), rgba(28, 40, 64, 0.94));
+  border: 1px solid rgba(217, 38, 28, 0.55);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow);
+}
+
+html[data-theme="light"] .app-install-banner {
+  background: linear-gradient(135deg, #ffffff, #f8fafc);
+  border-color: rgba(217, 38, 28, 0.4);
+}
+
+.install-banner-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.install-banner-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1.5px solid rgba(217, 38, 28, 0.75);
+  flex-shrink: 0;
+}
+
+.install-banner-copy {
+  min-width: 0;
+}
+
+.install-banner-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.install-banner-copy strong {
+  font-size: 0.96rem;
+  font-weight: 900;
+}
+
+.install-optional-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.16);
+  color: var(--cyan);
+  border: 1px solid rgba(14, 165, 233, 0.4);
+}
+
+.install-banner-copy p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.install-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.no-app-chip {
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+/* Settings Modal & Toggle Switch */
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setting-row-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.setting-row-highlight {
+  border-color: rgba(14, 165, 233, 0.45);
+}
+
+.setting-row-info {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.setting-row-info strong {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+
+.setting-row-info p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.setting-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 50px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: #334155;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  transition: 0.2s ease;
+}
+
+.toggle-slider::before {
+  position: absolute;
+  content: "";
+  height: 20px;
+  width: 20px;
+  left: 3px;
+  bottom: 3px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  transition: 0.2s ease;
+}
+
+.toggle-switch input:checked + .toggle-slider {
+  background-color: var(--coral);
+  border-color: var(--coral);
+}
+
+.toggle-switch input:checked + .toggle-slider::before {
+  transform: translateX(22px);
+}
+
 @media (max-width: 920px) {
   .frontpage-grid,
   .about-hero-card,
@@ -1512,19 +1724,87 @@ select {
 }
 
 @media (max-width: 600px) {
+  .container {
+    width: calc(100% - 16px);
+  }
   .hide-sm,
   .utility-date,
   .font-scale-badge {
     display: none;
   }
+  .utility-inner {
+    gap: 6px;
+  }
+  .utility-left,
+  .utility-right {
+    gap: 5px;
+  }
+  .push-pill,
+  .util-btn {
+    padding: 3px 7px;
+    font-size: 0.7rem;
+  }
+  .header-inner {
+    gap: 6px;
+    padding: 7px 0;
+  }
+  .brand-lockup {
+    gap: 7px;
+    min-width: 0;
+  }
+  .brand-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+  }
+  .brand-title {
+    font-size: 0.96rem;
+  }
+  .brand-sub {
+    font-size: 0.6rem;
+  }
+  .header-actions {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .font-size-control {
+    height: 32px;
+  }
   .font-step-btn {
-    min-width: 30px;
-    padding: 0 6px;
+    min-width: 27px;
+    padding: 0 5px;
+    font-size: 0.72rem;
+  }
+  .icon-circle-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .fb-pill-btn {
+    height: 32px;
+    padding: 0 8px;
+  }
+  .auth-btn {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 0.74rem;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .install-banner-logo {
+    width: 44px;
+    height: 44px;
   }
   .form-row-2 {
     grid-template-columns: 1fr;
   }
   .hero-overlay-body {
     padding: 16px;
+  }
+}
+
+@media (max-width: 440px) {
+  .hide-xs,
+  .brand-sub {
+    display: none;
   }
 }
