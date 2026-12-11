@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -283,7 +284,11 @@ fun NegmTopAppBar(
     onSearchClick: () -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
-    unreadNotificationsCount: Int = 0
+    unreadNotificationsCount: Int = 0,
+    onDecreaseFontScale: (() -> Unit)? = null,
+    onIncreaseFontScale: (() -> Unit)? = null,
+    canDecreaseFontScale: Boolean = true,
+    canIncreaseFontScale: Boolean = true
 ) {
     val strings = LocalNegmStrings.current
     Surface(
@@ -377,8 +382,73 @@ fun NegmTopAppBar(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    if (onDecreaseFontScale != null && onIncreaseFontScale != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                            modifier = Modifier.testTag("header_font_control")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .clickable(
+                                            enabled = canDecreaseFontScale,
+                                            onClick = onDecreaseFontScale
+                                        )
+                                        .padding(horizontal = 7.dp)
+                                        .testTag("header_font_decrease_btn")
+                                ) {
+                                    Text(
+                                        text = "A-",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (canDecreaseFontScale) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                                        }
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(18.dp)
+                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .clickable(
+                                            enabled = canIncreaseFontScale,
+                                            onClick = onIncreaseFontScale
+                                        )
+                                        .padding(horizontal = 7.dp)
+                                        .testTag("header_font_increase_btn")
+                                ) {
+                                    Text(
+                                        text = "A+",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (canIncreaseFontScale) {
+                                            NegmCyanAccent
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                         shape = RoundedCornerShape(12.dp),
@@ -387,7 +457,7 @@ fun NegmTopAppBar(
                         IconButton(
                             onClick = onSearchClick,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .minimumInteractiveComponentSize()
                                 .testTag("top_search_button")
                         ) {
@@ -395,7 +465,7 @@ fun NegmTopAppBar(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = strings.searchTitle,
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -409,7 +479,7 @@ fun NegmTopAppBar(
                             IconButton(
                                 onClick = onNotificationsClick,
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(38.dp)
                                     .minimumInteractiveComponentSize()
                                     .testTag("top_notifications_button")
                             ) {
@@ -417,7 +487,7 @@ fun NegmTopAppBar(
                                     imageVector = Icons.Default.Notifications,
                                     contentDescription = strings.notificationsTitle,
                                     tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -445,11 +515,11 @@ fun NegmTopAppBar(
                         ) {
                             Row(
                                 modifier = Modifier.padding(
-                                    horizontal = if (pageTitle == null) 11.dp else 9.dp,
-                                    vertical = 8.dp
+                                    horizontal = if (pageTitle == null) 9.dp else 8.dp,
+                                    vertical = 7.dp
                                 ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AccountCircle,

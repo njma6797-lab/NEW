@@ -94,6 +94,7 @@ import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NEGMNEWSTheme
@@ -392,7 +393,11 @@ fun NegmNewsAppRoot(
                                 navigateSingleTop(NegmRoutes.PROFILE)
                             }
                         },
-                        unreadNotificationsCount = notifications.size
+                        unreadNotificationsCount = notifications.size,
+                        onDecreaseFontScale = { viewModel.stepFontScale(-1) },
+                        onIncreaseFontScale = { viewModel.stepFontScale(1) },
+                        canDecreaseFontScale = preferences.fontScale.ordinal > 0,
+                        canIncreaseFontScale = preferences.fontScale.ordinal < FontScaleOption.entries.lastIndex
                     )
                     BreakingNewsTicker(
                         items = effectiveBreakingTicker,

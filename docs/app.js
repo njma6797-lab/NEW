@@ -47,6 +47,20 @@ const OWNER_EMAIL = "njma6797@gmail.com";
 const VERIFIED_JOURNALIST = "Mohamed negm";
 const OFFICIAL_FB_URL = "https://www.facebook.com/N3gmNews";
 const SITE_ORIGIN_URL = "https://negmnews.duckdns.org";
+const FONT_SCALE_MIN = 0.85;
+const FONT_SCALE_MAX = 1.45;
+const FONT_SCALE_STEP = 0.1;
+
+function getShareBaseUrl() {
+  if (typeof window !== "undefined" && window.location?.origin?.startsWith("http")) {
+    const p = window.location.pathname || "/";
+    if (p === "/docs" || p.startsWith("/docs/")) {
+      return `${window.location.origin}/docs`;
+    }
+    return window.location.origin;
+  }
+  return `${SITE_ORIGIN_URL}/docs`;
+}
 
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -117,6 +131,7 @@ const YOUTUBE_FEEDS = {
 const state = {
   lang: localStorage.getItem("negm_lang") || "ar",
   theme: localStorage.getItem("negm_theme") || "dark",
+  fontScale: Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Number(localStorage.getItem("negm_font_scale")) || 1)),
   pushEnabled: localStorage.getItem("negm_push_enabled") === "1",
   authMode: "login",
   activeTab: "home",
@@ -312,11 +327,41 @@ function updateLiveDate() {
   }
 }
 
+function applyFontScale() {
+  const clamped = Math.round(Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, state.fontScale)) * 100) / 100;
+  state.fontScale = clamped;
+  document.documentElement.style.setProperty("--article-font-scale", String(clamped));
+  const label = $("fontScaleLabel");
+  if (label) label.textContent = `${Math.round(clamped * 100)}%`;
+  const decBtn = $("fontDecreaseBtn");
+  const incBtn = $("fontIncreaseBtn");
+  if (decBtn) {
+    decBtn.disabled = clamped <= FONT_SCALE_MIN + 0.001;
+    decBtn.title = state.lang === "en" ? "Decrease article text size" : "تصغير حجم خط المقالات";
+  }
+  if (incBtn) {
+    incBtn.disabled = clamped >= FONT_SCALE_MAX - 0.001;
+    incBtn.title = state.lang === "en" ? "Increase article text size" : "تكبير حجم خط المقالات";
+  }
+}
+
+function stepFontScale(delta) {
+  const next = Math.round((state.fontScale + delta * FONT_SCALE_STEP) * 100) / 100;
+  const clamped = Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, next));
+  if (Math.abs(clamped - state.fontScale) < 0.001) return;
+  state.fontScale = clamped;
+  localStorage.setItem("negm_font_scale", String(clamped));
+  applyFontScale();
+  const pct = `${Math.round(clamped * 100)}%`;
+  showToast(state.lang === "en" ? `Article text size: ${pct}` : `حجم خط المقالات: ${pct}`);
+}
+
 function applyThemeAndLang() {
   document.documentElement.setAttribute("data-theme", state.theme);
   document.documentElement.setAttribute("lang", state.lang);
   document.documentElement.setAttribute("dir", state.lang === "en" ? "ltr" : "rtl");
   $("langToggleBtn").textContent = state.lang === "ar" ? "EN" : "AR";
+  applyFontScale();
 
   const dict = state.lang === "en"
     ? {
@@ -992,7 +1037,7 @@ function renderBookmarks() {
 
 // --- FACEBOOK VIRAL POST STUDIO ---
 function buildViralCaption(art) {
-  const shareUrl = `${SITE_ORIGIN_URL}/?news=${encodeURIComponent(art.id)}`;
+  const shareUrl = `${getShareBaseUrl()}/?news=${encodeURIComponent(art.id)}`;
   const summary = (art.summary || art.content || "").trim().slice(0, 220);
   const catTag = "#" + getCategoryLabel(art.categoryId, art.categoryName).replace(/\s+/g, "_");
   const viralTags = [
@@ -1500,6 +1545,9 @@ function initEvents() {
     fetchVideoBulletins();
   });
 
+  $("fontDecreaseBtn")?.addEventListener("click", () => stepFontScale(-1));
+  $("fontIncreaseBtn")?.addEventListener("click", () => stepFontScale(1));
+
   $("searchToggleBtn").addEventListener("click", () => {
     $("searchDrawer").classList.toggle("hidden");
     if (!$("searchDrawer").classList.contains("hidden")) $("searchInput").focus();
@@ -1527,7 +1575,11 @@ function initEvents() {
       $("authModal").classList.add("hidden");
       showToast("تم تسجيل الدخول بحساب Google بنجاح.");
     } catch (e) {
-      showToast("تأكد من إضافة negmnews.duckdns.org في Firebase Authorized Domains.");
+      showToast(
+        state.lang === "en"
+          ? "Add negmnews.duckdns.org in Firebase Auth > Settings > Authorized domains."
+          : "أضف الدومين negmnews.duckdns.org (بدون /docs/) في Firebase Authorized Domains."
+      );
       console.error(e);
     }
   });
@@ -1711,7 +1763,7 @@ function initEvents() {
 
   $("modalShareBtn").addEventListener("click", async () => {
     if (!state.openArticle) return;
-    const shareUrl = `${SITE_ORIGIN_URL}/?news=${encodeURIComponent(state.openArticle.id)}`;
+    const shareUrl = `${getShareBaseUrl()}/?news=${encodeURIComponent(state.openArticle.id)}`;
     if (navigator.share) {
       navigator.share({ title: state.openArticle.title, url: shareUrl }).catch(() => {});
     } else {

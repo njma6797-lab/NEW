@@ -1078,6 +1078,47 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("email_auth_password_input").assertIsDisplayed()
         composeTestRule.onNodeWithTag("email_auth_submit_btn").assertIsDisplayed()
     }
+
+    @Test
+    fun `header font size controls step dynamically and docs deep links resolve cleanly`() {
+        assertEquals(
+            NegmRoutes.HOME,
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/"))
+        )
+        assertEquals(
+            NegmRoutes.LIVE,
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/live"))
+        )
+        assertEquals(
+            "news/n_55",
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?news=n_55"))
+        )
+        assertEquals(
+            "news/n_88",
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/news/n_88"))
+        )
+
+        var currentScale = FontScaleOption.MEDIUM
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NegmTopAppBar(
+                    pageTitle = "بث مباشر",
+                    showBack = false,
+                    session = null,
+                    onDecreaseFontScale = { currentScale = FontScaleOption.SMALL },
+                    onIncreaseFontScale = { currentScale = FontScaleOption.LARGE }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("بث مباشر").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("header_font_control").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("header_font_increase_btn").assertIsDisplayed().performClick()
+        assertEquals(FontScaleOption.LARGE, currentScale)
+        composeTestRule.onNodeWithTag("header_font_decrease_btn").assertIsDisplayed().performClick()
+        assertEquals(FontScaleOption.SMALL, currentScale)
+    }
 }
+
 
 

@@ -15,6 +15,7 @@
   --text-muted: #94a3b8;
   --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
   --radius: 12px;
+  --article-font-scale: 1;
 }
 
 html[data-theme="light"] {
@@ -186,6 +187,55 @@ html[data-theme="light"] .site-header {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.font-size-control {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.font-step-btn {
+  height: 100%;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 800;
+  font-size: 0.78rem;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.font-step-btn:hover:not(:disabled) {
+  background: rgba(14, 165, 233, 0.16);
+  color: var(--cyan);
+}
+
+.font-step-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.font-scale-badge {
+  padding: 0 7px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--cyan);
+  border-inline: 1px solid var(--border);
+  min-width: 42px;
+  text-align: center;
+  user-select: none;
 }
 
 .icon-circle-btn {
@@ -568,7 +618,7 @@ html[data-theme="light"] .news-card .cat-badge {
 
 .hero-title {
   margin: 0 0 8px;
-  font-size: clamp(1.22rem, 2.3vw, 1.85rem);
+  font-size: calc(clamp(1.22rem, 2.3vw, 1.85rem) * var(--article-font-scale, 1));
   font-weight: 900;
   line-height: 1.32;
   color: #fff;
@@ -577,7 +627,7 @@ html[data-theme="light"] .news-card .cat-badge {
 .hero-summary {
   margin: 0 0 10px;
   color: #cbd5e1;
-  font-size: 0.9rem;
+  font-size: calc(0.9rem * var(--article-font-scale, 1));
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -668,7 +718,7 @@ html[data-theme="light"] .news-card .cat-badge {
 
 .trending-item h4 {
   margin: 0 0 3px;
-  font-size: 0.88rem;
+  font-size: calc(0.88rem * var(--article-font-scale, 1));
   font-weight: 800;
   line-height: 1.4;
 }
@@ -794,7 +844,7 @@ html[data-theme="light"] .news-card .cat-badge {
 
 .card-title {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: calc(0.98rem * var(--article-font-scale, 1));
   font-weight: 800;
   line-height: 1.45;
   cursor: pointer;
@@ -802,7 +852,7 @@ html[data-theme="light"] .news-card .cat-badge {
 
 .card-summary {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: calc(0.84rem * var(--article-font-scale, 1));
   color: var(--text-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1286,7 +1336,7 @@ select {
 
 .modal-title {
   margin: 0 0 8px;
-  font-size: clamp(1.2rem, 2.4vw, 1.75rem);
+  font-size: calc(clamp(1.2rem, 2.4vw, 1.75rem) * var(--article-font-scale, 1));
   line-height: 1.35;
 }
 
@@ -1304,13 +1354,14 @@ select {
   border-inline-start: 4px solid var(--cyan);
   padding: 10px 14px;
   border-radius: 8px;
+  font-size: calc(0.95rem * var(--article-font-scale, 1));
   font-weight: 600;
   margin-bottom: 12px;
 }
 
 .modal-body-text p {
   margin: 0 0 11px;
-  font-size: 0.98rem;
+  font-size: calc(0.98rem * var(--article-font-scale, 1));
   line-height: 1.85;
 }
 
@@ -1462,8 +1513,13 @@ select {
 
 @media (max-width: 600px) {
   .hide-sm,
-  .utility-date {
+  .utility-date,
+  .font-scale-badge {
     display: none;
+  }
+  .font-step-btn {
+    min-width: 30px;
+    padding: 0 6px;
   }
   .form-row-2 {
     grid-template-columns: 1fr;

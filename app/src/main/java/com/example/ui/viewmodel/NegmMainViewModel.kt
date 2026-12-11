@@ -551,6 +551,20 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch { preferencesStore.setFontScale(option) }
     }
 
+    fun stepFontScale(delta: Int) {
+        val entries = FontScaleOption.entries
+        val currentIdx = entries.indexOf(preferences.value.fontScale).coerceAtLeast(0)
+        val nextIdx = (currentIdx + delta).coerceIn(0, entries.lastIndex)
+        if (nextIdx == currentIdx) return
+        val nextOption = entries[nextIdx]
+        viewModelScope.launch {
+            preferencesStore.setFontScale(nextOption)
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            val label = if (isEn) nextOption.labelEn else nextOption.label
+            _statusMessage.value = if (isEn) "Article text size: $label" else "حجم خط المقالات: $label"
+        }
+    }
+
     fun setFontStyle(option: ArabicFontOption) {
         viewModelScope.launch { preferencesStore.setFontStyle(option) }
     }
