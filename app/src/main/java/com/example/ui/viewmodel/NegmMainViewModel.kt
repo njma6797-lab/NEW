@@ -435,6 +435,21 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
+    fun syncFloatingBubbleFromNotification(newsId: String?) {
+        if (newsId.isNullOrBlank()) return
+        viewModelScope.launch {
+            val found = (publishedNews.value + adminAllNews.value).firstOrNull { it.id == newsId }
+                ?: newsRepository.getArticleById(newsId)
+            if (found != null) {
+                _floatingBubbleState.value = _floatingBubbleState.value.copy(
+                    article = found,
+                    unreadCount = (_floatingBubbleState.value.unreadCount + 1).coerceAtLeast(1).coerceAtMost(99),
+                    isVisible = true
+                )
+            }
+        }
+    }
+
     private suspend fun performOnlineRefresh(
         showSpinner: Boolean,
         notifyOnDone: Boolean = false,
@@ -447,11 +462,16 @@ class NegmMainViewModel @JvmOverloads constructor(
         res.onSuccess { count ->
             preferencesStore.setLastSyncEpochMs(System.currentTimeMillis())
             if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
-                val latest = newsRepository.getLatestPublishedArticleOnce(lang)
-                if (latest != null && latest.id != prefs.lastNotifiedArticleId) {
-                    triggerFloatingBubbleForArticle(latest)
-                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest, lang)) {
-                        preferencesStore.setLastNotifiedArticleId(latest.id)
+                val unseen = newsRepository.getRecentPublishedArticlesOnce(lang, limit = 20)
+                    .filter { !prefs.hasAlreadyNotified(it.id) }
+                    .sortedByDescending { it.breaking || it.pinned }
+                    .take(2)
+                if (unseen.isNotEmpty()) {
+                    triggerFloatingBubbleForArticle(unseen.first())
+                    for (art in unseen) {
+                        if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), art, lang)) {
+                            preferencesStore.setLastNotifiedArticleId(art.id)
+                        }
                     }
                 }
             }
@@ -1208,6 +1228,20 @@ class NegmMainViewModel @JvmOverloads constructor(
                 preserveExistingPublishDate = false
             )
             result.onSuccess { savedId ->
+                val alertArticle = NewsArticle(
+                    id = savedId,
+                    title = cleanTitle,
+                    summary = cleanBody,
+                    content = cleanBody,
+                    categoryId = "breaking",
+                    categoryName = breakingCat.name,
+                    sourceName = "NEGM NEWS",
+                    breaking = true,
+                    pinned = true,
+                    localPublishedEpochMs = System.currentTimeMillis(),
+                    languageCode = preferences.value.appLanguage.code
+                )
+                triggerFloatingBubbleForArticle(alertArticle)
                 if (sendPushNotification) {
                     newsRepository.sendNotificationBroadcast(
                         title = "🔴 عاجل | $cleanTitle",
@@ -1218,21 +1252,15 @@ class NegmMainViewModel @JvmOverloads constructor(
                     )
                     val app = getApplication<Application>()
                     if (NewsNotificationHelper.hasNotificationPermission(app)) {
-                        NewsNotificationHelper.showLatestNewsNotification(
-                            context = app,
-                            article = NewsArticle(
-                                id = savedId,
-                                title = cleanTitle,
-                                summary = cleanBody,
-                                categoryId = "breaking",
-                                categoryName = breakingCat.name,
-                                sourceName = "NEGM NEWS",
-                                breaking = true,
-                                languageCode = preferences.value.appLanguage.code
-                            ),
-                            language = preferences.value.appLanguage,
-                            forceBreakingLabel = true
-                        )
+                        if (NewsNotificationHelper.showLatestNewsNotification(
+                                context = app,
+                                article = alertArticle,
+                                language = preferences.value.appLanguage,
+                                forceBreakingLabel = true
+                            )
+                        ) {
+                            preferencesStore.setLastNotifiedArticleId(savedId)
+                        }
                     }
                 }
                 _statusMessage.value = "تم نشر الخبر العاجل وتفعيله في الشريط فوراً"
@@ -1240,6 +1268,28 @@ class NegmMainViewModel @JvmOverloads constructor(
                 _statusMessage.value = it.localizedMessage ?: "تعذر نشر العاجل"
             }
         }
+    }
+
+    fun exportPublishedArticlesCsv(context: android.content.Context) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "تصدير ملفات البيانات متاح للمالك فقط"
+            return
+        }
+        val lang = preferences.value.appLanguage
+        val merged = (adminAllNews.value + publishedNews.value)
+            .distinctBy { it.id }
+            .filter { it.status.equals(ArticleStatus.PUBLISHED.wireValue, ignoreCase = true) || it.status.isBlank() }
+        ShareHelper.exportPublishedArticlesToCsv(context, merged, launchChooser = true)
+            .onSuccess {
+                _statusMessage.value = if (lang == AppLanguage.EN) {
+                    "Exported ${merged.size} published articles to CSV"
+                } else {
+                    "تم تجهيز ملف CSV يتضمن ${merged.size} خبرًا منشوراً"
+                }
+            }
+            .onFailure { err ->
+                _statusMessage.value = err.localizedMessage ?: "تعذر تصدير ملف CSV"
+            }
     }
 
     // --- OWNER BROADCAST POSTER, REELS 9:16 & OPTIONAL TIKTOK STUDIO ---
@@ -1272,6 +1322,30 @@ class NegmMainViewModel @JvmOverloads constructor(
             error = null
         )
         renderPosterInternal(article, article.title, initialAspect, defaultStyle, initialPlatform)
+
+        if (article.sourceUrl.isNotBlank() && (article.content.length < 400 || article.summary == article.title)) {
+            viewModelScope.launch {
+                val enriched = newsRepository.enrichArticleFullContentIfNeeded(article, lang)
+                val current = _facebookPostStudio.value
+                if (current.article?.id == article.id && enriched.content.length > article.content.length + 25) {
+                    val activePlatform = current.targetPlatform
+                    val activeHeadline = current.headlineDraft.ifBlank { enriched.title }
+                    val updatedCaption = if (current.captionDraft == initialCaption) {
+                        if (activePlatform == PublishPlatform.TIKTOK) {
+                            ShareHelper.buildTikTokPostCaption(enriched, activeHeadline, lang)
+                        } else {
+                            ShareHelper.buildFacebookPostCaption(enriched, activeHeadline, lang)
+                        }
+                    } else {
+                        current.captionDraft
+                    }
+                    _facebookPostStudio.value = current.copy(
+                        article = enriched,
+                        captionDraft = updatedCaption
+                    )
+                }
+            }
+        }
     }
 
     fun openVideoReelStudio(video: NewsVideoItem) {

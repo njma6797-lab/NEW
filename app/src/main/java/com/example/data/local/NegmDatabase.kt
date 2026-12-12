@@ -172,6 +172,9 @@ interface ArticleDao {
     @Query("SELECT * FROM cached_articles WHERE status = 'published' AND languageCode = :languageCode ORDER BY publishedEpochMs DESC LIMIT 1")
     suspend fun getLatestPublishedOnce(languageCode: String = "ar"): CachedArticleEntity?
 
+    @Query("SELECT * FROM cached_articles WHERE status = 'published' AND languageCode = :languageCode ORDER BY publishedEpochMs DESC LIMIT :limit")
+    suspend fun getRecentPublishedOnce(languageCode: String = "ar", limit: Int = 20): List<CachedArticleEntity>
+
     @Query("SELECT * FROM cached_articles WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): CachedArticleEntity?
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PauseCircle
@@ -118,7 +119,8 @@ fun AdminDashboardScreen(
     onToggleModeratorActive: (String, Boolean) -> Unit = { _, _ -> },
     onDeleteModerator: (String) -> Unit = {},
     onDeleteContactMessage: (String) -> Unit,
-    onSaveAppSettings: (Boolean, Boolean, String) -> Unit
+    onSaveAppSettings: (Boolean, Boolean, String) -> Unit,
+    onExportPublishedCsv: () -> Unit = {}
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -229,25 +231,44 @@ fun AdminDashboardScreen(
                 QuickBreakingStudioCard(onPublish = onQuickPublishBreaking)
             }
 
-            // Cloud RSS Wire Sync Action
+            // Cloud RSS Wire Sync & CSV Export Actions
             item {
-                OutlinedButton(
-                    onClick = onSyncWireToCloud,
-                    enabled = !isSyncingToCloud,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, NegmCrimson),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_sync_wire_cloud_btn")
-                ) {
-                    if (isSyncingToCloud) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = NegmCrimson, strokeWidth = 2.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onSyncWireToCloud,
+                        enabled = !isSyncingToCloud,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, NegmCrimson),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_sync_wire_cloud_btn")
+                    ) {
+                        if (isSyncingToCloud) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = NegmCrimson, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("جاري جلب ومزامنة أخبار الوكالات إلى Firebase...", color = NegmCrimson)
+                        } else {
+                            Icon(Icons.Default.CloudSync, contentDescription = null, tint = NegmCrimson)
+                            Spacer(Modifier.width(8.dp))
+                            Text("مزامنة أخبار الوكالات الرسمية إلى السحابة (Firebase)", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onExportPublishedCsv,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, NegmLiveEmerald),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_export_csv_btn")
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, tint = NegmLiveEmerald)
                         Spacer(Modifier.width(8.dp))
-                        Text("جاري جلب ومزامنة أخبار الوكالات إلى Firebase...", color = NegmCrimson)
-                    } else {
-                        Icon(Icons.Default.CloudSync, contentDescription = null, tint = NegmCrimson)
-                        Spacer(Modifier.width(8.dp))
-                        Text("مزامنة أخبار الوكالات الرسمية إلى السحابة (Firebase)", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "تصدير قائمة الأخبار المنشورة إلى ملف CSV (Excel)",
+                            color = NegmLiveEmerald,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

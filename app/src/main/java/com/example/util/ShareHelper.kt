@@ -6,11 +6,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.core.content.FileProvider
 import com.example.data.local.AppLanguage
+import com.example.data.model.ArticleStatus
 import com.example.data.model.NewsArticle
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object ShareHelper {
 
@@ -22,11 +28,12 @@ object ShareHelper {
     ) {
         scope.launch {
             val link = article.permanentLink()
+            val fullDescription = buildFullShareDescription(article, article.title, maxChars = 1600)
             val shareText = buildString {
                 appendLine("📰 ${article.title}")
-                if (article.summary.isNotBlank()) {
+                if (fullDescription.isNotBlank()) {
                     appendLine()
-                    appendLine(article.summary)
+                    appendLine(fullDescription)
                 }
                 appendLine()
                 appendLine("المصدر: ${article.sourceName}")
@@ -59,21 +66,63 @@ object ShareHelper {
         }
     }
 
+    fun buildFullShareDescription(
+        article: NewsArticle,
+        headline: String = article.title,
+        maxChars: Int = 1800
+    ): String {
+        val cleanHeadline = headline.trim()
+        val cleanSummary = article.summary.trim()
+        val cleanedBody = article.content
+            .replace("\r\n", "\n")
+            .lineSequence()
+            .map { it.trim() }
+            .filterNot { line ->
+                line.isBlank() ||
+                    line.startsWith("للاطلاع على التقرير الكامل") ||
+                    line.startsWith("To read the full coverage")
+            }
+            .joinToString("\n\n")
+            .trim()
+
+        val combined = when {
+            cleanedBody.length > cleanSummary.length + 25 -> {
+                if (cleanSummary.isNotBlank() &&
+                    !cleanedBody.startsWith(cleanSummary.take(40)) &&
+                    cleanSummary != cleanHeadline
+                ) {
+                    "$cleanSummary\n\n$cleanedBody"
+                } else {
+                    cleanedBody
+                }
+            }
+            cleanSummary.isNotBlank() && cleanSummary != cleanHeadline -> cleanSummary
+            cleanedBody.isNotBlank() && cleanedBody != cleanHeadline -> cleanedBody
+            else -> ""
+        }.trim()
+
+        if (combined.length <= maxChars) return combined
+        val cut = combined.take(maxChars)
+        val lastBreak = cut.lastIndexOfAny(charArrayOf('\n', '.', '؟', '!', ' '))
+        val safeEnd = if (lastBreak > maxChars * 0.65) cut.substring(0, lastBreak).trimEnd() else cut.trimEnd()
+        return "$safeEnd..."
+    }
+
     fun buildFacebookPostCaption(
         article: NewsArticle,
         headlineOverride: String = article.title,
         language: AppLanguage = AppLanguage.AR
     ): String {
         val headline = headlineOverride.trim().ifBlank { article.title }
-        val summaryLine = article.summary.trim().take(240)
+        val fullDescription = buildFullShareDescription(article, headline, maxChars = 1800)
         val viralHashtags = buildViralHashtags(article, headline, language)
         return if (language == AppLanguage.EN) {
             buildString {
                 if (article.breaking) appendLine("🔴 【 BREAKING • NEGM NEWS 】 $headline")
                 else appendLine("📰 【 NEGM NEWS • EXCLUSIVE 】 $headline")
-                if (summaryLine.isNotBlank() && summaryLine != headline) {
+                if (fullDescription.isNotBlank() && fullDescription != headline) {
                     appendLine()
-                    appendLine(summaryLine)
+                    appendLine(fullDescription)
                 }
                 appendLine()
                 appendLine("🎙️ $VERIFIED_JOURNALIST_NAME • ${article.sourceName.ifBlank { "NEGM NEWS" }}")
@@ -86,9 +135,9 @@ object ShareHelper {
             buildString {
                 if (article.breaking) appendLine("🔴 【 عاجل • نجم نيوز 】 $headline")
                 else appendLine("📰 【 نجم نيوز • تغطية خاصة 】 $headline")
-                if (summaryLine.isNotBlank() && summaryLine != headline) {
+                if (fullDescription.isNotBlank() && fullDescription != headline) {
                     appendLine()
-                    appendLine(summaryLine)
+                    appendLine(fullDescription)
                 }
                 appendLine()
                 appendLine("🎙️ تغطية: $VERIFIED_JOURNALIST_NAME • المصدر: ${article.sourceName.ifBlank { "نجم نيوز" }}")
@@ -275,6 +324,7 @@ object ShareHelper {
         language: AppLanguage = AppLanguage.AR
     ): String {
         val headline = headlineOverride.trim().ifBlank { article.title }
+        val fullDescription = buildFullShareDescription(article, headline, maxChars = 1100)
         val baseTags = buildViralHashtags(article, headline, language)
         val extraTikTokTags = if (language == AppLanguage.EN) {
             "#TikTokNews #FYP #ForYou #Reels #ViralVideo #NewsTok"
@@ -284,6 +334,10 @@ object ShareHelper {
         return if (language == AppLanguage.EN) {
             buildString {
                 appendLine("🎬 【 NEGM NEWS • REELS / TIKTOK 】 $headline")
+                if (fullDescription.isNotBlank() && fullDescription != headline) {
+                    appendLine()
+                    appendLine(fullDescription)
+                }
                 appendLine()
                 appendLine("🎙️ $VERIFIED_JOURNALIST_NAME • ${article.sourceName.ifBlank { "NEGM NEWS" }}")
                 appendLine("🔗 Full Story: ${article.permanentLink()}")
@@ -293,6 +347,10 @@ object ShareHelper {
         } else {
             buildString {
                 appendLine("🎬 【 ريلز نجم نيوز • تيك توك 】 $headline")
+                if (fullDescription.isNotBlank() && fullDescription != headline) {
+                    appendLine()
+                    appendLine(fullDescription)
+                }
                 appendLine()
                 appendLine("🎙️ تغطية: $VERIFIED_JOURNALIST_NAME • ${article.sourceName.ifBlank { "نجم نيوز" }}")
                 appendLine("🔗 تفاصيل الخبر: ${article.permanentLink()}")
@@ -358,5 +416,68 @@ object ShareHelper {
 
     fun copyArticleLink(context: Context, article: NewsArticle) {
         copyPlainText(context, "NEGM NEWS Link", article.permanentLink())
+    }
+
+    private fun csvEscape(value: String): String {
+        val normalized = value.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
+        return "\"${normalized.replace("\"", "\"\"")}\""
+    }
+
+    fun buildPublishedArticlesCsv(articles: List<NewsArticle>): String {
+        val publishedOnly = articles.filter {
+            it.status.equals(ArticleStatus.PUBLISHED.wireValue, ignoreCase = true) || it.status.isBlank()
+        }
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH)
+        return buildString {
+            append('\uFEFF') // UTF-8 BOM for clean Arabic display in Excel & Google Sheets
+            appendLine("id,title,category_id,category_name,source_name,author_name,published_at,breaking,pinned,views_count,status,permanent_link,source_url,summary,content")
+            publishedOnly.forEach { art ->
+                val pubTime = art.effectivePublishedMs().takeIf { it > 0L }?.let { dateFmt.format(Date(it)) } ?: ""
+                append(csvEscape(art.id)).append(',')
+                append(csvEscape(art.title)).append(',')
+                append(csvEscape(art.categoryId)).append(',')
+                append(csvEscape(art.categoryName)).append(',')
+                append(csvEscape(art.sourceName)).append(',')
+                append(csvEscape(art.verifiedJournalistDisplay())).append(',')
+                append(csvEscape(pubTime)).append(',')
+                append(art.breaking).append(',')
+                append(art.pinned).append(',')
+                append(art.viewsCount).append(',')
+                append(csvEscape(art.status.ifBlank { ArticleStatus.PUBLISHED.wireValue })).append(',')
+                append(csvEscape(art.permanentLink())).append(',')
+                append(csvEscape(art.sourceUrl)).append(',')
+                append(csvEscape(art.summary)).append(',')
+                appendLine(csvEscape(art.content))
+            }
+        }
+    }
+
+    fun exportPublishedArticlesToCsv(
+        context: Context,
+        articles: List<NewsArticle>,
+        launchChooser: Boolean = true
+    ): Result<File> = runCatching {
+        val publishedCount = articles.count {
+            it.status.equals(ArticleStatus.PUBLISHED.wireValue, ignoreCase = true) || it.status.isBlank()
+        }
+        require(publishedCount > 0) { "لا توجد أخبار منشورة لتصديرها حالياً." }
+        val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ENGLISH).format(Date())
+        val outFile = File(sharedDir, "negm_published_articles_$stamp.csv")
+        outFile.writeText(buildPublishedArticlesCsv(articles), Charsets.UTF_8)
+
+        if (launchChooser) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "NEGM NEWS Published Articles ($publishedCount)")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(sendIntent, "حفظ أو مشاركة ملف CSV للأخبار المنشورة")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        }
+        outFile
     }
 }

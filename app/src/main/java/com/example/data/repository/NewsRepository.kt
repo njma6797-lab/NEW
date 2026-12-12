@@ -21,6 +21,7 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.sortedByEditorialStrength
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.OperationType
 import com.example.data.remote.RssWireClient
@@ -122,10 +123,7 @@ class NewsRepository(
             }
             (filteredRemote + fallbackCached)
                 .distinctBy { it.id }
-                .sortedWith(
-                    compareByDescending<NewsArticle> { it.pinned }
-                        .thenByDescending { it.effectivePublishedMs() }
-                )
+                .sortedByEditorialStrength()
         }.distinctUntilChanged()
     }
 
@@ -347,7 +345,15 @@ class NewsRepository(
     }
 
     suspend fun getLatestPublishedArticleOnce(language: AppLanguage = AppLanguage.AR): NewsArticle? =
-        dbRoom.articleDao().getLatestPublishedOnce(language.code)?.toDomain()
+        getRecentPublishedArticlesOnce(language, limit = 12).firstOrNull()
+
+    suspend fun getRecentPublishedArticlesOnce(
+        language: AppLanguage = AppLanguage.AR,
+        limit: Int = 20
+    ): List<NewsArticle> =
+        dbRoom.articleDao().getRecentPublishedOnce(language.code, limit)
+            .map { it.toDomain() }
+            .sortedByEditorialStrength()
 
     suspend fun getArticleById(newsId: String): NewsArticle? {
         val cached = dbRoom.articleDao().getById(newsId)?.toDomain()

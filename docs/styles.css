@@ -1811,8 +1811,11 @@ html[data-theme="light"] .app-install-banner {
   .floating-news-bubble {
     width: 54px;
     height: 54px;
-    bottom: 16px;
-    inset-inline-start: 14px;
+    top: 50%;
+    right: 10px;
+    bottom: auto;
+    inset-inline-start: auto;
+    transform: translateY(-50%);
   }
 }
 
@@ -1953,11 +1956,23 @@ html[data-theme="light"] .app-install-banner {
   gap: 6px;
 }
 
+.live-player-info {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.video-card-desc {
+  -webkit-line-clamp: 3;
+}
+
 /* Messenger-Style Floating News Bubble & Centered Mini-App Popup */
 .floating-news-bubble {
   position: fixed;
-  bottom: 24px;
-  inset-inline-start: 20px;
+  top: 50%;
+  right: 14px;
+  bottom: auto;
+  inset-inline-start: auto;
+  transform: translateY(-50%);
   z-index: 65;
   width: 60px;
   height: 60px;

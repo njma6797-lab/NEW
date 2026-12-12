@@ -811,7 +811,45 @@ function renderCategories() {
   }
 }
 
-// --- MERGE & SORT ARTICLES ---
+// --- MERGE, DATE PARSING & EDITORIAL STRENGTH SORTING ---
+function parseWireDateMs(raw, fallbackIdx = 0) {
+  const now = Date.now();
+  const s = String(raw || "").trim();
+  if (s) {
+    const parsed = Date.parse(s);
+    if (!Number.isNaN(parsed) && parsed > 946684800000) {
+      return Math.min(parsed, now + 60000);
+    }
+  }
+  return now - fallbackIdx * 360000;
+}
+
+function editorialRankScore(art, nowMs = Date.now()) {
+  let score = 0;
+  if (art.pinned) score += 1000000;
+
+  const pub = Number(art.publishedMs || 0);
+  const ageHrs = pub > 0 ? Math.max(0, (nowMs - pub) / 3600000) : 72;
+  if (ageHrs <= 1) score += 520;
+  else if (ageHrs <= 3) score += 450;
+  else if (ageHrs <= 6) score += 390;
+  else if (ageHrs <= 12) score += 320;
+  else if (ageHrs <= 24) score += 250;
+  else if (ageHrs <= 48) score += 150;
+  else if (ageHrs <= 96) score += 70;
+  else score += Math.max(0, Math.round(45 - ageHrs / 6));
+
+  if (art.breaking) score += ageHrs <= 18 ? 240 : 120;
+  if (!art.isWire) score += 180;
+  const img = (art.imageUrl || "").trim();
+  if (img && !img.includes("news-fallback") && !img.includes("studio.jpg")) score += 65;
+  const summaryLen = (art.summary || "").trim().length;
+  if (summaryLen >= 100) score += 40;
+  else if (summaryLen >= 40) score += 20;
+  score += Math.min(60, Number(art.viewsCount || 0) * 2);
+  return score;
+}
+
 function getAllDisplayArticles() {
   const cloud = state.cloudArticles.map((a) => ({ ...a, isWire: false }));
   const wire = state.wireArticles.map((a) => ({ ...a, isWire: true }));
@@ -829,9 +867,10 @@ function getAllDisplayArticles() {
     return true;
   });
 
+  const nowMs = Date.now();
   merged.sort((a, b) => {
-    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-    if (Boolean(a.breaking) !== Boolean(b.breaking)) return a.breaking ? -1 : 1;
+    const diff = editorialRankScore(b, nowMs) - editorialRankScore(a, nowMs);
+    if (diff !== 0) return diff;
     return (b.publishedMs || 0) - (a.publishedMs || 0);
   });
 
@@ -1060,14 +1099,18 @@ async function fetchLiveWireFeeds() {
           return nodes.map((node, idx) => {
             const title = (node.querySelector("title")?.textContent || "").trim();
             const rawDesc = node.querySelector("description, summary, content")?.textContent || "";
-            const cleanDesc = rawDesc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+            const cleanDesc = rawDesc
+              .replace(/<[^>]+>/g, " ")
+              .replace(/\s+/g, " ")
+              .replace(/للاطلاع على التقرير الكامل[^.\n]*/gi, "")
+              .trim();
             const link = node.querySelector("link")?.textContent?.trim() || node.querySelector("link")?.getAttribute("href") || "";
             const pub = node.querySelector("pubDate, published, updated")?.textContent || "";
             const imageUrl = extractBestImageFromXmlItem(node, rawDesc);
             return {
               id: `wire_${wireLang}_${sha1Short(link || title)}`,
               title,
-              summary: cleanDesc.slice(0, 260),
+              summary: cleanDesc.slice(0, 650),
               content: cleanDesc,
               categoryId: f.catId,
               categoryName: f.catName,
@@ -1078,7 +1121,7 @@ async function fetchLiveWireFeeds() {
               tags: [f.catName, f.name],
               breaking: false,
               pinned: false,
-              publishedMs: Date.parse(pub) || Date.now() - idx * 120000
+              publishedMs: parseWireDateMs(pub, idx)
             };
           });
         } catch (_) {}
@@ -1091,13 +1134,17 @@ async function fetchLiveWireFeeds() {
         const json = await res.json();
         if (json.status !== "ok" || !Array.isArray(json.items)) return [];
         return json.items.slice(0, 12).map((item, idx) => {
-          const cleanDesc = String(item.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          const cleanDesc = String(item.description || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .replace(/للاطلاع على التقرير الكامل[^.\n]*/gi, "")
+            .trim();
           const img = item.enclosure?.link || item.thumbnail || "";
           const itemLink = item.link || item.guid || "";
           return {
             id: `wire_${wireLang}_${sha1Short(itemLink || item.title)}`,
             title: item.title || "",
-            summary: cleanDesc.slice(0, 260),
+            summary: cleanDesc.slice(0, 650),
             content: cleanDesc,
             categoryId: f.catId,
             categoryName: f.catName,
@@ -1108,7 +1155,7 @@ async function fetchLiveWireFeeds() {
             tags: [f.catName, f.name],
             breaking: false,
             pinned: false,
-            publishedMs: Date.parse(item.pubDate) || Date.now() - idx * 120000
+            publishedMs: parseWireDateMs(item.pubDate, idx)
           };
         });
       } catch (_) {
@@ -1134,6 +1181,18 @@ async function fetchLiveWireFeeds() {
 }
 
 // --- YOUTUBE VIDEO BULLETINS & PROMO REELS LOADER ---
+function extractYouTubeEntryDescription(entry) {
+  const all = entry.getElementsByTagName("*");
+  for (let i = 0; i < all.length; i++) {
+    const tag = (all[i].localName || all[i].tagName || "").toLowerCase();
+    if (tag === "description" || tag === "summary") {
+      const txt = (all[i].textContent || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (txt) return txt.slice(0, 1800);
+    }
+  }
+  return "";
+}
+
 async function fetchVideoBulletins() {
   const feeds = [...YOUTUBE_FEEDS.ar, ...YOUTUBE_FEEDS.en];
   const parser = new DOMParser();
@@ -1143,15 +1202,17 @@ async function fetchVideoBulletins() {
       if (!xml) return [];
       try {
         const docXml = parser.parseFromString(xml, "text/xml");
-        return Array.from(docXml.querySelectorAll("entry")).slice(0, 6).map((entry) => {
+        return Array.from(docXml.querySelectorAll("entry")).slice(0, 6).map((entry, idx) => {
           const videoId = entry.getElementsByTagName("yt:videoId")[0]?.textContent || "";
-          const title = entry.querySelector("title")?.textContent || "";
-          const published = Date.parse(entry.querySelector("published")?.textContent || "") || Date.now();
+          const title = (entry.querySelector("title")?.textContent || "").trim();
+          const description = extractYouTubeEntryDescription(entry);
+          const published = parseWireDateMs(entry.querySelector("published")?.textContent || "", idx);
           const lower = title.toLowerCase();
           const isPromo = /برومو|تغطية|إعلان|عاجل|شاهد|لحظة|تقرير|promo|watch|breaking|special|reel|shorts/i.test(lower);
           return {
             videoId,
             title,
+            description,
             channelName: src.name,
             lang: src.lang || "ar",
             isPromo,
@@ -1181,6 +1242,16 @@ function playVideoBulletin(videoId, titleOverride) {
   const found = state.videoBulletins.find((v) => v.videoId === videoId);
   state.activeVideoId = videoId;
   $("videoPlayerTitle").textContent = titleOverride || found?.title || (state.lang === "en" ? "Video Bulletin" : "تقرير فيديو");
+  const descEl = $("videoPlayerDescription");
+  if (descEl) {
+    const desc = (found?.description || "").trim();
+    descEl.textContent = desc;
+    descEl.classList.toggle("hidden", !desc);
+  }
+  const ownerPubBtn = $("makeVideoReelPosterBtn");
+  if (ownerPubBtn) {
+    ownerPubBtn.classList.toggle("hidden", !state.isPrimaryOwner);
+  }
   $("videoBulletinIframe").src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1`;
   $("videoPlayerWrap").classList.remove("hidden");
   syncBrowserUrl();
@@ -1210,6 +1281,13 @@ function renderVideoBulletins() {
   grid.innerHTML = items
     .map((v) => {
       const vidHref = buildVideoUrl(v.videoId);
+      const descText = (v.description || "").trim() ||
+        (state.lang === "en"
+          ? `News coverage & report by ${v.channelName} on NEGM NEWS.`
+          : `تغطية إخبارية مصورة من ${v.channelName} عبر نجم نيوز.`);
+      const ownerPubHtml = state.isPrimaryOwner
+        ? `<button class="btn-reel-sm" data-reel-poster-vid="${escapeHtml(v.videoId)}" type="button">نشر المالك • فيسبوك / تيك توك</button>`
+        : `<span class="journalist-mini">${escapeHtml(v.channelName)}</span>`;
       return `
       <article class="news-card">
         <a class="card-media" href="${escapeHtml(vidHref)}" data-play-video="${escapeHtml(v.videoId)}" data-video-title="${escapeHtml(v.title)}">
@@ -1225,11 +1303,15 @@ function renderVideoBulletins() {
           <a class="card-title-link" href="${escapeHtml(vidHref)}" data-play-video="${escapeHtml(v.videoId)}" data-video-title="${escapeHtml(v.title)}">
             <h3 class="card-title">${escapeHtml(v.title)}</h3>
           </a>
+          <p class="card-summary video-card-desc">${escapeHtml(descText)}</p>
           <div class="card-footer">
-            <button class="btn-reel-sm" data-reel-poster-vid="${escapeHtml(v.videoId)}" type="button">بوستر ريلز 9:16</button>
+            ${ownerPubHtml}
             <div class="card-actions">
               <button class="icon-btn" data-copy-video-id="${escapeHtml(v.videoId)}" type="button" title="${state.lang === "en" ? "Copy video link" : "نسخ رابط الفيديو"}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              </button>
+              <button class="icon-btn" data-share-video-id="${escapeHtml(v.videoId)}" type="button" title="${state.lang === "en" ? "Share video" : "مشاركة الفيديو"}">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
               </button>
             </div>
           </div>
@@ -1468,9 +1550,36 @@ function renderBookmarks() {
 }
 
 // --- BROADCAST FACEBOOK, REELS 9:16 & TIKTOK STUDIO ---
+function buildFullShareDescription(art, maxChars = 1800) {
+  const cleanSummary = String(art.summary || "")
+    .replace(/للاطلاع على التقرير الكامل[^.\n]*/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const cleanContent = String(art.content || "")
+    .replace(/للاطلاع على التقرير الكامل[^.\n]*/gi, "")
+    .trim();
+  const titleNorm = String(art.title || "").trim().toLowerCase();
+
+  let combined = "";
+  if (cleanSummary && cleanSummary.toLowerCase() !== titleNorm) {
+    combined = cleanSummary;
+  }
+  if (cleanContent && cleanContent.toLowerCase() !== titleNorm) {
+    if (!combined) {
+      combined = cleanContent;
+    } else if (!cleanContent.startsWith(combined.slice(0, Math.min(80, combined.length)))) {
+      combined = `${combined}\n\n${cleanContent}`;
+    } else if (cleanContent.length > combined.length + 25) {
+      combined = cleanContent;
+    }
+  }
+  if (!combined) return "";
+  return combined.length > maxChars ? `${combined.slice(0, maxChars - 3).trim()}...` : combined;
+}
+
 function buildViralCaption(art, platform = state.posterPlatform) {
   const shareUrl = art.customShareUrl || buildArticleUrl(art.id);
-  const summary = (art.summary || art.content || "").trim().slice(0, 200);
+  const fullDesc = buildFullShareDescription(art, platform === "tiktok" ? 1100 : 1800);
   const catTag = "#" + getCategoryLabel(art.categoryId, art.categoryName).replace(/\s+/g, "_");
   if (platform === "tiktok") {
     const tikTags = [
@@ -1484,7 +1593,7 @@ function buildViralCaption(art, platform = state.posterPlatform) {
       "#أخبار_اليوم",
       catTag
     ].join(" ");
-    return `${art.breaking ? "🔴 عاجل | " : "🎬 "}${art.title}\n\n${summary ? summary + "\n\n" : ""}تابع التفاصيل والرابط الكامل:\n${shareUrl}\n\n${tikTags}`;
+    return `${art.breaking ? "🔴 عاجل | " : "🎬 "}${art.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}تابع التفاصيل والرابط الكامل:\n${shareUrl}\n\n${tikTags}`;
   }
   const viralTags = [
     "#نجم_نيوز",
@@ -1498,7 +1607,7 @@ function buildViralCaption(art, platform = state.posterPlatform) {
     "#بث_مباشر"
   ].join(" ");
 
-  return `${art.breaking ? "🔴 عاجل | " : "📰 "}${art.title}\n\n${summary ? summary + "\n\n" : ""}📌 التفاصيل الكاملة عبر نجم نيوز:\n${shareUrl}\n\nتابعونا على فيسبوك: ${OFFICIAL_FB_URL}\n\n${viralTags}`;
+  return `${art.breaking ? "🔴 عاجل | " : "📰 "}${art.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}📌 التفاصيل الكاملة عبر نجم نيوز:\n${shareUrl}\n\nتابعونا على فيسبوك: ${OFFICIAL_FB_URL}\n\n${viralTags}`;
 }
 
 function syncStudioControlsUI() {
@@ -1900,8 +2009,10 @@ async function handleAuthChange(user) {
     $("authAvatar").classList.add("hidden");
     $("authDefaultIcon").classList.remove("hidden");
     $("ownerTabBtn").classList.add("hidden");
+    $("makeVideoReelPosterBtn")?.classList.add("hidden");
     if (state.activeTab === "owner") switchTab("home");
     loadGuestBookmarks();
+    renderVideoBulletins();
     return;
   }
 
@@ -1952,11 +2063,14 @@ async function handleAuthChange(user) {
     state.isPrimaryOwner = true;
     $("ownerTabBtn").classList.remove("hidden");
     $("moderatorsAdminCard").classList.remove("hidden");
+    $("makeVideoReelPosterBtn")?.classList.toggle("hidden", !state.activeVideoId);
     startAdminListeners();
   } else {
     $("ownerTabBtn").classList.add("hidden");
+    $("makeVideoReelPosterBtn")?.classList.add("hidden");
     if (state.activeTab === "owner") switchTab("home");
   }
+  renderVideoBulletins();
 }
 
 // --- OWNER DASHBOARD ---
@@ -2042,6 +2156,56 @@ function renderOwnerArticlesList() {
     </div>`
     )
     .join("");
+}
+
+function csvEscapeCell(val) {
+  const s = String(val ?? "").replace(/\r?\n/g, " ");
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function exportPublishedArticlesCsv() {
+  if (!state.isPrimaryOwner) {
+    showToast("التصدير متاح للمالك فقط.");
+    return;
+  }
+  const seen = new Set();
+  const rows = [...state.adminAllArticles, ...state.cloudArticles, ...state.wireArticles]
+    .filter((a) => (!a.status || a.status === "published") && a.id && !seen.has(a.id) && seen.add(a.id));
+  if (!rows.length) {
+    showToast("لا توجد أخبار منشورة لتصديرها حالياً.");
+    return;
+  }
+  const header = ["ID", "Title", "Summary", "Category", "Source", "Author", "Status", "Breaking", "Pinned", "Views", "PublishedDate", "Permalink", "ImageURL"];
+  const lines = [header.join(",")];
+  for (const a of rows) {
+    const iso = a.publishedMs ? new Date(a.publishedMs).toISOString() : "";
+    lines.push([
+      csvEscapeCell(a.id),
+      csvEscapeCell(a.title),
+      csvEscapeCell(a.summary || a.content || ""),
+      csvEscapeCell(a.categoryName || a.categoryId),
+      csvEscapeCell(a.sourceName || "نجم نيوز"),
+      csvEscapeCell(a.authorName || VERIFIED_JOURNALIST),
+      csvEscapeCell(a.status || "published"),
+      csvEscapeCell(a.breaking ? "YES" : "NO"),
+      csvEscapeCell(a.pinned ? "YES" : "NO"),
+      csvEscapeCell(a.viewsCount || 0),
+      csvEscapeCell(iso),
+      csvEscapeCell(buildArticleUrl(a.id)),
+      csvEscapeCell(a.imageUrl || "")
+    ].join(","));
+  }
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `negm_published_articles_${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`تم تصدير ${rows.length} خبر منشور إلى ملف CSV بنجاح.`);
 }
 
 async function applyWatermarkAndUpload(file) {
@@ -2286,14 +2450,18 @@ function initEvents() {
     renderVideoBulletins();
   });
   $("makeVideoReelPosterBtn")?.addEventListener("click", () => {
+    if (!state.isPrimaryOwner) {
+      showToast("النشر وإدارة الأخبار للمالك فقط.");
+      return;
+    }
     const v = state.videoBulletins.find((item) => item.videoId === state.activeVideoId);
     if (!v) return;
     openFacebookStudio(
       {
         id: v.videoId,
         title: v.title,
-        summary: `${v.channelName} • ريلز إخباري من نجم نيوز`,
-        content: "",
+        summary: v.description || `${v.channelName} • ريلز إخباري من نجم نيوز`,
+        content: v.description || "",
         categoryId: "breaking",
         categoryName: v.channelName,
         sourceName: v.channelName,
@@ -2301,9 +2469,11 @@ function initEvents() {
         customShareUrl: buildVideoUrl(v.videoId),
         breaking: true
       },
-      { formatOverride: "reels", platformOverride: "tiktok" }
+      { formatOverride: "reels", platformOverride: "facebook" }
     );
   });
+
+  $("exportPublishedCsvBtn")?.addEventListener("click", exportPublishedArticlesCsv);
 
   document.querySelectorAll("[data-video-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2360,6 +2530,19 @@ function initEvents() {
     copyTextWithFeedback(buildVideoUrl(state.activeVideoId), "تم نسخ رابط الفيديو.", "Video link copied.");
   });
 
+  $("shareVideoLinkBtn")?.addEventListener("click", async () => {
+    if (!state.activeVideoId) return;
+    const v = state.videoBulletins.find((item) => item.videoId === state.activeVideoId);
+    const vidUrl = buildVideoUrl(state.activeVideoId);
+    const shareTitle = v?.title || "NEGM NEWS Video";
+    const shareText = `${shareTitle}\n${v?.description ? v.description + "\n" : ""}${vidUrl}`;
+    if (navigator.share) {
+      navigator.share({ title: shareTitle, text: shareText, url: vidUrl }).catch(() => {});
+    } else {
+      await copyTextWithFeedback(shareText, "تم نسخ الفيديو والوصف للمشاركة.", "Video & description copied.");
+    }
+  });
+
   document.querySelectorAll("[data-source-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.sourceFilter = btn.getAttribute("data-source-filter");
@@ -2377,6 +2560,10 @@ function initEvents() {
     if (reelPosterBtn) {
       e.preventDefault();
       e.stopPropagation();
+      if (!state.isPrimaryOwner) {
+        showToast("النشر وإدارة الأخبار للمالك فقط.");
+        return;
+      }
       const vid = reelPosterBtn.getAttribute("data-reel-poster-vid");
       const v = state.videoBulletins.find((item) => item.videoId === vid);
       if (v) {
@@ -2384,8 +2571,8 @@ function initEvents() {
           {
             id: v.videoId,
             title: v.title,
-            summary: `${v.channelName} • ريلز إخباري من نجم نيوز`,
-            content: "",
+            summary: v.description || `${v.channelName} • ريلز إخباري من نجم نيوز`,
+            content: v.description || "",
             categoryId: "breaking",
             categoryName: v.channelName,
             sourceName: v.channelName,
@@ -2393,7 +2580,7 @@ function initEvents() {
             customShareUrl: buildVideoUrl(v.videoId),
             breaking: true
           },
-          { formatOverride: "reels", platformOverride: "tiktok" }
+          { formatOverride: "reels", platformOverride: "facebook" }
         );
       }
       return;
@@ -2414,6 +2601,24 @@ function initEvents() {
       e.stopPropagation();
       const vid = copyVidBtn.getAttribute("data-copy-video-id");
       if (vid) copyTextWithFeedback(buildVideoUrl(vid), "تم نسخ رابط الفيديو.", "Video link copied.");
+      return;
+    }
+
+    const shareVidBtn = e.target.closest("[data-share-video-id]");
+    if (shareVidBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const vid = shareVidBtn.getAttribute("data-share-video-id");
+      const v = state.videoBulletins.find((item) => item.videoId === vid);
+      if (v) {
+        const vidUrl = buildVideoUrl(v.videoId);
+        const shareText = `${v.title}\n${v.description ? v.description + "\n" : ""}${vidUrl}`;
+        if (navigator.share) {
+          navigator.share({ title: v.title, text: shareText, url: vidUrl }).catch(() => {});
+        } else {
+          copyTextWithFeedback(shareText, "تم نسخ الفيديو والوصف للمشاركة.", "Video & description copied.");
+        }
+      }
       return;
     }
 
@@ -2544,10 +2749,12 @@ function initEvents() {
   $("modalShareBtn").addEventListener("click", async () => {
     if (!state.openArticle) return;
     const shareUrl = buildArticleUrl(state.openArticle.id);
+    const fullDesc = buildFullShareDescription(state.openArticle, 1600);
+    const shareText = `${state.openArticle.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}${shareUrl}`;
     if (navigator.share) {
-      navigator.share({ title: state.openArticle.title, url: shareUrl }).catch(() => {});
+      navigator.share({ title: state.openArticle.title, text: shareText, url: shareUrl }).catch(() => {});
     } else {
-      await copyTextWithFeedback(shareUrl, "تم نسخ رابط الخبر.", "Article link copied.");
+      await copyTextWithFeedback(shareText, "تم نسخ الخبر والوصف الكامل للمشاركة.", "Full article & description copied.");
     }
   });
 

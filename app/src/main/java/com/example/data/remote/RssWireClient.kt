@@ -7,6 +7,7 @@ import com.example.data.model.ArticleStatus
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.sortedByEditorialStrength
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,6 +22,7 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 data class RssFeedSource(
@@ -143,7 +145,10 @@ class RssWireClient {
             }.awaitAll().flatten()
 
             val sorted = allWithWidth.distinctBy { it.first.id }
-                .sortedByDescending { it.first.effectivePublishedMs() }
+                .sortedWith(
+                    compareByDescending<Pair<NewsArticle, Int>> { it.first.editorialRankScore() }
+                        .thenByDescending { it.first.effectivePublishedMs() }
+                )
 
             val head = sorted.take(24).map { (article, parsedWidth) ->
                 async {
@@ -160,7 +165,7 @@ class RssWireClient {
                 }
             }.awaitAll()
 
-            head + sorted.drop(24).map { it.first }
+            (head + sorted.drop(24).map { it.first }).sortedByEditorialStrength()
         }
     }
 
@@ -205,6 +210,7 @@ class RssWireClient {
             var insideEntry = false
             var videoId = ""
             var title = ""
+            var description = ""
             var link = ""
             var published = ""
             var thumb = ""
@@ -217,6 +223,7 @@ class RssWireClient {
                             insideEntry = true
                             videoId = ""
                             title = ""
+                            description = ""
                             link = ""
                             published = ""
                             thumb = ""
@@ -224,6 +231,12 @@ class RssWireClient {
                             when (tag) {
                                 "yt:videoid" -> videoId = safeNextText(parser).trim()
                                 "title" -> if (title.isBlank()) title = decodeHtmlEntities(safeNextText(parser)).trim()
+                                "media:description", "description", "summary" -> {
+                                    val descText = stripHtml(safeNextText(parser)).trim()
+                                    if (descText.length > description.length) {
+                                        description = descText
+                                    }
+                                }
                                 "link" -> {
                                     val href = parser.getAttributeValue(null, "href")
                                     if (!href.isNullOrBlank()) link = href.trim()
@@ -248,11 +261,12 @@ class RssWireClient {
                                         title = title,
                                         channelName = source.channelName,
                                         channelId = source.channelId,
-                                        publishedEpochMs = parseRfc822Date(published),
+                                        publishedEpochMs = parseRfc822Date(published, fallbackOffsetMs = list.size * 600_000L),
                                         thumbnailUrl = resolvedThumb,
                                         watchUrl = link.ifBlank { "https://www.youtube.com/watch?v=$videoId" },
                                         embedUrl = "https://www.youtube.com/embed/$videoId?autoplay=1&rel=0",
-                                        languageCode = source.languageCode
+                                        languageCode = source.languageCode,
+                                        description = description.take(900)
                                     )
                                 )
                             }
@@ -362,19 +376,15 @@ class RssWireClient {
                         if ((tag == "item" || tag == "entry") && insideItem) {
                             insideItem = false
                             if (title.isNotBlank() && link.isNotBlank()) {
-                                val parsedEpoch = parseRfc822Date(pubDate)
+                                val parsedEpoch = parseRfc822Date(pubDate, fallbackOffsetMs = items.size * 600_000L)
                                 val description = stripHtml(rawDescription).trim()
                                 val inferredCategory = classifyCategory(title, description, feed, language)
-                                val cleanSummary = description.take(280).ifBlank { title }
+                                val cleanSummary = description.take(650).ifBlank { title }
                                 val id = "wire_${language.code}_" + sha1Short(link)
                                 val bestCandidate = pickBestCandidate(imageCandidates)
                                 val bestImage = bestCandidate?.url.orEmpty()
                                 val bestWidth = bestCandidate?.width ?: 0
-                                val fullContent = if (language == AppLanguage.EN) {
-                                    "$cleanSummary\n\nTo read the full coverage from the original agency (${feed.sourceName}), open the verified source link below."
-                                } else {
-                                    "$cleanSummary\n\nللاطلاع على التقرير الكامل من المصدر الأصلي (${feed.sourceName})، يُرجى فتح رابط المصدر أدناه."
-                                }
+                                val fullContent = if (description.length > 650) description else cleanSummary
                                 val isBreakingHeadline = inferredCategory.first == "breaking" ||
                                     title.contains("عاجل") ||
                                     title.contains("breaking", ignoreCase = true)
@@ -785,23 +795,35 @@ class RssWireClient {
                 m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value
             }
 
-    private fun parseRfc822Date(raw: String): Long {
-        if (raw.isBlank()) return System.currentTimeMillis()
-        val formats = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-            "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+    internal fun parseRfc822Date(raw: String, fallbackOffsetMs: Long = 0L): Long {
+        val now = System.currentTimeMillis()
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return (now - fallbackOffsetMs).coerceAtLeast(1L)
+        val utcZone = TimeZone.getTimeZone("UTC")
+        val formatSpecs: List<Pair<String, TimeZone?>> = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss Z" to null,
+            "EEE, d MMM yyyy HH:mm:ss Z" to null,
+            "EEE, dd MMM yyyy HH:mm:ss zzz" to null,
+            "EEE, d MMM yyyy HH:mm:ss zzz" to null,
+            "dd MMM yyyy HH:mm:ss Z" to null,
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX" to null,
+            "yyyy-MM-dd'T'HH:mm:ssXXX" to null,
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'" to utcZone,
+            "yyyy-MM-dd'T'HH:mm:ss'Z'" to utcZone,
+            "yyyy-MM-dd HH:mm:ss Z" to null,
+            "yyyy-MM-dd HH:mm:ss" to utcZone
         )
-        for (pattern in formats) {
+        for ((pattern, tz) in formatSpecs) {
             try {
-                val parsed = SimpleDateFormat(pattern, Locale.ENGLISH).parse(raw)
-                if (parsed != null) return parsed.time
+                val sdf = SimpleDateFormat(pattern, Locale.ENGLISH).apply {
+                    if (tz != null) timeZone = tz
+                }
+                val parsed = sdf.parse(trimmed)
+                if (parsed != null) return parsed.time.coerceAtMost(now)
             } catch (_: Exception) {
             }
         }
-        return System.currentTimeMillis()
+        return (now - fallbackOffsetMs).coerceAtLeast(1L)
     }
 
     private fun sha1Short(input: String): String {

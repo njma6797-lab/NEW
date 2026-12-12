@@ -110,11 +110,13 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val pendingDeepLinkRoute = mutableStateOf<String?>(null)
+    private val pendingBubbleArticleId = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingDeepLinkRoute.value = NegmRoutes.resolveDeepLinkRoute(intent?.data)
+        pendingBubbleArticleId.value = intent?.getStringExtra(NewsNotificationHelper.EXTRA_OPEN_MINI_BUBBLE)
 
         setContent {
             val viewModel: NegmMainViewModel = viewModel()
@@ -133,7 +135,9 @@ class MainActivity : ComponentActivity() {
                 NegmNewsAppRoot(
                     viewModel = viewModel,
                     pendingDeepLinkRoute = pendingDeepLinkRoute.value,
-                    onConsumeDeepLink = { pendingDeepLinkRoute.value = null }
+                    onConsumeDeepLink = { pendingDeepLinkRoute.value = null },
+                    pendingBubbleArticleId = pendingBubbleArticleId.value,
+                    onConsumeBubbleArticleId = { pendingBubbleArticleId.value = null }
                 )
             }
         }
@@ -143,6 +147,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingDeepLinkRoute.value = NegmRoutes.resolveDeepLinkRoute(intent.data)
+        pendingBubbleArticleId.value = intent.getStringExtra(NewsNotificationHelper.EXTRA_OPEN_MINI_BUBBLE)
     }
 }
 
@@ -151,7 +156,9 @@ class MainActivity : ComponentActivity() {
 fun NegmNewsAppRoot(
     viewModel: NegmMainViewModel,
     pendingDeepLinkRoute: String? = null,
-    onConsumeDeepLink: () -> Unit = {}
+    onConsumeDeepLink: () -> Unit = {},
+    pendingBubbleArticleId: String? = null,
+    onConsumeBubbleArticleId: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -282,6 +289,13 @@ fun NegmNewsAppRoot(
                 launchSingleTop = true
             }
             onConsumeDeepLink()
+        }
+    }
+
+    LaunchedEffect(pendingBubbleArticleId) {
+        if (!pendingBubbleArticleId.isNullOrBlank()) {
+            viewModel.syncFloatingBubbleFromNotification(pendingBubbleArticleId)
+            onConsumeBubbleArticleId()
         }
     }
 
@@ -465,7 +479,18 @@ fun NegmNewsAppRoot(
                     isLoadingVideos = isLoadingVideos,
                     isOwnerStaff = isOwnerStaff,
                     onRefreshVideos = viewModel::refreshLiveVideos,
-                    onCreateReelPoster = viewModel::openVideoReelStudio
+                    onCreateReelPoster = viewModel::openVideoReelStudio,
+                    onCopyVideoLink = { video ->
+                        ShareHelper.copyPlainText(context, video.title, video.watchUrl)
+                        viewModel.postStatusMessage(
+                            if (strings.isEnglish) "Video link copied" else "تم نسخ رابط الفيديو"
+                        )
+                    },
+                    onShareVideo = { video ->
+                        val stub = video.toArticleStub()
+                        viewModel.recordArticleShare(stub)
+                        ShareHelper.shareArticleWithWatermarkedImage(context, stub, scope)
+                    }
                 )
             }
 
@@ -752,7 +777,8 @@ fun NegmNewsAppRoot(
                     onToggleModeratorActive = viewModel::toggleModeratorActive,
                     onDeleteModerator = viewModel::deleteModerator,
                     onDeleteContactMessage = viewModel::deleteContactMessage,
-                    onSaveAppSettings = viewModel::updateAppSettings
+                    onSaveAppSettings = viewModel::updateAppSettings,
+                    onExportPublishedCsv = { viewModel.exportPublishedArticlesCsv(context) }
                 )
             }
 
@@ -827,9 +853,8 @@ fun NegmNewsAppRoot(
         bubbleState = floatingBubbleState,
         onClick = { viewModel.openFloatingMiniApp() },
         modifier = Modifier
-            .align(Alignment.BottomStart)
-            .navigationBarsPadding()
-            .padding(start = 14.dp, bottom = 92.dp)
+            .align(Alignment.CenterEnd)
+            .padding(end = 12.dp)
     )
 
     val bubbleArticle = floatingBubbleState.article

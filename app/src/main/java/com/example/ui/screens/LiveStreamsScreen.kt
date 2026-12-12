@@ -38,12 +38,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.util.ShareHelper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -379,8 +383,12 @@ fun LiveStreamsScreen(
     isLoadingVideos: Boolean,
     onRefreshVideos: () -> Unit,
     isOwnerStaff: Boolean = false,
-    onCreateReelPoster: ((NewsVideoItem) -> Unit)? = null
+    onCreateReelPoster: ((NewsVideoItem) -> Unit)? = null,
+    onCopyVideoLink: ((NewsVideoItem) -> Unit)? = null,
+    onShareVideo: ((NewsVideoItem) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
     val channels = remember(lang) { buildLiveTvCatalog(lang) }
@@ -679,10 +687,18 @@ fun LiveStreamsScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = NegmCyanAccent
                                 )
+                                activeVideoItem?.let { currentVideo ->
+                                    Text(
+                                        text = currentVideo.resolvedDescription(lang == AppLanguage.EN),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("live_player_video_description")
+                                    )
+                                }
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
@@ -721,6 +737,69 @@ fun LiveStreamsScreen(
                                         )
                                     }
                                 }
+                                activeVideoItem?.let { currentVideo ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (onCopyVideoLink != null) {
+                                                    onCopyVideoLink(currentVideo)
+                                                } else {
+                                                    ShareHelper.copyPlainText(context, currentVideo.title, currentVideo.watchUrl)
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("live_video_copy_link_btn")
+                                        ) {
+                                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (lang == AppLanguage.EN) "Copy Link" else "نسخ الرابط", maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (onShareVideo != null) {
+                                                    onShareVideo(currentVideo)
+                                                } else {
+                                                    ShareHelper.shareArticleWithWatermarkedImage(context, currentVideo.toArticleStub(), scope)
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("live_video_share_btn")
+                                        ) {
+                                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(strings.share, maxLines = 1)
+                                        }
+                                        if (isOwnerStaff && onCreateReelPoster != null) {
+                                            Button(
+                                                onClick = { onCreateReelPoster(currentVideo) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .weight(1.4f)
+                                                    .testTag("live_player_owner_publish_btn")
+                                            ) {
+                                                Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = if (lang == AppLanguage.EN) "Owner: FB / TikTok" else "نشر المالك (FB / تيك توك)",
+                                                    color = NegmWhite,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                } ?: Spacer(Modifier.height(6.dp))
                             }
                         }
                     }
@@ -943,6 +1022,13 @@ fun LiveStreamsScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Text(
+                                    text = video.resolvedDescription(lang == AppLanguage.EN),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -953,23 +1039,47 @@ fun LiveStreamsScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    if (isOwnerStaff && onCreateReelPoster != null) {
-                                        Surface(
-                                            color = NegmCrimson.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(0.8.dp, NegmCrimson.copy(alpha = 0.55f)),
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                if (onCopyVideoLink != null) {
+                                                    onCopyVideoLink(video)
+                                                } else {
+                                                    ShareHelper.copyPlainText(context, video.title, video.watchUrl)
+                                                }
+                                            },
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { onCreateReelPoster(video) }
-                                                .testTag("video_reel_poster_btn_${video.videoId}")
+                                                .size(32.dp)
+                                                .testTag("video_copy_link_btn_${video.videoId}")
                                         ) {
-                                            Text(
-                                                text = if (lang == AppLanguage.EN) "9:16 Reel / TikTok" else "بوستر ريلز / تيك توك",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = NegmCrimson,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            Icon(
+                                                imageVector = Icons.Default.ContentCopy,
+                                                contentDescription = if (lang == AppLanguage.EN) "Copy video link" else "نسخ رابط الفيديو",
+                                                tint = NegmCyanAccent,
+                                                modifier = Modifier.size(16.dp)
                                             )
+                                        }
+                                        if (isOwnerStaff && onCreateReelPoster != null) {
+                                            Surface(
+                                                color = NegmCrimson.copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(0.8.dp, NegmCrimson.copy(alpha = 0.55f)),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { onCreateReelPoster(video) }
+                                                    .testTag("video_reel_poster_btn_${video.videoId}")
+                                            ) {
+                                                Text(
+                                                    text = if (lang == AppLanguage.EN) "Owner: FB / TikTok 9:16" else "نشر المالك • فيسبوك / تيك توك",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = NegmCrimson,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

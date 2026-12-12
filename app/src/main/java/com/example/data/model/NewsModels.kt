@@ -150,7 +150,48 @@ data class NewsArticle(
             .count { it.isNotBlank() }
         return (wordCount / 160).coerceAtLeast(1)
     }
+
+    @Exclude
+    fun editorialRankScore(nowMs: Long = System.currentTimeMillis()): Long {
+        val pubMs = effectivePublishedMs().coerceAtMost(nowMs)
+        val ageMs = (nowMs - pubMs).coerceAtLeast(0L)
+        val recencyScore = when {
+            pubMs <= 0L -> -500_000L
+            ageMs <= 30L * 60_000L -> 550_000L
+            ageMs <= 2L * 3_600_000L -> 430_000L
+            ageMs <= 6L * 3_600_000L -> 300_000L
+            ageMs <= 12L * 3_600_000L -> 180_000L
+            ageMs <= 24L * 3_600_000L -> 80_000L
+            ageMs <= 48L * 3_600_000L -> -40_000L
+            else -> -250_000L
+        }
+        val breakingBoost = when {
+            breaking && ageMs <= 18L * 3_600_000L -> 220_000L
+            breaking -> 25_000L
+            else -> 0L
+        }
+        val ownerBoost = if (!isExternalWire) 110_000L else 0L
+        val mediaBoost = if (imageUrl.isNotBlank()) 90_000L else -60_000L
+        val depthBoost = when {
+            summary.length >= 120 -> 45_000L
+            summary.length >= 50 -> 25_000L
+            else -> 0L
+        }
+        val categoryBoost = when (categoryId.lowercase()) {
+            "breaking", "politics", "economy", "local", "world" -> 20_000L
+            else -> 5_000L
+        }
+        val engagementBoost = viewsCount.coerceAtMost(500L) * 100L
+        return recencyScore + breakingBoost + ownerBoost + mediaBoost + depthBoost + categoryBoost + engagementBoost
+    }
 }
+
+fun List<NewsArticle>.sortedByEditorialStrength(nowMs: Long = System.currentTimeMillis()): List<NewsArticle> =
+    sortedWith(
+        compareByDescending<NewsArticle> { it.pinned }
+            .thenByDescending { it.editorialRankScore(nowMs) }
+            .thenByDescending { it.effectivePublishedMs() }
+    )
 
 @Keep
 @IgnoreExtraProperties
@@ -217,10 +258,11 @@ data class NewsVideoItem(
     val thumbnailUrl: String,
     val watchUrl: String,
     val embedUrl: String,
-    val languageCode: String
+    val languageCode: String,
+    val description: String = ""
 ) {
     fun isPromoOrSpotlight(): Boolean {
-        val hay = title.lowercase()
+        val hay = "$title $description".lowercase()
         val markers = listOf(
             "برومو", "إعلان", "اعلان", "تشويقي", "مباشر", "عاجل", "خاص", "ملخص", "نشرة",
             "promo", "trailer", "highlight", "breaking", "live", "special", "recap", "reel", "short"
@@ -228,22 +270,35 @@ data class NewsVideoItem(
         return markers.any { hay.contains(it) }
     }
 
-    fun toArticleStub(): NewsArticle = NewsArticle(
-        id = id,
-        title = title,
-        summary = "${channelName} • تغطية فيديو وريلز عبر NEGM NEWS",
-        content = title,
-        categoryId = if (isPromoOrSpotlight()) "breaking" else "world",
-        categoryName = if (languageCode == "en") "Video & Reels" else "فيديو وريلز",
-        imageUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" },
-        originalImageUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" },
-        authorName = VERIFIED_JOURNALIST_NAME,
-        sourceName = channelName,
-        sourceUrl = watchUrl,
-        breaking = isPromoOrSpotlight(),
-        localPublishedEpochMs = publishedEpochMs,
-        languageCode = languageCode
-    )
+    fun resolvedDescription(isEnglish: Boolean = languageCode == "en"): String {
+        val clean = description.trim()
+        if (clean.isNotBlank() && clean != title.trim()) return clean
+        return if (isEnglish) {
+            "$title — Live video bulletin & Reels report from $channelName via NEGM NEWS."
+        } else {
+            "$title — تغطية فيديو وريلز مباشرة من $channelName عبر شبكة نجم نيوز الإخبارية."
+        }
+    }
+
+    fun toArticleStub(): NewsArticle {
+        val fullDesc = resolvedDescription()
+        return NewsArticle(
+            id = id,
+            title = title,
+            summary = fullDesc,
+            content = "$fullDesc\n\nشاهد الفيديو الكامل عبر نجم نيوز: $watchUrl",
+            categoryId = if (isPromoOrSpotlight()) "breaking" else "world",
+            categoryName = if (languageCode == "en") "Video & Reels" else "فيديو وريلز",
+            imageUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" },
+            originalImageUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" },
+            authorName = VERIFIED_JOURNALIST_NAME,
+            sourceName = channelName,
+            sourceUrl = watchUrl,
+            breaking = isPromoOrSpotlight(),
+            localPublishedEpochMs = publishedEpochMs,
+            languageCode = languageCode
+        )
+    }
 }
 
 @Keep

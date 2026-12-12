@@ -55,12 +55,19 @@ data class UserPreferences(
     val notificationsEnabled: Boolean = true,
     val notificationPermissionPrompted: Boolean = false,
     val lastNotifiedArticleId: String = "",
+    val recentNotifiedIdsCsv: String = "",
     val subscribedTopics: Set<String> = setOf("breaking_news"),
     val appLanguage: AppLanguage = AppLanguage.AR,
     val languageLabel: String = appLanguage.label,
     val liveWireFeedsEnabled: Boolean = true,
     val lastSyncEpochMs: Long = 0L
-)
+) {
+    fun hasAlreadyNotified(articleId: String): Boolean {
+        if (articleId.isBlank()) return false
+        if (articleId == lastNotifiedArticleId) return true
+        return recentNotifiedIdsCsv.split("|").any { it == articleId }
+    }
+}
 
 class PreferencesStore(private val context: Context) {
 
@@ -77,6 +84,7 @@ class PreferencesStore(private val context: Context) {
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")
         val LAST_NOTIFIED_ARTICLE_ID = stringPreferencesKey("last_notified_article_id")
+        val RECENT_NOTIFIED_IDS_CSV = stringPreferencesKey("recent_notified_ids_csv")
         val SUBSCRIBED_TOPICS = stringSetPreferencesKey("subscribed_topics")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val LIVE_WIRE_ENABLED = booleanPreferencesKey("live_wire_enabled")
@@ -98,6 +106,7 @@ class PreferencesStore(private val context: Context) {
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             notificationPermissionPrompted = prefs[Keys.NOTIFICATION_PERMISSION_PROMPTED] ?: false,
             lastNotifiedArticleId = prefs[Keys.LAST_NOTIFIED_ARTICLE_ID] ?: "",
+            recentNotifiedIdsCsv = prefs[Keys.RECENT_NOTIFIED_IDS_CSV] ?: "",
             subscribedTopics = prefs[Keys.SUBSCRIBED_TOPICS] ?: setOf("breaking_news"),
             appLanguage = lang,
             languageLabel = lang.label,
@@ -159,7 +168,16 @@ class PreferencesStore(private val context: Context) {
     }
 
     suspend fun setLastNotifiedArticleId(articleId: String) {
-        context.negmDataStore.edit { it[Keys.LAST_NOTIFIED_ARTICLE_ID] = articleId }
+        if (articleId.isBlank()) return
+        context.negmDataStore.edit { prefs ->
+            prefs[Keys.LAST_NOTIFIED_ARTICLE_ID] = articleId
+            val existing = prefs[Keys.RECENT_NOTIFIED_IDS_CSV]
+                ?.split("|")
+                ?.filter { it.isNotBlank() && it != articleId }
+                .orEmpty()
+            val updated = (listOf(articleId) + existing).take(45)
+            prefs[Keys.RECENT_NOTIFIED_IDS_CSV] = updated.joinToString("|")
+        }
     }
 
     suspend fun toggleTopicSubscription(topic: String) {

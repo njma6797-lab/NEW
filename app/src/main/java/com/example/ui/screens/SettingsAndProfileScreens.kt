@@ -3,7 +3,9 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -1293,6 +1295,52 @@ fun SettingsScreen(
                             Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(strings.testRichNotificationBtn, color = NegmCrimson, fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val launched = runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    )
+                                    true
+                                }.getOrDefault(false)
+                                if (!launched) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", context.packageName, null)
+                                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                        )
+                                    }
+                                }
+                                onAuthFeedback(
+                                    if (strings.isEnglish)
+                                        "Select NEGM NEWS and set battery to Unrestricted for non-stop 24/7 alerts."
+                                    else
+                                        "اختر NEGM NEWS ثم فعّل «غير مقيد» لضمان عدم توقف الإشعارات بالخلفية."
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_battery_optimization_btn")
+                        ) {
+                            Icon(Icons.Default.Sync, contentDescription = null, tint = NegmLiveEmerald, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (strings.isEnglish)
+                                    "Allow Uninterrupted Background Alerts (Battery)"
+                                else
+                                    "تفعيل استمرار الإشعارات بالخلفية (تخطي توفير البطارية)",
+                                color = NegmLiveEmerald,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)

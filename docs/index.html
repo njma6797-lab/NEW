@@ -296,10 +296,14 @@
           <iframe id="videoBulletinIframe" title="تقرير فيديو" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
         </div>
         <div class="live-player-footer">
-          <h3 id="videoPlayerTitle"></h3>
+          <div class="live-player-info">
+            <h3 id="videoPlayerTitle"></h3>
+            <p id="videoPlayerDescription" class="muted-note hidden" style="margin-top:6px;"></p>
+          </div>
           <div class="modal-top-actions">
-            <button id="makeVideoReelPosterBtn" type="button" class="btn-coral">بوستر ريلز / تيك توك</button>
+            <button id="makeVideoReelPosterBtn" type="button" class="btn-coral hidden">نشر المالك (فيسبوك / تيك توك)</button>
             <button id="copyVideoLinkBtn" type="button" class="btn-outline-sm">نسخ رابط الفيديو</button>
+            <button id="shareVideoLinkBtn" type="button" class="btn-outline-sm">مشاركة</button>
             <button id="closeVideoPlayerBtn" class="btn-outline-sm" type="button">إغلاق المشغل</button>
           </div>
         </div>
@@ -485,7 +489,10 @@
       </div>
 
       <div class="owner-card mt-lg">
-        <h3>الأخبار المنشورة في قاعدة البيانات (<span id="ownerArticlesCount">0</span>)</h3>
+        <div class="section-heading" style="margin-bottom:10px;">
+          <h3>الأخبار المنشورة في قاعدة البيانات (<span id="ownerArticlesCount">0</span>)</h3>
+          <button id="exportPublishedCsvBtn" class="btn-outline-sm" type="button">تصدير الأخبار المنشورة CSV</button>
+        </div>
         <div id="ownerArticlesList" class="owner-articles-list"></div>
       </div>
     </section>

@@ -42,7 +42,9 @@ import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.PublishPlatform
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.model.ArticleStatus
 import com.example.data.model.canPublishAsOwner
+import com.example.data.model.sortedByEditorialStrength
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.RssFeedSource
@@ -1362,6 +1364,196 @@ class ExampleRobolectricTest {
         assertTrue(openedFull)
         composeTestRule.onNodeWithTag("mini_popup_minimize_btn").performClick()
         assertTrue(minimizedPopup)
+    }
+
+    @Test
+    fun `csv export emits utf-8 bom, escapes quotes and excludes drafts`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val published = NewsArticle(
+            id = "pub_csv_1",
+            title = "خبر \"عاجل\" من القاهرة",
+            summary = "ملخص تفصيلي، يحتوي على فاصلة",
+            content = "الفقرة الأولى\nالفقرة الثانية",
+            categoryId = "local",
+            categoryName = "الأخبار المحلية",
+            sourceName = "نجم نيوز",
+            status = ArticleStatus.PUBLISHED.wireValue,
+            breaking = true,
+            pinned = true,
+            viewsCount = 42L,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        val draft = NewsArticle(
+            id = "draft_csv_2",
+            title = "مسودة غير منشورة",
+            status = ArticleStatus.DRAFT.wireValue
+        )
+
+        val csv = ShareHelper.buildPublishedArticlesCsv(listOf(published, draft))
+        assertTrue("CSV must start with UTF-8 BOM", csv.startsWith("\uFEFF"))
+        assertTrue(csv.contains("\"خبر \"\"عاجل\"\" من القاهرة\""))
+        assertTrue(csv.contains("pub_csv_1"))
+        assertTrue(csv.contains("الفقرة الأولى الفقرة الثانية"))
+        assertFalse("Draft articles must be excluded from published CSV", csv.contains("draft_csv_2"))
+
+        val exportRes = ShareHelper.exportPublishedArticlesToCsv(
+            context = context,
+            articles = listOf(published, draft),
+            launchChooser = false
+        )
+        assertTrue(exportRes.isSuccess)
+        val csvFile = exportRes.getOrThrow()
+        assertTrue(csvFile.exists() && csvFile.length() > 100L)
+        assertTrue(csvFile.readText(Charsets.UTF_8).contains("pub_csv_1"))
+    }
+
+    @Test
+    fun `full description preserved in facebook and tiktok captions and youtube media description parsed`() {
+        val longBody = (1..10).joinToString(" ") { idx ->
+            "تفاصيل مهمة جدا في الفقرة رقم $idx من التغطية الحصرية لشبكة نجم نيوز الإخبارية حول التطورات الميدانية والاقتصادية."
+        }
+        val article = NewsArticle(
+            id = "full_desc_1",
+            title = "تغطية شاملة وموسعة للأحداث",
+            summary = "مقدمة موجزة للتقرير الإخباري.",
+            content = "$longBody\n\nللاطلاع على التقرير الكامل اضغط هنا",
+            categoryId = "world",
+            categoryName = "الأخبار العالمية",
+            sourceName = "نجم نيوز",
+            breaking = true
+        )
+
+        val fbCaption = ShareHelper.buildFacebookPostCaption(article, article.title, AppLanguage.AR)
+        val tkCaption = ShareHelper.buildTikTokPostCaption(article, article.title, AppLanguage.AR)
+        assertTrue("Facebook caption must preserve full description past 240 chars", fbCaption.contains("الفقرة رقم 6"))
+        assertTrue("Facebook caption must preserve ending paragraphs", fbCaption.contains("الفقرة رقم 10"))
+        assertFalse("Filler callout should be stripped", fbCaption.contains("للاطلاع على التقرير الكامل"))
+        assertTrue("TikTok caption must include full description", tkCaption.contains("الفقرة رقم 5"))
+        assertTrue("TikTok caption must include TikTok hashtags", tkCaption.contains("#تيك_توك"))
+
+        val client = RssWireClient()
+        val ytXml = """
+            <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+              <entry>
+                <yt:videoId>vidDesc99</yt:videoId>
+                <title>تقرير خاص عن الاقتصاد العالمي</title>
+                <link rel="alternate" href="https://www.youtube.com/watch?v=vidDesc99" />
+                <published>2026-12-10T10:30:00Z</published>
+                <media:group>
+                  <media:description>وصف كامل للفيديو يوضح تفاصيل التقرير والتحليل الميداني من استوديو نجم نيوز.</media:description>
+                  <media:thumbnail url="https://i.ytimg.com/vi/vidDesc99/hqdefault.jpg" />
+                </media:group>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val vids = client.parseYouTubeAtomFeed(
+            ytXml,
+            YouTubeVideoFeedSource("Al Jazeera", "UCfiwzLy-8yKzIbsmZTzxDgw", "ar"),
+            5
+        )
+        assertEquals(1, vids.size)
+        assertTrue(vids[0].resolvedDescription(false).contains("وصف كامل للفيديو"))
+        val stub = vids[0].toArticleStub()
+        assertTrue(stub.summary.contains("تفاصيل التقرير والتحليل الميداني"))
+        assertTrue(stub.content.contains("وصف كامل للفيديو"))
+    }
+
+    @Test
+    fun `editorial rank ordering and rss utc date parsing work reliably`() {
+        val nowMs = 1_765_500_000_000L
+        val pinnedOld = NewsArticle(
+            id = "pinned_old",
+            title = "خبر مثبت",
+            localPublishedEpochMs = nowMs - 40L * 3_600_000L,
+            pinned = true
+        )
+        val freshBreakingHd = NewsArticle(
+            id = "fresh_brk_hd",
+            title = "عاجل مع صورة عالية الدقة",
+            summary = "ملخص طويل وغني بالمعلومات يمتد لأكثر من مائة وعشرين حرفاً لتعزيز الترتيب التحريري للأخبار المهمة على الواجهة الرئيسية اليوم.",
+            imageUrl = "https://cdn.example.com/hd.jpg",
+            breaking = true,
+            categoryId = "breaking",
+            isExternalWire = false,
+            localPublishedEpochMs = nowMs - 15L * 60_000L
+        )
+        val oldNoImage = NewsArticle(
+            id = "old_no_img",
+            title = "خبر قديم بدون صورة",
+            summary = "قصير",
+            imageUrl = "",
+            breaking = false,
+            isExternalWire = true,
+            localPublishedEpochMs = nowMs - 30L * 3_600_000L
+        )
+
+        val ordered = listOf(oldNoImage, freshBreakingHd, pinnedOld).sortedByEditorialStrength(nowMs)
+        assertEquals(listOf("pinned_old", "fresh_brk_hd", "old_no_img"), ordered.map { it.id })
+
+        val client = RssWireClient()
+        val parsedUtc = client.parseRfc822Date("2026-12-10T12:00:00Z")
+        assertTrue("UTC ISO-8601 timestamp should parse accurately", parsedUtc > 0L)
+        val fallback0 = client.parseRfc822Date("invalid-date-string", fallbackOffsetMs = 0L)
+        val fallback1 = client.parseRfc822Date("invalid-date-string", fallbackOffsetMs = 180_000L)
+        assertTrue("Fallback offsets must preserve descending feed order", fallback0 > fallback1)
+    }
+
+    @Test
+    fun `rolling notification dedupe tracks multiple ids and admin dashboard displays export csv button`() {
+        val prefs = UserPreferences(
+            lastNotifiedArticleId = "n_latest",
+            recentNotifiedIdsCsv = "n_a|n_b|n_c"
+        )
+        assertTrue(prefs.hasAlreadyNotified("n_latest"))
+        assertTrue(prefs.hasAlreadyNotified("n_a"))
+        assertTrue(prefs.hasAlreadyNotified("n_c"))
+        assertFalse(prefs.hasAlreadyNotified("n_brand_new"))
+
+        val ownerSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true,
+            isPrimaryOwner = true
+        )
+        var exportClicked = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                AdminDashboardScreen(
+                    session = ownerSession,
+                    allNews = emptyList(),
+                    breakingItems = emptyList(),
+                    categories = DefaultCategories.canonical,
+                    contactMessages = emptyList(),
+                    appSettings = AppSettings(),
+                    isSyncingToCloud = false,
+                    onSyncWireToCloud = {},
+                    onExportPublishedCsv = { exportClicked = true },
+                    onAddNews = {},
+                    onEditNews = {},
+                    onDeleteNews = {},
+                    onChangeStatus = { _, _ -> },
+                    onTogglePinned = {},
+                    onToggleBreaking = {},
+                    onSaveBreakingItem = { _, _, _, _, _ -> },
+                    onDeleteBreakingItem = {},
+                    onSaveCategory = { _, _, _, _ -> },
+                    onDeleteCategory = {},
+                    onSendNotification = { _, _, _, _, _ -> },
+                    onDeleteContactMessage = {},
+                    onSaveAppSettings = { _, _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasTestTag("admin_export_csv_btn"))
+        composeTestRule.onNodeWithTag("admin_export_csv_btn")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(exportClicked)
     }
 }
 

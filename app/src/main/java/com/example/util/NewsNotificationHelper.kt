@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit
 
 object NewsNotificationHelper {
     const val CHANNEL_ID_LATEST_15MIN = "negm_latest_15min_channel"
+    const val GROUP_KEY_BREAKING = "negm_breaking_group"
+    const val EXTRA_OPEN_MINI_BUBBLE = "open_mini_bubble"
 
     private val imageFetchClient by lazy {
         OkHttpClient.Builder()
@@ -59,6 +61,7 @@ object NewsNotificationHelper {
             ).apply {
                 description = "إشعارات تلقائية بأحدث الأخبار العاجلة والموثقة بالصور من NEGM NEWS"
                 enableVibration(true)
+                setShowBadge(true)
             }
             manager.createNotificationChannel(channel)
         }
@@ -74,14 +77,16 @@ object NewsNotificationHelper {
         if (!hasNotificationPermission(context)) return false
         val manager = ensureLatestChannel(context)
         val deepLink = "$DEEP_LINK_HOST/news/${article.id}"
+        val notifId = (article.id.hashCode() and 0x7FFFFFFF).coerceAtLeast(101)
         val intent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse(deepLink)
+            putExtra(EXTRA_OPEN_MINI_BUBBLE, article.id)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            article.id.hashCode(),
+            notifId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -107,6 +112,10 @@ object NewsNotificationHelper {
             .setContentTitle(headerPrefix)
             .setContentText(article.title)
             .setSubText(article.sourceName.ifBlank { "NEGM NEWS" })
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setGroup(GROUP_KEY_BREAKING)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
@@ -117,7 +126,7 @@ object NewsNotificationHelper {
                 append(article.title)
                 if (article.summary.isNotBlank() && article.summary != article.title) {
                     append("\n")
-                    append(article.summary.take(120))
+                    append(article.summary.take(220))
                 }
             }
             builder.setLargeIcon(pictureBitmap)
@@ -133,7 +142,7 @@ object NewsNotificationHelper {
                 append(article.title)
                 if (article.summary.isNotBlank() && article.summary != article.title) {
                     append("\n")
-                    append(article.summary.take(160))
+                    append(article.summary.take(280))
                 }
                 append("\n")
                 append(sourceLine)
@@ -141,7 +150,7 @@ object NewsNotificationHelper {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
         }
 
-        manager.notify(article.id.hashCode(), builder.build())
+        manager.notify(notifId, builder.build())
         return true
     }
 
