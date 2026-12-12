@@ -1620,13 +1620,14 @@ function syncStudioControlsUI() {
   document.querySelectorAll("[data-poster-platform]").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-poster-platform") === state.posterPlatform);
   });
+  // Both Facebook and TikTok remain visible side-by-side so the owner can publish to either or both
+  $("openFbComposerBtn")?.classList.remove("hidden");
+  $("publishTikTokWebBtn")?.classList.remove("hidden");
   const isTikTok = state.posterPlatform === "tiktok";
-  $("openFbComposerBtn")?.classList.toggle("hidden", isTikTok);
-  $("publishTikTokWebBtn")?.classList.toggle("hidden", !isTikTok);
   if ($("studioCaptionLabel")) {
     $("studioCaptionLabel").textContent = isTikTok
-      ? "وصف الريلز / تيك توك بالهاشتاجات الجاهزة:"
-      : "نص المنشور بالهاشتاجات الفيروسية الجاهزة:";
+      ? "وصف تيك توك بالهاشتاجات الفيروسية (ويمكنك النشر لفيسبوك أيضاً):"
+      : "نص المنشور بالهاشتاجات الفيروسية (متاح النشر لفيسبوك أو تيك توك):";
   }
 }
 
@@ -1650,180 +1651,275 @@ function loadImageSafe(src) {
   });
 }
 
-async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePreset = "classic") {
+async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePreset = "classic", options = {}) {
   const isReels = format === "reels";
-  canvas.width = 1080;
-  canvas.height = isReels ? 1920 : 1080;
+  const isWide = format === "wide";
+  canvas.width = isWide ? 1280 : 1080;
+  canvas.height = isReels ? 1920 : isWide ? 720 : 1080;
   const ctx = canvas.getContext("2d");
   const W = canvas.width;
   const H = canvas.height;
+  const animProgress = typeof options.animProgress === "number" ? options.animProgress : null;
+  const isAnimated = animProgress !== null;
 
-  // Broadcast color palettes by frame style
   const palette = stylePreset === "crimson"
-    ? { accentA: "#ef4444", accentB: "#f59e0b", frame: "#ef4444", topBar: ["#991b1b", "#e11d48", "#f59e0b"] }
+    ? { accentA: "#c8102e", accentB: "#c6933a", frame: "#c8102e", pillBg: "#8f0a1f" }
     : stylePreset === "gold"
-    ? { accentA: "#f59e0b", accentB: "#38bdf8", frame: "#fbbf24", topBar: ["#f59e0b", "#d97706", "#0ea5e9"] }
-    : { accentA: "#0ea5e9", accentB: "#e11d48", frame: "#0ea5e9", topBar: ["#0ea5e9", "#2563eb", "#e11d48"] };
+    ? { accentA: "#c6933a", accentB: "#c8102e", frame: "#c6933a", pillBg: "#1e3a8a" }
+    : { accentA: "#4a90d9", accentB: "#c8102e", frame: "#c6933a", pillBg: "#0a0c10" };
 
-  ctx.fillStyle = "#060911";
+  ctx.fillStyle = "#0a0c10";
   ctx.fillRect(0, 0, W, H);
 
-  const coverImg = (await loadImageSafe(art.imageUrl || "./assets/studio.jpg")) || (await loadImageSafe("./assets/studio.jpg"));
+  const coverImg = options.coverImg || (await loadImageSafe(art.imageUrl || "./assets/studio.jpg")) || (await loadImageSafe("./assets/studio.jpg"));
   if (coverImg) {
-    const scale = Math.max(W / coverImg.width, H / coverImg.height);
+    const zoom = isAnimated ? 1 + animProgress * 0.065 : 1;
+    const scale = Math.max(W / coverImg.width, H / coverImg.height) * zoom;
     const dw = coverImg.width * scale;
     const dh = coverImg.height * scale;
     ctx.drawImage(coverImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
   }
 
-  // Studio Vignette + Multi-Stop Editorial Scrims
-  const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.28);
-  topGrad.addColorStop(0, "rgba(6, 9, 17, 0.92)");
-  topGrad.addColorStop(1, "rgba(6, 9, 17, 0)");
+  // Editorial Broadcast Scrims (clear subject framing, never obscuring faces)
+  const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.24);
+  topGrad.addColorStop(0, "rgba(10, 12, 16, 0.90)");
+  topGrad.addColorStop(1, "rgba(10, 12, 16, 0)");
   ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, W, H * 0.28);
+  ctx.fillRect(0, 0, W, H * 0.24);
 
-  const botGrad = ctx.createLinearGradient(0, H * (isReels ? 0.42 : 0.34), 0, H);
-  botGrad.addColorStop(0, "rgba(6, 9, 17, 0)");
-  botGrad.addColorStop(0.38, "rgba(6, 9, 17, 0.78)");
-  botGrad.addColorStop(1, "rgba(6, 9, 17, 0.98)");
+  const botStart = isReels ? 0.45 : isWide ? 0.36 : 0.38;
+  const botGrad = ctx.createLinearGradient(0, H * botStart, 0, H);
+  botGrad.addColorStop(0, "rgba(10, 12, 16, 0)");
+  botGrad.addColorStop(0.45, "rgba(10, 12, 16, 0.78)");
+  botGrad.addColorStop(1, "rgba(10, 12, 16, 0.98)");
   ctx.fillStyle = botGrad;
-  ctx.fillRect(0, H * (isReels ? 0.42 : 0.34), W, H);
+  ctx.fillRect(0, H * botStart, W, H);
 
-  // Subtle Broadcast Grid Lines in Lower Studio Chyron
-  ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,0.04)";
-  ctx.lineWidth = 1;
-  for (let gx = 0; gx < W; gx += 72) {
-    ctx.beginPath();
-    ctx.moveTo(gx, H * 0.56);
-    ctx.lineTo(gx, H);
-    ctx.stroke();
-  }
-  ctx.restore();
+  // Authoritative Top Crimson & Brass Masthead Rule (clean architectural geometry, zero neon curves)
+  const mastGrad = ctx.createLinearGradient(0, 0, W, 0);
+  mastGrad.addColorStop(0, "#c8102e");
+  mastGrad.addColorStop(0.7, "#8f0a1f");
+  mastGrad.addColorStop(1, "#c6933a");
+  ctx.fillStyle = mastGrad;
+  ctx.fillRect(0, 0, W, isWide ? 10 : 12);
 
-  // Dual Glowing Broadcast Curves (الأقواس الإخبارية)
-  ctx.save();
-  ctx.shadowColor = palette.accentA;
-  ctx.shadowBlur = 18;
-  ctx.strokeStyle = palette.accentA;
-  ctx.lineWidth = isReels ? 10 : 8;
-  ctx.beginPath();
-  ctx.moveTo(-30, isReels ? 260 : 185);
-  ctx.quadraticCurveTo(W * 0.5, isReels ? 165 : 112, W + 30, isReels ? 280 : 205);
-  ctx.stroke();
-
-  ctx.shadowColor = palette.accentB;
-  ctx.shadowBlur = 22;
-  ctx.strokeStyle = palette.accentB;
-  ctx.lineWidth = isReels ? 12 : 9;
-  const arcY = H * (isReels ? 0.62 : 0.54);
-  ctx.beginPath();
-  ctx.moveTo(-30, arcY + 42);
-  ctx.bezierCurveTo(W * 0.3, arcY - 65, W * 0.72, arcY + 95, W + 30, arcY - 22);
-  ctx.stroke();
-  ctx.restore();
-
-  // Top Tri-Color Studio Ribbon + Inner Metallic Frame
-  const topBarGrad = ctx.createLinearGradient(0, 0, W, 0);
-  topBarGrad.addColorStop(0, palette.topBar[0]);
-  topBarGrad.addColorStop(0.5, palette.topBar[1]);
-  topBarGrad.addColorStop(1, palette.topBar[2]);
-  ctx.fillStyle = topBarGrad;
-  ctx.fillRect(0, 0, W, 16);
-
+  // Inner Hairline Frame
   ctx.save();
   ctx.strokeStyle = palette.frame;
-  ctx.globalAlpha = 0.75;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(22, 26, W - 44, H - 52, 34);
-  ctx.stroke();
+  ctx.globalAlpha = 0.65;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(20, 22, W - 40, H - 44);
   ctx.restore();
 
   // Brand Lockup Top-Left
-  const pad = 52;
-  const logoImg = await loadImageSafe("./assets/logo.png");
+  const pad = isWide ? 42 : 48;
+  const logoSize = isWide ? 68 : 88;
+  const logoImg = options.logoImg !== undefined ? options.logoImg : await loadImageSafe("./assets/logo.png");
   if (logoImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(pad, 48, 96, 96, 20);
+    ctx.roundRect(pad, 40, logoSize, logoSize, 10);
     ctx.clip();
-    ctx.drawImage(logoImg, pad, 48, 96, 96);
+    ctx.drawImage(logoImg, pad, 40, logoSize, logoSize);
     ctx.restore();
-    ctx.strokeStyle = palette.accentA;
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#c6933a";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(pad, 48, 96, 96, 20);
+    ctx.roundRect(pad, 40, logoSize, logoSize, 10);
     ctx.stroke();
   }
 
   ctx.textAlign = "left";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "900 36px Cairo, sans-serif";
-  ctx.fillText("NEGM NEWS", pad + 114, 90);
-  ctx.fillStyle = "#38bdf8";
-  ctx.font = "700 22px Cairo, sans-serif";
-  ctx.fillText("نجم نيوز • @N3gmNews", pad + 114, 126);
+  ctx.fillStyle = "#f3f1ec";
+  ctx.font = `900 ${isWide ? 28 : 34}px Cairo, sans-serif`;
+  ctx.fillText("NEGM NEWS", pad + logoSize + 16, isWide ? 70 : 78);
+  ctx.fillStyle = "#c6933a";
+  ctx.font = `700 ${isWide ? 18 : 21}px Cairo, sans-serif`;
+  ctx.fillText("نجم نيوز • شبكة الأخبار الموثوقة", pad + logoSize + 16, isWide ? 98 : 112);
 
-  // Category / Breaking Pill Top-Right
-  const badgeText = art.breaking ? "عاجل • BREAKING" : getCategoryLabel(art.categoryId, art.categoryName);
-  ctx.font = "800 26px Cairo, sans-serif";
-  const badgeW = Math.min(430, Math.max(230, ctx.measureText(badgeText).width + 64));
-  ctx.fillStyle = art.breaking || stylePreset === "crimson" ? "#d9261c" : "rgba(15, 23, 42, 0.9)";
+  // Category / ON AIR Status Pill Top-Right
+  const onAirBlink = !isAnimated || Math.floor(animProgress * 8) % 2 === 0;
+  const badgeText = isAnimated
+    ? (art.breaking ? "ON AIR • بث عاجل" : `ON AIR • ${getCategoryLabel(art.categoryId, art.categoryName)}`)
+    : (art.breaking ? "عاجل • BREAKING" : getCategoryLabel(art.categoryId, art.categoryName));
+  ctx.font = `800 ${isWide ? 20 : 24}px Cairo, sans-serif`;
+  const badgeW = Math.min(430, Math.max(220, ctx.measureText(badgeText).width + 64));
+  const pillX = W - pad - badgeW;
+  const pillY = 48;
+  const pillH = isWide ? 44 : 52;
+  ctx.fillStyle = art.breaking || stylePreset === "crimson" ? "#c8102e" : palette.pillBg;
   ctx.beginPath();
-  ctx.roundRect(W - pad - badgeW, 56, badgeW, 58, 28);
+  ctx.roundRect(pillX, pillY, badgeW, pillH, 6);
   ctx.fill();
-  ctx.strokeStyle = "#fbbf24";
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#c6933a";
+  ctx.lineWidth = 2;
   ctx.stroke();
+
+  if (onAirBlink) {
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(pillX + 22, pillY + pillH / 2, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
-  ctx.fillText(badgeText, W - pad - badgeW / 2, 94);
+  ctx.fillText(badgeText, pillX + badgeW / 2 + 6, pillY + pillH * 0.65);
 
-  // Lower-Third Headline Chyron Card
-  const chyronH = isReels ? 470 : 340;
-  const chyronTop = H - chyronH - 96;
+  // Sharp Architectural Lower-Third Headline Chyron Card
+  const tickerReserve = isAnimated ? 54 : 0;
+  const chyronH = isReels ? 450 : isWide ? 245 : 320;
+  const chyronTop = H - chyronH - 92 - tickerReserve;
   ctx.save();
-  ctx.fillStyle = "rgba(9, 14, 26, 0.84)";
+  ctx.fillStyle = "rgba(17, 21, 30, 0.92)";
   ctx.beginPath();
-  ctx.roundRect(pad - 12, chyronTop, W - (pad - 12) * 2, chyronH, 26);
+  ctx.roundRect(pad - 8, chyronTop, W - (pad - 8) * 2, chyronH, 8);
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(198, 147, 58, 0.45)";
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.restore();
 
-  // Vertical Crimson/Gold Studio Bar
+  // Top Hairline Brass & Side Crimson Accent Bar inside Chyron
+  ctx.fillStyle = "#c6933a";
+  ctx.fillRect(pad - 8, chyronTop, W - (pad - 8) * 2, 3);
   ctx.fillStyle = palette.accentB;
-  ctx.beginPath();
-  ctx.roundRect(W - pad - 18, chyronTop + 26, 10, chyronH - 52, 5);
-  ctx.fill();
+  ctx.fillRect(W - pad - 14, chyronTop + 22, 8, chyronH - 44);
 
-  // Headline Text RTL
+  // Headline Text RTL in Authoritative Amiri Display Serif
   ctx.save();
   ctx.direction = "rtl";
   ctx.textAlign = "right";
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = "#f3f1ec";
   const titleLen = (art.title || "").length;
-  const fontSize = isReels ? (titleLen > 110 ? 50 : 58) : (titleLen > 110 ? 42 : 50);
-  ctx.font = `900 ${fontSize}px Cairo, sans-serif`;
+  const fontSize = isReels
+    ? (titleLen > 110 ? 50 : 58)
+    : isWide
+    ? (titleLen > 100 ? 36 : 42)
+    : (titleLen > 110 ? 44 : 52);
+  ctx.font = `700 ${fontSize}px Amiri, Cairo, serif`;
   ctx.shadowColor = "rgba(0,0,0,0.85)";
-  ctx.shadowBlur = 10;
-  wrapCanvasText(ctx, art.title, W - pad - 42, chyronTop + (isReels ? 88 : 74), W - pad * 2 - 58, fontSize * 1.32, isReels ? 5 : 4);
+  ctx.shadowBlur = 8;
+  wrapCanvasText(
+    ctx,
+    art.title,
+    W - pad - 36,
+    chyronTop + (isReels ? 90 : isWide ? 70 : 78),
+    W - pad * 2 - 48,
+    fontSize * 1.28,
+    isReels ? 5 : isWide ? 3 : 4
+  );
   ctx.restore();
 
-  // Footer Studio Bar
-  ctx.fillStyle = "rgba(255,255,255,0.22)";
-  ctx.fillRect(pad, H - 82, W - pad * 2, 2);
+  // Broadcast Footer Metadata Line
+  const footerLineY = H - 76 - tickerReserve;
+  ctx.fillStyle = "rgba(198, 147, 58, 0.42)";
+  ctx.fillRect(pad, footerLineY, W - pad * 2, 1.5);
   ctx.textAlign = "left";
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = "700 24px Cairo, sans-serif";
-  ctx.fillText(`✓ ${art.authorName || VERIFIED_JOURNALIST} • ${art.sourceName || "نجم نيوز"}`, pad, H - 40);
+  ctx.fillStyle = "#f3f1ec";
+  ctx.font = `700 ${isWide ? 20 : 23}px Cairo, sans-serif`;
+  ctx.fillText(`✓ ${art.authorName || VERIFIED_JOURNALIST} • ${art.sourceName || "نجم نيوز"}`, pad, footerLineY + 38);
   ctx.textAlign = "right";
-  ctx.fillStyle = "#fbbf24";
-  ctx.font = "800 24px Cairo, sans-serif";
-  ctx.fillText(isReels ? "TikTok • Reels • N3gmNews" : "fb.com/N3gmNews • negmnews.duckdns.org", W - pad, H - 40);
+  ctx.fillStyle = "#e5b963";
+  ctx.font = `800 ${isWide ? 20 : 23}px Cairo, sans-serif`;
+  ctx.fillText("fb.com/N3gmNews • negmnews.duckdns.org", W - pad, footerLineY + 38);
+
+  // Animated Live Ticker Strip (Active in real video recording)
+  if (isAnimated) {
+    const tickY = H - 56;
+    ctx.fillStyle = "#11151e";
+    ctx.fillRect(0, tickY, W, 56);
+    ctx.fillStyle = "#c8102e";
+    ctx.fillRect(W - 190, tickY, 190, 56);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 22px Cairo, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("NEGM LIVE", W - 95, tickY + 36);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, tickY, W - 196, 56);
+    ctx.clip();
+    const scrollMsg = `${art.title || "نجم نيوز"}  ■  تابعوا التغطية الإخبارية المباشرة عبر NEGM NEWS • @N3gmNews`;
+    ctx.fillStyle = "#e5b963";
+    ctx.font = "700 21px Cairo, sans-serif";
+    ctx.textAlign = "right";
+    const offset = Math.round(animProgress * 520);
+    ctx.fillText(scrollMsg, W - 210 + offset, tickY + 35);
+    ctx.restore();
+  }
+}
+
+async function exportAnimatedStudioVideo({ openTikTokAfter = false } = {}) {
+  const art = state.fbPosterArticle;
+  if (!art) return;
+  const canvas = $("fbPosterCanvas");
+  if (!canvas || typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
+    const link = document.createElement("a");
+    link.download = `negm-news-${state.posterFormat}-${Date.now()}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+    showToast(state.lang === "en" ? "MediaRecorder unavailable; HD poster downloaded." : "تم تنزيل البوستر عالي الدقة لعدم دعم تسجيل الفيديو بهذا المتصفح.");
+    if (openTikTokAfter) window.open("https://www.tiktok.com/upload", "_blank", "noopener,noreferrer");
+    return;
+  }
+
+  const videoBtn = $("downloadStudioVideoBtn");
+  const prevLabel = videoBtn ? videoBtn.textContent : "";
+  if (videoBtn) {
+    videoBtn.disabled = true;
+    videoBtn.textContent = state.lang === "en" ? "Recording Video..." : "جاري تجهيز الفيديو...";
+  }
+
+  try {
+    const coverImg = (await loadImageSafe(art.imageUrl || "./assets/studio.jpg")) || (await loadImageSafe("./assets/studio.jpg"));
+    const logoImg = await loadImageSafe("./assets/logo.png");
+    const mimeType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+      .find((m) => MediaRecorder.isTypeSupported(m)) || "";
+
+    const stream = canvas.captureStream(24);
+    const recorder = mimeType ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_500_000 }) : new MediaRecorder(stream);
+    const chunks = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    const donePromise = new Promise((resolve) => {
+      recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || "video/webm" }));
+    });
+
+    recorder.start(120);
+    const durationMs = 4500;
+    const totalFrames = 90;
+    for (let i = 0; i <= totalFrames; i++) {
+      await drawBrandedFacebookPoster(canvas, art, state.posterFormat, state.posterStyle, {
+        animProgress: i / totalFrames,
+        coverImg,
+        logoImg
+      });
+      await new Promise((r) => setTimeout(r, Math.round(durationMs / totalFrames)));
+    }
+    recorder.stop();
+    const blob = await donePromise;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `negm-news-reel-${state.posterFormat}-${Date.now()}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    await drawBrandedFacebookPoster(canvas, art, state.posterFormat, state.posterStyle, { coverImg, logoImg });
+    showToast(state.lang === "en" ? "Broadcast video clip downloaded!" : "تم تحميل ملف الفيديو الإخباري بنجاح!");
+    if (openTikTokAfter) window.open("https://www.tiktok.com/upload", "_blank", "noopener,noreferrer");
+  } catch (err) {
+    console.error("Video export error:", err);
+    showToast(state.lang === "en" ? "Video export failed; try HD poster." : "تعذر تسجيل الفيديو — يمكنك تحميل البوستر HD.");
+  } finally {
+    if (videoBtn) {
+      videoBtn.disabled = false;
+      videoBtn.textContent = prevLabel || "تحميل فيديو بث";
+    }
+  }
 }
 
 function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
@@ -2212,7 +2308,7 @@ async function applyWatermarkAndUpload(file) {
   const wrap = $("watermarkPreviewWrap");
   const prog = $("uploadProgressText");
   wrap.classList.remove("hidden");
-  prog.textContent = "جاري دمج الشعار والقوس الإخباري...";
+  prog.textContent = "جاري دمج العلامة المائية وإطار شبكة نجم نيوز...";
 
   const bitmapUrl = URL.createObjectURL(file);
   const img = await loadImageSafe(bitmapUrl);
@@ -2226,12 +2322,12 @@ async function applyWatermarkAndUpload(file) {
   const ctx = canvas.getContext("2d");
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = "#0ea5e9";
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(0, canvas.height * 0.88);
-  ctx.quadraticCurveTo(canvas.width * 0.5, canvas.height * 0.78, canvas.width, canvas.height * 0.9);
-  ctx.stroke();
+  // Subtle Broadcast Crimson & Brass Bottom Strip (zero neon arcs obscuring subjects)
+  const barGrad = ctx.createLinearGradient(0, 0, canvas.width, 0);
+  barGrad.addColorStop(0, "#c8102e");
+  barGrad.addColorStop(1, "#c6933a");
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(0, canvas.height - 6, canvas.width, 6);
 
   if (logo) {
     const size = Math.max(76, Math.round(canvas.width * 0.08));
@@ -2812,6 +2908,17 @@ function initEvents() {
     showToast(state.lang === "en" ? "HD Poster downloaded." : "تم تحميل البوستر بجودة عالية HD.");
   });
 
+  $("downloadStudioVideoBtn")?.addEventListener("click", () => {
+    exportAnimatedStudioVideo({ openTikTokAfter: false });
+  });
+
+  $("openFbComposerBtn")?.addEventListener("click", async () => {
+    const caption = state.fbPosterArticle
+      ? buildViralCaption(state.fbPosterArticle, "facebook")
+      : $("fbCaptionTextarea").value;
+    await copyTextWithFeedback(caption, "تم نسخ منشور فيسبوك وفتح الصفحة الرسمية.", "Facebook caption copied.");
+  });
+
   document.querySelectorAll("[data-poster-format]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       state.posterFormat = btn.getAttribute("data-poster-format") || "square";
@@ -2843,12 +2950,11 @@ function initEvents() {
   });
 
   $("publishTikTokWebBtn")?.addEventListener("click", async () => {
-    await copyTextWithFeedback($("fbCaptionTextarea").value, "تم نسخ وصف تيك توك وتحميل البوستر.", "TikTok caption copied & poster downloaded.");
-    const link = document.createElement("a");
-    link.download = `negm-tiktok-${Date.now()}.png`;
-    link.href = $("fbPosterCanvas").toDataURL("image/png");
-    link.click();
-    window.open("https://www.tiktok.com/upload", "_blank", "noopener,noreferrer");
+    const tkCaption = state.fbPosterArticle
+      ? buildViralCaption(state.fbPosterArticle, "tiktok")
+      : $("fbCaptionTextarea").value;
+    await copyTextWithFeedback(tkCaption, "تم نسخ وصف تيك توك وتجهيز الفيديو للنشر.", "TikTok caption copied & exporting video.");
+    await exportAnimatedStudioVideo({ openTikTokAfter: true });
   });
 
   $("contactForm").addEventListener("submit", async (e) => {

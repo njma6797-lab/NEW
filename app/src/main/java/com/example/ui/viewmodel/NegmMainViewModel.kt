@@ -41,6 +41,7 @@ import com.example.util.NewsNotificationHelper
 import com.example.util.PosterAspectMode
 import com.example.util.PosterStylePreset
 import com.example.util.ProcessedWatermarkResult
+import com.example.util.ReelVideoEncoder
 import com.example.util.ShareHelper
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
@@ -130,16 +131,25 @@ data class FloatingBubbleState(
     val queueIndex: Int = 0
 )
 
+enum class StudioMediaMode(val labelAr: String, val labelEn: String) {
+    HD_POSTER("بوستر HD", "HD Poster"),
+    REAL_MP4_VIDEO("فيديو MP4 حقيقي", "Real MP4 Video")
+}
+
 data class FacebookPostStudioState(
     val article: NewsArticle? = null,
     val headlineDraft: String = "",
     val captionDraft: String = "",
     val posterFile: File? = null,
     val posterUri: Uri? = null,
+    val videoFile: File? = null,
+    val videoUri: Uri? = null,
+    val mediaMode: StudioMediaMode = StudioMediaMode.HD_POSTER,
     val aspectMode: PosterAspectMode = PosterAspectMode.FACEBOOK_SQUARE,
     val stylePreset: PosterStylePreset = PosterStylePreset.BROADCAST_CLASSIC,
     val targetPlatform: PublishPlatform = PublishPlatform.FACEBOOK,
     val isGenerating: Boolean = false,
+    val isEncodingVideo: Boolean = false,
     val error: String? = null
 )
 
@@ -1292,14 +1302,15 @@ class NegmMainViewModel @JvmOverloads constructor(
             }
     }
 
-    // --- OWNER BROADCAST POSTER, REELS 9:16 & OPTIONAL TIKTOK STUDIO ---
+    // --- OWNER BROADCAST POSTER, REAL MP4 REELS & DUAL FACEBOOK / TIKTOK STUDIO ---
     fun openFacebookPostStudio(
         article: NewsArticle,
         initialAspect: PosterAspectMode = PosterAspectMode.FACEBOOK_SQUARE,
-        initialPlatform: PublishPlatform = PublishPlatform.FACEBOOK
+        initialPlatform: PublishPlatform = PublishPlatform.FACEBOOK,
+        initialMediaMode: StudioMediaMode = StudioMediaMode.HD_POSTER
     ) {
         if (!_session.value.canPublishAsOwner()) {
-            _statusMessage.value = "النشر عبر استوديو البوسترات متاح للمالك فقط"
+            _statusMessage.value = "النشر عبر استوديو البث متاح للمالك فقط"
             return
         }
         val lang = preferences.value.appLanguage
@@ -1315,13 +1326,20 @@ class NegmMainViewModel @JvmOverloads constructor(
             captionDraft = initialCaption,
             posterFile = null,
             posterUri = null,
+            videoFile = null,
+            videoUri = null,
+            mediaMode = initialMediaMode,
             aspectMode = initialAspect,
             stylePreset = defaultStyle,
             targetPlatform = initialPlatform,
             isGenerating = true,
+            isEncodingVideo = initialMediaMode == StudioMediaMode.REAL_MP4_VIDEO,
             error = null
         )
         renderPosterInternal(article, article.title, initialAspect, defaultStyle, initialPlatform)
+        if (initialMediaMode == StudioMediaMode.REAL_MP4_VIDEO) {
+            encodeVideoInternal(article, article.title, initialAspect, defaultStyle, initialPlatform)
+        }
 
         if (article.sourceUrl.isNotBlank() && (article.content.length < 400 || article.summary == article.title)) {
             viewModelScope.launch {
@@ -1352,8 +1370,27 @@ class NegmMainViewModel @JvmOverloads constructor(
         openFacebookPostStudio(
             article = video.toArticleStub(),
             initialAspect = PosterAspectMode.REELS_VERTICAL,
-            initialPlatform = PublishPlatform.TIKTOK
+            initialPlatform = PublishPlatform.FACEBOOK,
+            initialMediaMode = StudioMediaMode.REAL_MP4_VIDEO
         )
+    }
+
+    fun setStudioMediaMode(mode: StudioMediaMode) {
+        val current = _facebookPostStudio.value
+        val article = current.article ?: return
+        _facebookPostStudio.value = current.copy(
+            mediaMode = mode,
+            error = null
+        )
+        if (mode == StudioMediaMode.REAL_MP4_VIDEO && current.videoUri == null && !current.isEncodingVideo) {
+            encodeVideoInternal(
+                article = article,
+                headline = current.headlineDraft.ifBlank { article.title },
+                aspectMode = current.aspectMode,
+                stylePreset = current.stylePreset,
+                platform = current.targetPlatform
+            )
+        }
     }
 
     fun regenerateFacebookPoster(newHeadline: String) {
@@ -1368,7 +1405,10 @@ class NegmMainViewModel @JvmOverloads constructor(
         _facebookPostStudio.value = current.copy(
             headlineDraft = newHeadline,
             captionDraft = updatedCaption,
+            videoFile = null,
+            videoUri = null,
             isGenerating = true,
+            isEncodingVideo = current.mediaMode == StudioMediaMode.REAL_MP4_VIDEO,
             error = null
         )
         renderPosterInternal(
@@ -1378,6 +1418,15 @@ class NegmMainViewModel @JvmOverloads constructor(
             stylePreset = current.stylePreset,
             platform = current.targetPlatform
         )
+        if (current.mediaMode == StudioMediaMode.REAL_MP4_VIDEO) {
+            encodeVideoInternal(
+                article = article,
+                headline = newHeadline,
+                aspectMode = current.aspectMode,
+                stylePreset = current.stylePreset,
+                platform = current.targetPlatform
+            )
+        }
     }
 
     fun updatePosterStudioOptions(
@@ -1400,12 +1449,16 @@ class NegmMainViewModel @JvmOverloads constructor(
         } else {
             current.captionDraft
         }
+        val invalidateVideo = aspectMode != null || stylePreset != null
         _facebookPostStudio.value = current.copy(
             aspectMode = nextAspect,
             stylePreset = nextStyle,
             targetPlatform = nextPlatform,
             captionDraft = updatedCaption,
+            videoFile = if (invalidateVideo) null else current.videoFile,
+            videoUri = if (invalidateVideo) null else current.videoUri,
             isGenerating = true,
+            isEncodingVideo = current.mediaMode == StudioMediaMode.REAL_MP4_VIDEO && (invalidateVideo || current.videoUri == null),
             error = null
         )
         renderPosterInternal(
@@ -1415,6 +1468,15 @@ class NegmMainViewModel @JvmOverloads constructor(
             stylePreset = nextStyle,
             platform = nextPlatform
         )
+        if (current.mediaMode == StudioMediaMode.REAL_MP4_VIDEO && (invalidateVideo || current.videoUri == null)) {
+            encodeVideoInternal(
+                article = article,
+                headline = current.headlineDraft.ifBlank { article.title },
+                aspectMode = nextAspect,
+                stylePreset = nextStyle,
+                platform = nextPlatform
+            )
+        }
     }
 
     private fun renderPosterInternal(
@@ -1446,6 +1508,44 @@ class NegmMainViewModel @JvmOverloads constructor(
                 _facebookPostStudio.value = _facebookPostStudio.value.copy(
                     isGenerating = false,
                     error = err.localizedMessage ?: "تعذر تصميم بوستر الخبر"
+                )
+            }
+        }
+    }
+
+    private fun encodeVideoInternal(
+        article: NewsArticle,
+        headline: String,
+        aspectMode: PosterAspectMode,
+        stylePreset: PosterStylePreset,
+        platform: PublishPlatform
+    ) {
+        val lang = preferences.value.appLanguage
+        viewModelScope.launch {
+            val res = ReelVideoEncoder.generateBroadcastReelMp4(
+                context = getApplication(),
+                article = article,
+                headlineOverride = headline,
+                language = lang,
+                aspectMode = aspectMode,
+                stylePreset = stylePreset,
+                targetPlatform = platform
+            )
+            res.onSuccess { reel ->
+                _facebookPostStudio.value = _facebookPostStudio.value.copy(
+                    videoFile = reel.file,
+                    videoUri = reel.uri,
+                    isEncodingVideo = false,
+                    error = null
+                )
+            }.onFailure { err ->
+                _facebookPostStudio.value = _facebookPostStudio.value.copy(
+                    isEncodingVideo = false,
+                    error = if (lang == AppLanguage.EN) {
+                        "MP4 encoder unavailable (${err.localizedMessage ?: "codec"}); HD poster ready."
+                    } else {
+                        "تم تجهيز البوستر بجودة عالية؛ تعذر ضغط MP4 على هذا الجهاز."
+                    }
                 )
             }
         }

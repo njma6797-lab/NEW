@@ -53,8 +53,9 @@ enum class PosterAspectMode(
     val labelAr: String,
     val labelEn: String
 ) {
-    FACEBOOK_SQUARE(1080, 1080, "فيسبوك 1:1", "Facebook 1:1"),
-    REELS_VERTICAL(1080, 1920, "ريلز / تيك توك 9:16", "Reels / TikTok 9:16")
+    FACEBOOK_SQUARE(1080, 1080, "بوستر 1:1", "Feed 1:1"),
+    REELS_VERTICAL(1080, 1920, "ريلز / تيك توك 9:16", "Reels / TikTok 9:16"),
+    BROADCAST_WIDE(1280, 720, "بث عريض 16:9", "Broadcast 16:9")
 }
 
 enum class PosterStylePreset(val labelAr: String, val labelEn: String) {
@@ -266,19 +267,19 @@ object ImageWatermarkProcessor {
             val canvas = Canvas(poster)
 
             val primaryAccent = when (stylePreset) {
-                PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(6, 182, 212)
-                PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(255, 77, 46)
-                PosterStylePreset.ROYAL_GOLD -> Color.rgb(251, 191, 36)
+                PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(74, 144, 217)
+                PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(200, 16, 46)
+                PosterStylePreset.ROYAL_GOLD -> Color.rgb(198, 147, 58)
             }
             val secondaryAccent = when (stylePreset) {
-                PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(225, 29, 46)
-                PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(251, 191, 36)
-                PosterStylePreset.ROYAL_GOLD -> Color.rgb(56, 189, 248)
+                PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(200, 16, 46)
+                PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(198, 147, 58)
+                PosterStylePreset.ROYAL_GOLD -> Color.rgb(200, 16, 46)
             }
             val studioBgHex = when (stylePreset) {
-                PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(7, 13, 28)
-                PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(22, 8, 12)
-                PosterStylePreset.ROYAL_GOLD -> Color.rgb(12, 13, 18)
+                PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(10, 12, 16)
+                PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(18, 9, 12)
+                PosterStylePreset.ROYAL_GOLD -> Color.rgb(12, 14, 18)
             }
             canvas.drawColor(studioBgHex)
 
@@ -342,25 +343,24 @@ object ImageWatermarkProcessor {
                 gy += 54f
             }
 
-            // Dual sweeping signature broadcast curved arcs + metallic frame
-            drawBroadcastCurvedArcs(
-                canvas = canvas,
-                canvasW = posterW.toFloat(),
-                canvasH = posterH.toFloat(),
-                primaryAccent = primaryAccent,
-                secondaryAccent = secondaryAccent
-            )
+            val s = posterW / 1080f
+            val crimson = Color.rgb(200, 16, 46)
+            val brass = Color.rgb(198, 147, 58)
 
-            // 3. Top Broadcast Gradient Bar
-            val topStripePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, 0f, posterW.toFloat(), 0f,
-                    intArrayOf(primaryAccent, Color.rgb(37, 99, 235), secondaryAccent),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(0f, 0f, posterW.toFloat(), 16f, topStripePaint)
+            // 3. Clean Broadcast Network Top Editorial Rules (zero distracting curves across subjects)
+            canvas.drawRect(0f, 0f, posterW.toFloat(), 11f * s, Paint().apply { color = crimson })
+            canvas.drawRect(0f, 11f * s, posterW.toFloat(), 14f * s, Paint().apply { color = brass })
+            canvas.drawRect(
+                18f * s,
+                18f * s,
+                posterW - 18f * s,
+                posterH - 18f * s,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.6f * s
+                    color = Color.argb(90, 255, 255, 255)
+                }
+            )
 
             val cairoTypeface = try {
                 ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT_BOLD
@@ -369,124 +369,124 @@ object ImageWatermarkProcessor {
             }
             val boldTypeface = Typeface.create(cairoTypeface, Typeface.BOLD)
 
-            // 4. Top-Left Official NEGM NEWS Logo Emblem + Brand Stamp
-            val pad = 48f
-            val logoSize = if (isReels) 96f else 86f
+            // 4. Top-Left Official NEGM NEWS Network Bug
+            val pad = 44f * s
+            val logoSize = (if (isReels) 90f else 78f) * s
             val logoLeft = pad
-            val logoTop = if (isReels) 72f else 38f
+            val logoTop = (if (isReels) 64f else 36f) * s
             drawOfficialLogoBadge(canvas, context, logoLeft, logoTop, logoSize)
 
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                textSize = if (isReels) 40f else 36f
+                textSize = (if (isReels) 38f else 33f) * s
                 typeface = boldTypeface
             }
             val subBrandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = primaryAccent
-                textSize = 23f
+                color = brass
+                textSize = 21f * s
                 typeface = boldTypeface
             }
-            canvas.drawText("NEGM NEWS", logoLeft + logoSize + 18f, logoTop + 38f, brandPaint)
-            val handleTag = if (targetPlatform == PublishPlatform.TIKTOK) {
-                "نجم نيوز • REELS • TIKTOK"
-            } else {
-                "نجم نيوز • @N3gmNews"
+            canvas.drawText("NEGM NEWS", logoLeft + logoSize + 16f * s, logoTop + 34f * s, brandPaint)
+            val handleTag = when (targetPlatform) {
+                PublishPlatform.TIKTOK -> "شبكة نجم نيوز • @N3gmNews • TikTok"
+                PublishPlatform.FACEBOOK -> "شبكة ومكتبة نجم نيوز • @N3gmNews"
             }
-            canvas.drawText(handleTag, logoLeft + logoSize + 18f, logoTop + 72f, subBrandPaint)
+            canvas.drawText(handleTag, logoLeft + logoSize + 16f * s, logoTop + 66f * s, subBrandPaint)
 
-            // 5. Top-Right Breaking / Category Pill
+            // 5. Top-Right Sharp Breaking / Category Network Plate
             val badgeLabel = when {
-                isReels && article.breaking -> if (language == AppLanguage.EN) "BREAKING REEL" else "ريلز عاجل"
-                isReels -> article.categoryName.ifBlank { if (language == AppLanguage.EN) "NEWS REEL" else "ريلز نجم" }
+                isReels && article.breaking -> if (language == AppLanguage.EN) "ON AIR • BREAKING" else "بث مباشر • عاجل"
+                isReels -> article.categoryName.ifBlank { if (language == AppLanguage.EN) "BROADCAST REEL" else "نشرة فيديو" }
                 article.breaking -> if (language == AppLanguage.EN) "BREAKING NEWS" else "خبر عاجل"
-                else -> article.categoryName.ifBlank { if (language == AppLanguage.EN) "EXCLUSIVE" else "تغطية خاصة" }
+                else -> article.categoryName.ifBlank { if (language == AppLanguage.EN) "SPECIAL REPORT" else "تقرير خاص" }
             }
             val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                textSize = 26f
+                textSize = 24f * s
                 typeface = boldTypeface
             }
             val pillTextW = pillTextPaint.measureText(badgeLabel)
-            val pillW = (pillTextW + 52f).coerceAtMost(420f)
-            val pillTop = logoTop + 8f
-            val pillRect = RectF(posterW - pad - pillW, pillTop, posterW - pad, pillTop + 58f)
+            val pillW = (pillTextW + 46f * s).coerceAtMost(400f * s)
+            val pillTop = logoTop + 6f * s
+            val pillRect = RectF(posterW - pad - pillW, pillTop, posterW - pad, pillTop + 52f * s)
             val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = if (article.breaking || stylePreset == PosterStylePreset.BREAKING_CRIMSON) {
-                    Color.rgb(217, 30, 42)
+                    crimson
                 } else {
-                    Color.argb(230, 15, 23, 42)
+                    Color.argb(232, 17, 21, 30)
                 }
             }
-            canvas.drawRoundRect(pillRect, 29f, 29f, pillBgPaint)
+            canvas.drawRoundRect(pillRect, 8f * s, 8f * s, pillBgPaint)
             val pillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2.5f
-                color = primaryAccent
+                strokeWidth = 1.8f * s
+                color = brass
             }
-            canvas.drawRoundRect(pillRect, 29f, 29f, pillBorderPaint)
+            canvas.drawRoundRect(pillRect, 8f * s, 8f * s, pillBorderPaint)
             canvas.drawText(
                 badgeLabel,
                 pillRect.left + (pillRect.width() - pillTextW) / 2f,
-                pillRect.top + 38f,
+                pillRect.top + 35f * s,
                 pillTextPaint
             )
 
-            // 6. Glass Lower-Third Broadcast Chyron Card + Headline + Vertical Accent Bar
+            // 6. Sharp TV Network Lower-Third Broadcast Chyron + Headline
             val headline = headlineOverride.trim().ifBlank { article.title }
-            val footerHeight = if (isReels) 150f else 98f
-            val cardPadH = 26f
-            val cardPadV = 22f
-            val textWidth = (posterW - pad * 2f - cardPadH * 2f - 22f).toInt()
-            val headlineSize = when {
-                isReels && headline.length > 120 -> 48f
-                isReels -> 58f
+            val footerHeight = (if (isReels) 136f else 88f) * s
+            val cardPadH = 26f * s
+            val cardPadV = 20f * s
+            val textWidth = (posterW - pad * 2f - cardPadH * 2f - 20f * s).toInt().coerceAtLeast(180)
+            val headlineSize = (when {
+                isReels && headline.length > 120 -> 46f
+                isReels -> 56f
+                aspectMode == PosterAspectMode.BROADCAST_WIDE -> 38f
                 headline.length > 130 -> 38f
-                headline.length > 85 -> 45f
-                else -> 51f
-            }
+                headline.length > 85 -> 44f
+                else -> 50f
+            }) * s
             val headlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 textSize = headlineSize
                 typeface = boldTypeface
-                setShadowLayer(8f, 0f, 3f, Color.argb(210, 0, 0, 0))
+                setShadowLayer(6f * s, 0f, 2f * s, Color.argb(190, 0, 0, 0))
             }
             val headlineLayout = StaticLayout.Builder
                 .obtain(headline, 0, headline.length, headlinePaint, textWidth)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setLineSpacing(6f, 1.1f)
+                .setLineSpacing(5f * s, 1.08f)
                 .setMaxLines(if (isReels) 5 else 4)
                 .build()
 
-            val headlineBottom = posterH - footerHeight - 42f
-            val headlineTop = (headlineBottom - headlineLayout.height).coerceAtLeast(posterH * 0.38f)
+            val headlineBottom = posterH - footerHeight - 34f * s
+            val headlineTop = (headlineBottom - headlineLayout.height).coerceAtLeast(posterH * 0.36f)
 
             val chyronRect = RectF(
-                pad - 6f,
+                pad,
                 headlineTop - cardPadV,
-                posterW - pad + 6f,
+                posterW - pad,
                 headlineBottom + cardPadV
             )
             val chyronBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(198, 9, 14, 28)
+                color = Color.argb(226, 14, 18, 26)
             }
-            canvas.drawRoundRect(chyronRect, 24f, 24f, chyronBg)
+            canvas.drawRoundRect(chyronRect, 12f * s, 12f * s, chyronBg)
             val chyronBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2f
-                color = Color.argb(95, Color.red(primaryAccent), Color.green(primaryAccent), Color.blue(primaryAccent))
+                strokeWidth = 1.5f * s
+                color = Color.argb(110, 198, 147, 58)
             }
-            canvas.drawRoundRect(chyronRect, 24f, 24f, chyronBorder)
+            canvas.drawRoundRect(chyronRect, 12f * s, 12f * s, chyronBorder)
 
             val accentBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = secondaryAccent
+                color = crimson
             }
             val accentRect = RectF(
-                chyronRect.right - 16f,
-                chyronRect.top + 14f,
-                chyronRect.right - 6f,
-                chyronRect.bottom - 14f
+                chyronRect.right - 12f * s,
+                chyronRect.top + 12f * s,
+                chyronRect.right - 3f * s,
+                chyronRect.bottom - 12f * s
             )
-            canvas.drawRoundRect(accentRect, 5f, 5f, accentBarPaint)
+            canvas.drawRect(accentRect, accentBarPaint)
 
             canvas.save()
             canvas.translate(chyronRect.left + cardPadH, headlineTop)
@@ -541,7 +541,7 @@ object ImageWatermarkProcessor {
         }
     }
 
-    private fun loadBitmapForUrlOrFallback(context: Context, imageUrl: String): Bitmap {
+    internal fun loadBitmapForUrlOrFallback(context: Context, imageUrl: String): Bitmap {
         val loaded = try {
             when {
                 imageUrl.startsWith("file://") || imageUrl.startsWith("/") -> {

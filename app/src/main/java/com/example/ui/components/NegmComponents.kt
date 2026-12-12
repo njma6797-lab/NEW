@@ -146,6 +146,7 @@ import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalImageQualityMode
 import com.example.ui.theme.LocalNegmStrings
@@ -161,6 +162,7 @@ import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.FacebookPostStudioState
 import com.example.ui.viewmodel.FloatingBubbleState
+import com.example.ui.viewmodel.StudioMediaMode
 import com.example.util.DateFormatters
 import com.example.util.PosterAspectMode
 import com.example.util.PosterStylePreset
@@ -215,15 +217,13 @@ fun NegmBrandLogo(
     ) {
         Box(
             modifier = Modifier
-                .size(if (compact || iconOnly) 38.dp else 46.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0B1F38))
+                .size(if (compact || iconOnly) 38.dp else 44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF0A0C10))
                 .border(
-                    width = 1.4.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(NegmCyanAccent, NegmCrimson, NegmGoldAccent)
-                    ),
-                    shape = RoundedCornerShape(12.dp)
+                    width = 1.2.dp,
+                    color = NegmGoldAccent.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(10.dp)
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -244,25 +244,18 @@ fun NegmBrandLogo(
                         text = "NEGM",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.9.sp,
+                        letterSpacing = 1.0.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = Color.Transparent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(NegmCrimson, NegmCrimsonDeep)
-                                )
-                            )
+                        shape = RoundedCornerShape(4.dp),
+                        color = NegmCrimson
                     ) {
                         Text(
                             text = "NEWS",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.7.sp,
+                            letterSpacing = 0.8.sp,
                             color = NegmWhite,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
                         )
@@ -282,7 +275,7 @@ fun NegmBrandLogo(
                         Text(
                             text = LocalNegmStrings.current.brandSubtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = NegmCyanAccent,
+                            color = NegmGoldAccent,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -381,16 +374,14 @@ fun NegmTopAppBar(
                         Box(
                             modifier = Modifier
                                 .width(2.dp)
-                                .height(20.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(
-                                    Brush.verticalGradient(listOf(NegmCyanAccent, NegmCrimson))
-                                )
+                                .height(18.dp)
+                                .background(NegmCrimson)
                         )
                         Text(
                             text = pageTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = AmiriFontFamily,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -405,9 +396,9 @@ fun NegmTopAppBar(
                 ) {
                     if (onDecreaseFontScale != null && onIncreaseFontScale != null) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.testTag("header_font_control")
                         ) {
                             Row(
@@ -440,7 +431,7 @@ fun NegmTopAppBar(
                                     modifier = Modifier
                                         .width(1.dp)
                                         .height(18.dp)
-                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                                        .background(MaterialTheme.colorScheme.outline)
                                 )
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -458,7 +449,7 @@ fun NegmTopAppBar(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = if (canIncreaseFontScale) {
-                                            NegmCyanAccent
+                                            NegmCrimson
                                         } else {
                                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
                                         }
@@ -469,9 +460,9 @@ fun NegmTopAppBar(
                     }
 
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         IconButton(
                             onClick = onSearchClick,
@@ -491,9 +482,9 @@ fun NegmTopAppBar(
 
                     Box {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             IconButton(
                                 onClick = onNotificationsClick,
@@ -525,9 +516,9 @@ fun NegmTopAppBar(
 
                     if (session == null) {
                         Surface(
-                            color = NegmSapphire.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, NegmCyanAccent.copy(alpha = 0.7f)),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.9.dp, NegmGoldAccent.copy(alpha = 0.75f)),
                             modifier = Modifier
                                 .clickable(onClick = onAccountClick)
                                 .testTag("top_account_button")
@@ -543,7 +534,7 @@ fun NegmTopAppBar(
                                 Icon(
                                     imageVector = Icons.Default.AccountCircle,
                                     contentDescription = strings.signInWithGoogle,
-                                    tint = NegmCyanAccent,
+                                    tint = NegmGoldAccent,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 if (pageTitle == null) {
@@ -572,17 +563,17 @@ fun NegmTopAppBar(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .border(
-                                            1.6.dp,
-                                            if (session.canPublishAsOwner()) NegmLiveEmerald else NegmCyanAccent,
-                                            RoundedCornerShape(12.dp)
+                                            1.4.dp,
+                                            if (session.canPublishAsOwner()) NegmLiveEmerald else NegmGoldAccent,
+                                            RoundedCornerShape(8.dp)
                                         )
                                 )
                             } else {
                                 Surface(
                                     color = if (session.canPublishAsOwner()) NegmLiveEmerald else NegmSapphire,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.size(34.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -609,19 +600,9 @@ fun NegmTopAppBar(
                     }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.5.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                NegmCyanAccent.copy(alpha = 0.45f),
-                                NegmCrimson.copy(alpha = 0.65f),
-                                NegmGoldAccent.copy(alpha = 0.4f)
-                            )
-                        )
-                    )
+            HorizontalDivider(
+                thickness = 1.5.dp,
+                color = NegmCrimson
             )
         }
     }
@@ -658,13 +639,8 @@ fun BreakingNewsTicker(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(
-                    1.2.dp,
-                    Brush.horizontalGradient(
-                        listOf(NegmCrimson, NegmSapphire, NegmCyanAccent.copy(alpha = 0.7f))
-                    )
-                ),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(0.9.dp, NegmCrimson.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("breaking_news_ticker")
@@ -672,18 +648,14 @@ fun BreakingNewsTicker(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
-                        .padding(horizontal = 6.dp),
+                        .height(40.dp)
+                        .padding(horizontal = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(NegmCrimson, NegmCrimsonDeep)
-                                )
-                            )
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(NegmCrimson)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -780,22 +752,13 @@ fun NegmBottomBar(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(26.dp),
-            tonalElevation = 8.dp,
-            border = BorderStroke(
-                1.dp,
-                Brush.horizontalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-                        NegmCyanAccent.copy(alpha = 0.45f),
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
-                    )
-                )
-            ),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+            shape = RoundedCornerShape(14.dp),
+            tonalElevation = 6.dp,
+            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(12.dp, RoundedCornerShape(26.dp))
+                .shadow(8.dp, RoundedCornerShape(14.dp))
         ) {
             Row(
                 modifier = Modifier
@@ -812,26 +775,17 @@ fun NegmBottomBar(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onNavigate(tab.route) }
                                 .padding(vertical = 2.dp)
                                 .testTag(tab.testTag)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 52.dp, height = 34.dp)
-                                    .clip(RoundedCornerShape(17.dp))
+                                    .size(width = 50.dp, height = 32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(
-                                        if (selected) {
-                                            Brush.horizontalGradient(listOf(NegmCrimson, NegmGoldAccent))
-                                        } else {
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    NegmCrimson.copy(alpha = 0.18f),
-                                                    NegmCyanAccent.copy(alpha = 0.18f)
-                                                )
-                                            )
-                                        }
+                                        if (selected) NegmCrimson else NegmCrimson.copy(alpha = 0.14f)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -839,7 +793,7 @@ fun NegmBottomBar(
                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.label,
                                     tint = if (selected) NegmWhite else NegmCrimson,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                             Text(
@@ -857,9 +811,9 @@ fun NegmBottomBar(
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (selected) NegmCyanAccent.copy(alpha = 0.14f) else Color.Transparent
+                                    if (selected) NegmCrimson.copy(alpha = 0.11f) else Color.Transparent
                                 )
                                 .clickable { onNavigate(tab.route) }
                                 .padding(vertical = 6.dp, horizontal = 2.dp)
@@ -868,14 +822,14 @@ fun NegmBottomBar(
                             Icon(
                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
-                                tint = if (selected) NegmCyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp)
+                                tint = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) NegmCyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1044,14 +998,9 @@ fun NewsHeroCard(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag("hero_news_card"),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            1.dp,
-            Brush.linearGradient(
-                listOf(NegmCyanAccent.copy(alpha = 0.55f), MaterialTheme.colorScheme.outline)
-            )
-        )
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column {
             // Full-Bleed Immersive Magazine Cover
@@ -1176,15 +1125,13 @@ fun NewsHeroCard(
                             modifier = Modifier
                                 .width(4.dp)
                                 .height(46.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    Brush.verticalGradient(listOf(NegmCrimson, NegmCyanAccent))
-                                )
+                                .background(NegmCrimson)
                         )
                         Text(
                             text = article.title,
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = AmiriFontFamily,
+                            fontWeight = FontWeight.Bold,
                             color = NegmWhite,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
@@ -1266,8 +1213,8 @@ fun NewsHeroCard(
             if (isOwnerStaff && onFacebookPostClick != null) {
                 Button(
                     onClick = onFacebookPostClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
-                    shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                    shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("owner_fb_post_btn_${article.id}")
@@ -1281,9 +1228,9 @@ fun NewsHeroCard(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (strings.isEnglish)
-                            "Owner: Post Story + Image to Facebook"
+                            "Owner Studio: Facebook & TikTok (Poster / MP4)"
                         else
-                            "للمالك فقط • نشر بوست بالخبر والصورة على فيسبوك",
+                            "استوديو المالك • نشر فيسبوك أو تيك توك (بوستر / MP4)",
                         color = NegmWhite,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
@@ -1313,12 +1260,12 @@ fun NewsListCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Reversed Asymmetric Layout: Editorial Text First, Rounded Thumbnail Trailing
@@ -1396,13 +1343,13 @@ fun NewsListCard(
                     showWatermarkChip = false,
                     modifier = Modifier
                         .size(width = 104.dp, height = 104.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(8.dp))
                 )
             }
 
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 14.dp),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
             )
 
             Row(
@@ -1433,7 +1380,7 @@ fun NewsListCard(
                             Icon(
                                 imageVector = Icons.Default.Visibility,
                                 contentDescription = null,
-                                tint = NegmCyanAccent,
+                                tint = NegmGoldAccent,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
@@ -1472,8 +1419,8 @@ fun NewsListCard(
 
             if (isOwnerStaff && onFacebookPostClick != null) {
                 Surface(
-                    color = NegmFacebookBlue.copy(alpha = 0.14f),
-                    border = BorderStroke(0.6.dp, NegmFacebookBlue.copy(alpha = 0.45f)),
+                    color = NegmCrimson.copy(alpha = 0.12f),
+                    border = BorderStroke(0.6.dp, NegmCrimson.copy(alpha = 0.42f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onFacebookPostClick)
@@ -1482,25 +1429,25 @@ fun NewsListCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = null,
-                            tint = NegmFacebookBlue,
-                            modifier = Modifier.size(16.dp)
+                            tint = NegmCrimson,
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (strings.isEnglish)
-                                "Owner: Post w/ Photo on Facebook"
+                                "Owner: Publish to Facebook / TikTok"
                             else
-                                "نشر بوست بالخبر والصورة على فيسبوك (للمالك)",
+                                "نشر للمالك • فيسبوك أو تيك توك (بوستر / MP4)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = NegmFacebookBlue,
+                            color = NegmCrimson,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1517,14 +1464,14 @@ fun NewsHorizontalCard(
     onClick: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
-    // Immersive Full-Bleed Story Poster Tile
+    // Flagship Editorial Archive Card
     Card(
         modifier = Modifier
             .size(width = 236.dp, height = 212.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             NegmNewsImage(
@@ -1624,17 +1571,15 @@ fun SectionHeaderRow(
         ) {
             Box(
                 modifier = Modifier
-                    .width(5.dp)
+                    .width(4.dp)
                     .height(22.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(
-                        Brush.verticalGradient(listOf(NegmCyanAccent, NegmCrimson))
-                    )
+                    .background(NegmCrimson)
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
+                fontFamily = AmiriFontFamily,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -2108,10 +2053,11 @@ fun FacebookPostStudioDialog(
     state: FacebookPostStudioState,
     onHeadlineRegenerate: (String) -> Unit,
     onUpdateOptions: (PosterAspectMode?, PosterStylePreset?, PublishPlatform?) -> Unit = { _, _, _ -> },
+    onMediaModeChange: (StudioMediaMode) -> Unit = {},
     onCaptionChange: (String) -> Unit,
     onCopyCaption: (String) -> Unit,
-    onPublishFacebook: (android.net.Uri?, String) -> Unit,
-    onPublishTikTok: (android.net.Uri?, String) -> Unit = { _, _ -> },
+    onPublishFacebook: (android.net.Uri?, Boolean, String) -> Unit,
+    onPublishTikTok: (android.net.Uri?, Boolean, String) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit
 ) {
     val article = state.article ?: return
@@ -2122,8 +2068,15 @@ fun FacebookPostStudioDialog(
     var headlineInput by remember(article.id, state.headlineDraft) {
         mutableStateOf(state.headlineDraft.ifBlank { article.title })
     }
-    val isTikTokMode = state.targetPlatform == PublishPlatform.TIKTOK
-    val previewHeight = if (state.aspectMode == PosterAspectMode.REELS_VERTICAL) 340.dp else 260.dp
+    val wantsVideo = state.mediaMode == StudioMediaMode.REAL_MP4_VIDEO
+    val resolvedVideoUri = state.videoUri
+    val activeMediaUri = if (wantsVideo && resolvedVideoUri != null) resolvedVideoUri else state.posterUri
+    val activeIsVideo = wantsVideo && resolvedVideoUri != null
+    val previewHeight = when (state.aspectMode) {
+        PosterAspectMode.REELS_VERTICAL -> 330.dp
+        PosterAspectMode.BROADCAST_WIDE -> 200.dp
+        PosterAspectMode.FACEBOOK_SQUARE -> 255.dp
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2131,11 +2084,8 @@ fun FacebookPostStudioDialog(
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(
-                1.dp,
-                if (isTikTokMode) NegmCrimson.copy(alpha = 0.65f) else NegmFacebookBlue.copy(alpha = 0.5f)
-            ),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .testTag("facebook_post_studio_dialog")
@@ -2145,7 +2095,7 @@ fun FacebookPostStudioDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2158,22 +2108,22 @@ fun FacebookPostStudioDialog(
                         modifier = Modifier.weight(1f)
                     ) {
                         Surface(
-                            color = (if (isTikTokMode) NegmCrimson else NegmFacebookBlue).copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(8.dp)
+                            color = NegmCrimson,
+                            shape = RoundedCornerShape(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Share,
+                                imageVector = Icons.Default.LiveTv,
                                 contentDescription = null,
-                                tint = if (isTikTokMode) NegmCrimson else NegmFacebookBlue,
+                                tint = NegmWhite,
                                 modifier = Modifier.padding(6.dp).size(18.dp)
                             )
                         }
                         Column {
                             Text(
                                 text = if (strings.isEnglish) {
-                                    "Broadcast Poster, Reels & TikTok Studio"
+                                    "NEGM Broadcast Studio • Facebook & TikTok"
                                 } else {
-                                    "استوديو البوسترات والريلز وتيك توك"
+                                    "استوديو البث والريلز • فيسبوك وتيك توك"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
@@ -2182,12 +2132,12 @@ fun FacebookPostStudioDialog(
                             )
                             Text(
                                 text = if (strings.isEnglish) {
-                                    "HD 1:1 & 9:16 • Frames • $OFFICIAL_FACEBOOK_HANDLE • TikTok"
+                                    "Real MP4 Reels & Editorial Posters • Publish to FB or TikTok"
                                 } else {
-                                    "تصميم إخباري HD • ريلز 9:16 • $OFFICIAL_FACEBOOK_HANDLE • تيك توك اختياري"
+                                    "تصدير فيديو MP4 حقيقي أو بوستر إخباري • نشر مباشر لفيسبوك أو تيك توك"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = NegmGoldAccent
                             )
                         }
                     }
@@ -2196,7 +2146,36 @@ fun FacebookPostStudioDialog(
                     }
                 }
 
-                // Target Platform Toggle (Facebook vs Optional TikTok)
+                // Media Output Mode Toggle: Real MP4 Video vs HD Broadcast Poster
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioMediaMode.entries.forEach { mode ->
+                        val selected = state.mediaMode == mode
+                        val accent = if (mode == StudioMediaMode.REAL_MP4_VIDEO) NegmCrimson else NegmGoldAccent
+                        Surface(
+                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (selected) accent else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onMediaModeChange(mode) }
+                                .testTag("studio_media_mode_${mode.name}")
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) mode.labelEn else mode.labelAr,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Caption Tone Preset Toggle (Facebook vs TikTok Hashtags)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2204,17 +2183,17 @@ fun FacebookPostStudioDialog(
                     PublishPlatform.entries.forEach { platform ->
                         val selected = state.targetPlatform == platform
                         val label = when (platform) {
-                            PublishPlatform.FACEBOOK -> if (strings.isEnglish) "Facebook" else "فيسبوك"
-                            PublishPlatform.TIKTOK -> if (strings.isEnglish) "TikTok (Optional)" else "تيك توك (اختياري)"
+                            PublishPlatform.FACEBOOK -> if (strings.isEnglish) "Caption: Facebook" else "وصف فيسبوك"
+                            PublishPlatform.TIKTOK -> if (strings.isEnglish) "Caption: TikTok Reels" else "وصف تيك توك ريلز"
                         }
                         val activeColor = if (platform == PublishPlatform.TIKTOK) NegmCrimson else NegmFacebookBlue
                         Surface(
-                            color = if (selected) activeColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) activeColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, if (selected) activeColor else MaterialTheme.colorScheme.outline),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onUpdateOptions(null, null, platform) }
                                 .testTag("studio_platform_${platform.name}")
                         ) {
@@ -2229,20 +2208,21 @@ fun FacebookPostStudioDialog(
                     }
                 }
 
-                // Aspect Format Selector (1:1 Feed vs 9:16 Reels / TikTok)
+                // Aspect Format Selector (1:1 Feed, 9:16 Reels/TikTok, 16:9 Broadcast)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PosterAspectMode.entries.forEach { mode ->
                         val selected = state.aspectMode == mode
                         Surface(
-                            color = if (selected) NegmCyanAccent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) NegmSapphire.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, if (selected) NegmCyanAccent else MaterialTheme.colorScheme.outline),
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onUpdateOptions(mode, null, null) }
                                 .testTag("studio_aspect_${mode.name}")
                         ) {
@@ -2250,8 +2230,8 @@ fun FacebookPostStudioDialog(
                                 text = if (strings.isEnglish) mode.labelEn else mode.labelAr,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) NegmCyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                color = if (selected) NegmWhite else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
                     }
@@ -2272,11 +2252,11 @@ fun FacebookPostStudioDialog(
                             PosterStylePreset.ROYAL_GOLD -> NegmGoldAccent
                         }
                         Surface(
-                            color = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, if (selected) accent else MaterialTheme.colorScheme.outline),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onUpdateOptions(null, preset, null) }
                                 .testTag("studio_style_${preset.name}")
                         ) {
@@ -2295,8 +2275,9 @@ fun FacebookPostStudioDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(previewHeight)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF0E1117)),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0A0C10))
+                        .border(0.8.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (state.isGenerating) {
@@ -2304,9 +2285,9 @@ fun FacebookPostStudioDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(color = if (isTikTokMode) NegmCrimson else NegmFacebookBlue)
+                            CircularProgressIndicator(color = NegmCrimson)
                             Text(
-                                text = if (strings.isEnglish) "Rendering HD broadcast poster..." else "جاري تصميم البوستر الإخباري فائق الجودة...",
+                                text = if (strings.isEnglish) "Rendering broadcast frame..." else "جاري تصميم إطار البث الإخباري...",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = NegmWhite
                             )
@@ -2323,6 +2304,29 @@ fun FacebookPostStudioDialog(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
+                        if (wantsVideo) {
+                            Surface(
+                                color = if (state.isEncodingVideo) Color(0xCC0A0C10) else NegmLiveEmerald,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(8.dp)
+                            ) {
+                                Text(
+                                    text = when {
+                                        state.isEncodingVideo && strings.isEnglish -> "Encoding real MP4 broadcast video..."
+                                        state.isEncodingVideo -> "جاري تحويل الفيديو الحقيقي بصيغة MP4..."
+                                        activeIsVideo && strings.isEnglish -> "Real MP4 Video Ready (4s Broadcast Reel)"
+                                        activeIsVideo -> "فيديو MP4 حقيقي جاهز للنشر (فيديو وليس صورة)"
+                                        else -> state.error ?: "HD Poster"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmWhite,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     } else {
                         Text(
                             text = state.error ?: (if (strings.isEnglish) "Poster unavailable" else "تعذر توليد الصورة"),
@@ -2336,7 +2340,7 @@ fun FacebookPostStudioDialog(
                 OutlinedTextField(
                     value = headlineInput,
                     onValueChange = { headlineInput = it },
-                    label = { Text(if (strings.isEnglish) "Poster Headline" else "عنوان البوستر على الصورة") },
+                    label = { Text(if (strings.isEnglish) "Broadcast Chyron Headline" else "عنوان البث الرئيسي على الشاشة") },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2348,13 +2352,13 @@ fun FacebookPostStudioDialog(
                     OutlinedButton(
                         onClick = { onHeadlineRegenerate(headlineInput) },
                         enabled = !state.isGenerating && headlineInput.isNotBlank(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmCrimson)
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = if (strings.isEnglish) "Refresh Poster" else "تحديث البوستر",
+                            text = if (strings.isEnglish) "Refresh Studio" else "تحديث التصميم",
                             color = NegmCrimson,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2362,14 +2366,14 @@ fun FacebookPostStudioDialog(
                     }
                     OutlinedButton(
                         onClick = {
-                            val newCaption = if (isTikTokMode) {
+                            val newCaption = if (state.targetPlatform == PublishPlatform.TIKTOK) {
                                 ShareHelper.buildTikTokPostCaption(article, headlineInput, lang)
                             } else {
                                 ShareHelper.buildFacebookPostCaption(article, headlineInput, lang)
                             }
                             onCaptionChange(newCaption)
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, NegmGoldAccent),
                         modifier = Modifier
                             .weight(1f)
@@ -2392,8 +2396,8 @@ fun FacebookPostStudioDialog(
                     onValueChange = onCaptionChange,
                     label = {
                         Text(
-                            if (strings.isEnglish) "Caption + Viral Hashtags (Auto-copied)"
-                            else "النص + هاشتاجات الترند (يُنسخ تلقائياً)"
+                            if (strings.isEnglish) "Caption + Hashtags (Auto-copied)"
+                            else "الوصف الكامل + الهاشتاجات (يُنسخ تلقائياً)"
                         )
                     },
                     minLines = 4,
@@ -2401,73 +2405,86 @@ fun FacebookPostStudioDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                // Utility row: Copy caption + Open FB Page + Open TikTok
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = { onCopyCaption(state.captionDraft) },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(0.85f)
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (strings.isEnglish) "Copy" else "نسخ", maxLines = 1)
+                        Text(if (strings.isEnglish) "Copy" else "نسخ النص", maxLines = 1)
                     }
                     OutlinedButton(
-                        onClick = {
-                            val targetUrl = if (isTikTokMode) OFFICIAL_TIKTOK_URL else OFFICIAL_FACEBOOK_URL
-                            runCatching { uriHandler.openUri(targetUrl) }
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (isTikTokMode) NegmCyanAccent else NegmFacebookBlue),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        onClick = { runCatching { uriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, NegmFacebookBlue),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
                         modifier = Modifier
-                            .weight(1.05f)
+                            .weight(1f)
                             .testTag("fb_studio_open_page_btn")
                     ) {
-                        Icon(
-                            Icons.Default.OpenInNew,
-                            contentDescription = null,
-                            tint = if (isTikTokMode) NegmCyanAccent else NegmFacebookBlue,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmFacebookBlue, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
+                        Text("N3gmNews", color = NegmFacebookBlue, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { runCatching { uriHandler.openUri(OFFICIAL_TIKTOK_URL) } },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, NegmGoldAccent),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmGoldAccent, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("TikTok", color = NegmGoldAccent, maxLines = 1)
+                    }
+                }
+
+                // Dual Direct Publish Buttons: ALWAYS show BOTH Facebook AND TikTok!
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onPublishFacebook(activeMediaUri, activeIsVideo, state.captionDraft) },
+                        enabled = !state.isGenerating && !(wantsVideo && state.isEncodingVideo),
+                        colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("fb_studio_publish_btn")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            text = if (isTikTokMode) "TikTok" else "N3gmNews",
-                            color = if (isTikTokMode) NegmCyanAccent else NegmFacebookBlue,
+                            text = if (strings.isEnglish) "Post Facebook" else "نشر على فيسبوك",
+                            color = NegmWhite,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     Button(
-                        onClick = {
-                            if (isTikTokMode) {
-                                onPublishTikTok(state.posterUri, state.captionDraft)
-                            } else {
-                                onPublishFacebook(state.posterUri, state.captionDraft)
-                            }
-                        },
-                        enabled = !state.isGenerating,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isTikTokMode) NegmCrimson else NegmFacebookBlue
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        onClick = { onPublishTikTok(activeMediaUri, activeIsVideo, state.captionDraft) },
+                        enabled = !state.isGenerating && !(wantsVideo && state.isEncodingVideo),
+                        colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
-                            .weight(1.3f)
-                            .testTag("fb_studio_publish_btn")
+                            .weight(1f)
+                            .testTag("studio_publish_tiktok_btn")
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            text = when {
-                                isTikTokMode && strings.isEnglish -> "Post TikTok"
-                                isTikTokMode -> "نشر تيك توك"
-                                strings.isEnglish -> "Post Now"
-                                else -> "نشر فيسبوك"
-                            },
+                            text = if (strings.isEnglish) "Post TikTok" else "نشر على تيك توك",
                             color = NegmWhite,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -2494,7 +2511,7 @@ fun NegmFloatingNotificationBubble(
     val pulseTransition = rememberInfiniteTransition(label = "bubble_pulse")
     val pulseScale by pulseTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 1.13f,
+        targetValue = 1.12f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
@@ -2521,16 +2538,13 @@ fun NegmFloatingNotificationBubble(
                     .size(70.dp)
                     .scale(pulseScale)
                     .clip(CircleShape)
-                    .background(NegmCrimson.copy(alpha = 0.25f))
+                    .background(NegmCrimson.copy(alpha = 0.24f))
             )
         }
         Surface(
             shape = CircleShape,
-            color = Color(0xFF0B1F38),
-            border = BorderStroke(
-                2.5.dp,
-                Brush.linearGradient(listOf(NegmCrimson, NegmCyanAccent, NegmGoldAccent))
-            ),
+            color = Color(0xFF0A0C10),
+            border = BorderStroke(2.2.dp, NegmCrimson),
             shadowElevation = 10.dp,
             modifier = Modifier
                 .size(62.dp)
@@ -2594,18 +2608,15 @@ fun NegmCenteredMiniAppPopup(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xAA040812))
+                    .background(Color(0xAA04060A))
                     .clickable(onClick = onMinimize)
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        1.4.dp,
-                        Brush.linearGradient(listOf(NegmCrimson.copy(alpha = 0.7f), NegmCyanAccent.copy(alpha = 0.6f)))
-                    ),
+                    border = BorderStroke(1.2.dp, NegmCrimson.copy(alpha = 0.75f)),
                     shadowElevation = 18.dp,
                     modifier = Modifier
                         .fillMaxWidth()

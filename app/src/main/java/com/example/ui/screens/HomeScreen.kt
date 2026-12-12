@@ -67,6 +67,7 @@ import com.example.ui.components.NewsListCard
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.SkeletonNewsLoader
 import com.example.ui.navigation.NegmRoutes
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
@@ -138,12 +139,9 @@ fun HomeScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                Brush.horizontalGradient(listOf(NegmCrimson.copy(alpha = 0.55f), NegmCyanAccent.copy(alpha = 0.45f)))
-                            ),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("home_newsroom_masthead")
@@ -151,7 +149,7 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -162,7 +160,7 @@ fun HomeScreen(
                                 ) {
                                     Surface(
                                         color = NegmCrimson,
-                                        shape = RoundedCornerShape(6.dp)
+                                        shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Text(
                                             text = if (strings.isEnglish) "ON AIR" else "على الهواء",
@@ -174,9 +172,9 @@ fun HomeScreen(
                                     }
                                     Text(
                                         text = if (strings.isEnglish) {
-                                            "NEGM NEWSROOM • 24/7 Wire"
+                                            "NEGM NEWSROOM • Global Desk & Library"
                                         } else {
-                                            "غرفة أخبار نجم نيوز • بث إخباري 24 ساعة"
+                                            "غرفة أخبار ومكتبة نجم نيوز • بث إخباري 24 ساعة"
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
@@ -186,15 +184,15 @@ fun HomeScreen(
                                     )
                                 }
                                 Surface(
-                                    color = NegmCyanAccent.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(0.6.dp, NegmCyanAccent.copy(alpha = 0.5f))
+                                    color = NegmGoldAccent.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(0.7.dp, NegmGoldAccent.copy(alpha = 0.6f))
                                 ) {
                                     Text(
                                         text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = NegmCyanAccent,
+                                        color = NegmGoldAccent,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -204,8 +202,8 @@ fun HomeScreen(
                         // Live Regional Weather Forecast Card
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, NegmCyanAccent.copy(alpha = 0.42f)),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("weather_header_card")
@@ -245,7 +243,7 @@ fun HomeScreen(
                                             )
                                         }
                                         Text(
-                                            text = if (strings.isEnglish) "Live Regional Weather Forecast" else "نشرة الطقس الإقليمية المباشرة",
+                                            text = if (strings.isEnglish) "Live Regional Weather Desk" else "نشرة الطقس الإقليمية المباشرة",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -254,9 +252,9 @@ fun HomeScreen(
 
                                 Box {
                                     Surface(
-                                        color = NegmSapphire.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.45f)),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
                                         modifier = Modifier
                                             .clickable { weatherMenuExpanded = true }
                                             .testTag("weather_city_selector_btn")
@@ -270,12 +268,12 @@ fun HomeScreen(
                                                 text = if (lang == AppLanguage.EN) weatherState.cityNameEn else weatherState.cityNameAr,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = NegmCyanAccent
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Icon(
                                                 imageVector = Icons.Default.ArrowDropDown,
                                                 contentDescription = if (strings.isEnglish) "Select city" else "تغيير المدينة",
-                                                tint = NegmCyanAccent,
+                                                tint = NegmCrimson,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -302,7 +300,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 1. FIRST: Quick Category Filter Bar right at the top for instant topic switching
+                // 1. FIRST: Editorial Category Desk Filter Bar
                 item {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -311,51 +309,37 @@ fun HomeScreen(
                         item(key = "cat_all") {
                             val isSelected = selectedCategoryId == "all"
                             Surface(
-                                color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) NegmCyanAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                    0.9.dp,
+                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier.background(
-                                                Brush.horizontalGradient(listOf(NegmSapphire, NegmCyanAccent))
-                                            )
-                                        } else Modifier
-                                    )
+                                    .clip(RoundedCornerShape(8.dp))
                                     .clickable { selectedCategoryId = "all" }
                                     .testTag("home_cat_chip_all")
                             ) {
                                 Text(
                                     text = strings.allLabel,
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 )
                             }
                         }
                         items(categories, key = { it.id }) { cat ->
                             val isSelected = selectedCategoryId == cat.id
                             Surface(
-                                color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                    0.9.dp,
+                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier.background(
-                                                Brush.horizontalGradient(listOf(NegmCrimson, NegmGoldAccent))
-                                            )
-                                        } else Modifier
-                                    )
+                                    .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         selectedCategoryId = if (isSelected) "all" else cat.id
                                     }
@@ -364,9 +348,9 @@ fun HomeScreen(
                                 Text(
                                     text = cat.localizedName(lang),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
                             }
                         }
@@ -423,8 +407,8 @@ fun HomeScreen(
                         // Left Bento: Online Live Status & 15-min Auto-Sync
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -477,9 +461,9 @@ fun HomeScreen(
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Surface(
-                                    color = NegmCyanAccent.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.45f)),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(0.8.dp, NegmGoldAccent.copy(alpha = 0.65f)),
                                     modifier = Modifier
                                         .clickable(enabled = !isRefreshing, onClick = onRefresh)
                                         .testTag("home_refresh_now_btn")
@@ -492,13 +476,13 @@ fun HomeScreen(
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
                                             contentDescription = strings.refresh,
-                                            tint = NegmCyanAccent,
+                                            tint = NegmGoldAccent,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
                                             text = if (isRefreshing) strings.refreshing else strings.refresh,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = NegmCyanAccent,
+                                            color = NegmGoldAccent,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -508,21 +492,13 @@ fun HomeScreen(
 
                         // Right Bento: 24/7 Live TV Quick Launch
                         Surface(
-                            color = Color.Transparent,
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.6f)),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.9.dp, NegmCrimson.copy(alpha = 0.72f)),
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            NegmCrimson.copy(alpha = 0.24f),
-                                            NegmSapphire.copy(alpha = 0.20f)
-                                        )
-                                    )
-                                )
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { onNavigate(NegmRoutes.LIVE) }
                                 .testTag("home_live_tv_banner")
                         ) {
@@ -538,15 +514,15 @@ fun HomeScreen(
                                 ) {
                                     Surface(
                                         color = NegmCrimson,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.size(32.dp)
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.size(30.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Default.LiveTv,
                                                 contentDescription = strings.navLive,
                                                 tint = NegmWhite,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(17.dp)
                                             )
                                         }
                                     }
@@ -570,7 +546,7 @@ fun HomeScreen(
                                 Spacer(Modifier.height(8.dp))
                                 Surface(
                                     color = NegmCrimson,
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
                                         text = strings.watchNow,
@@ -810,9 +786,9 @@ private fun RankedEditorialDigestCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier
@@ -821,24 +797,20 @@ private fun RankedEditorialDigestCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            if (rank <= 2) listOf(NegmCrimson, NegmGoldAccent)
-                            else listOf(NegmSapphire.copy(alpha = 0.25f), NegmCyanAccent.copy(alpha = 0.2f))
-                        )
-                    ),
-                contentAlignment = Alignment.Center
+            Surface(
+                color = if (rank <= 2) NegmCrimson else MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+                border = if (rank <= 2) null else BorderStroke(0.8.dp, NegmGoldAccent.copy(alpha = 0.55f)),
+                modifier = Modifier.size(38.dp)
             ) {
-                Text(
-                    text = String.format("%02d", rank),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (rank <= 2) NegmWhite else NegmCyanAccent
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = String.format("%02d", rank),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (rank <= 2) NegmWhite else NegmGoldAccent
+                    )
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -848,12 +820,13 @@ private fun RankedEditorialDigestCard(
                     text = article.categoryName,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = NegmCyanAccent,
+                    color = NegmGoldAccent,
                     maxLines = 1
                 )
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.titleSmall,
+                    fontFamily = AmiriFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -873,7 +846,7 @@ private fun RankedEditorialDigestCard(
                 showWatermarkChip = false,
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
             )
         }
     }

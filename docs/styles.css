@@ -1,32 +1,32 @@
 :root {
-  --bg: #080c14;
-  --surface: #0f1624;
-  --card: #151e30;
-  --card-hover: #1c2840;
-  --border: #23304a;
-  --crimson: #e11d48;
-  --coral: #d9261c;
-  --coral-deep: #991b1b;
-  --cyan: #0ea5e9;
-  --gold: #f59e0b;
+  --bg: #0a0c10;
+  --surface: #11151e;
+  --card: #181e2b;
+  --card-hover: #202838;
+  --border: #252e42;
+  --crimson: #c8102e;
+  --coral: #c8102e;
+  --coral-deep: #8f0a1f;
+  --cyan: #4a90d9;
+  --gold: #c6933a;
   --fb: #1877f2;
   --emerald: #10b981;
-  --text: #f8fafc;
-  --text-muted: #94a3b8;
-  --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  --radius: 12px;
+  --text: #f3f1ec;
+  --text-muted: #98a2b3;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --radius: 10px;
   --article-font-scale: 1;
 }
 
 html[data-theme="light"] {
-  --bg: #f1f5f9;
+  --bg: #f6f4ef;
   --surface: #ffffff;
   --card: #ffffff;
-  --card-hover: #f8fafc;
-  --border: #cbd5e1;
-  --text: #0f172a;
-  --text-muted: #475569;
-  --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --card-hover: #f2efe7;
+  --border: #ddd6c7;
+  --text: #12161f;
+  --text-muted: #525b6d;
+  --shadow: 0 6px 20px rgba(18, 22, 31, 0.07);
 }
 
 * {
@@ -64,15 +64,15 @@ button, input, textarea, select {
 
 /* Top Broadcast Utility Strip */
 .utility-strip {
-  background: #05080f;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #06080c;
+  border-bottom: 1px solid rgba(198, 147, 58, 0.22);
   font-size: 0.78rem;
   color: #cbd5e1;
 }
 
 html[data-theme="light"] .utility-strip {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: #141923;
+  color: #e6e2d8;
 }
 
 .utility-inner {
@@ -96,15 +96,15 @@ html[data-theme="light"] .utility-strip {
   gap: 6px;
   font-weight: 800;
   color: #fff;
-  background: rgba(217, 38, 28, 0.25);
-  border: 1px solid rgba(217, 38, 28, 0.55);
+  background: rgba(200, 16, 46, 0.24);
+  border: 1px solid rgba(200, 16, 46, 0.6);
   padding: 2px 9px;
-  border-radius: 6px;
+  border-radius: 5px;
   font-size: 0.72rem;
 }
 
 .utility-date {
-  color: #94a3b8;
+  color: #98a2b3;
   font-weight: 600;
 }
 
@@ -112,10 +112,10 @@ html[data-theme="light"] .utility-strip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.07);
+  color: #f3f1ec;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
+  border-radius: 5px;
   padding: 3px 9px;
   font-size: 0.74rem;
   font-weight: 700;
@@ -123,7 +123,7 @@ html[data-theme="light"] .utility-strip {
 }
 
 .push-pill.active {
-  background: rgba(16, 185, 129, 0.2);
+  background: rgba(16, 185, 129, 0.18);
   border-color: var(--emerald);
   color: #6ee7b7;
 }
@@ -133,13 +133,13 @@ html[data-theme="light"] .utility-strip {
   position: sticky;
   top: 0;
   z-index: 45;
-  background: rgba(15, 22, 36, 0.96);
+  background: rgba(14, 18, 26, 0.97);
   backdrop-filter: blur(14px);
-  border-bottom: 2px solid var(--coral);
+  border-bottom: 2px solid var(--crimson);
 }
 
 html[data-theme="light"] .site-header {
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.97);
 }
 
 .header-inner {
@@ -218,7 +218,7 @@ html[data-theme="light"] .site-header {
 }
 
 .font-step-btn:hover:not(:disabled) {
-  background: rgba(14, 165, 233, 0.16);
+  background: rgba(74, 144, 217, 0.16);
   color: var(--cyan);
 }
 
@@ -363,17 +363,17 @@ html[data-theme="light"] .site-header {
 
 /* Breaking News Ticker */
 .ticker-bar {
-  background: linear-gradient(90deg, #7f1d1d, var(--coral), #7f1d1d);
+  background: linear-gradient(90deg, #640717, var(--crimson), #640717);
   color: #fff;
   display: flex;
   align-items: center;
   height: 36px;
   overflow: hidden;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(198, 147, 58, 0.35);
 }
 
 .ticker-badge {
-  background: #111827;
+  background: #0a0c10;
   color: #fff;
   font-weight: 900;
   font-size: 0.8rem;
@@ -545,12 +545,12 @@ html[dir="ltr"] @keyframes tickerScroll {
 
 .hero-card {
   position: relative;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--border);
-  min-height: 360px;
+  min-height: 375px;
   height: 100%;
-  background: #0b1220;
+  background: #0a0c10;
   box-shadow: var(--shadow);
   cursor: pointer;
   display: flex;
@@ -567,19 +567,19 @@ html[dir="ltr"] @keyframes tickerScroll {
 }
 
 .hero-card:hover img.cover {
-  transform: scale(1.03);
+  transform: scale(1.025);
 }
 
 .hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(6, 10, 18, 0.12) 0%, rgba(6, 10, 18, 0.55) 48%, rgba(6, 10, 18, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(8, 10, 14, 0.14) 0%, rgba(8, 10, 14, 0.56) 46%, rgba(8, 10, 14, 0.97) 100%);
 }
 
 .hero-overlay-body {
   position: relative;
   z-index: 2;
-  padding: 22px;
+  padding: 24px;
   width: 100%;
   color: #fff;
 }
@@ -588,38 +588,39 @@ html[dir="ltr"] @keyframes tickerScroll {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .cat-badge {
-  background: rgba(14, 165, 233, 0.22);
-  color: #7dd3fc;
-  border: 1px solid rgba(14, 165, 233, 0.45);
+  background: rgba(30, 58, 138, 0.35);
+  color: #c8d9f5;
+  border: 1px solid rgba(74, 144, 217, 0.45);
   padding: 2px 9px;
-  border-radius: 5px;
+  border-radius: 4px;
   font-size: 0.74rem;
   font-weight: 800;
 }
 
 html[data-theme="light"] .news-card .cat-badge {
-  background: #e0f2fe;
-  color: #0369a1;
-  border-color: #bae6fd;
+  background: #edf1f8;
+  color: #1e3a8a;
+  border-color: #c7d4ea;
 }
 
 .breaking-pill {
-  background: var(--coral);
+  background: var(--crimson);
   color: #fff;
   padding: 2px 9px;
-  border-radius: 5px;
+  border-radius: 4px;
   font-size: 0.74rem;
   font-weight: 800;
 }
 
 .hero-title {
   margin: 0 0 8px;
-  font-size: calc(clamp(1.22rem, 2.3vw, 1.85rem) * var(--article-font-scale, 1));
-  font-weight: 900;
+  font-family: "Amiri", "Cairo", serif;
+  font-size: calc(clamp(1.38rem, 2.5vw, 2.05rem) * var(--article-font-scale, 1));
+  font-weight: 700;
   line-height: 1.32;
   color: #fff;
 }
@@ -660,8 +661,9 @@ html[data-theme="light"] .news-card .cat-badge {
 .trending-panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 14px 16px;
+  border-top: 2px solid var(--gold);
+  border-radius: 10px;
+  padding: 15px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -678,14 +680,15 @@ html[data-theme="light"] .news-card .cat-badge {
 .crimson-bar {
   width: 4px;
   height: 18px;
-  background: var(--coral);
+  background: var(--crimson);
   border-radius: 2px;
 }
 
 .trending-head h2 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 900;
+  font-family: "Amiri", "Cairo", serif;
+  font-size: 1.15rem;
+  font-weight: 700;
 }
 
 .trending-list {
@@ -709,16 +712,17 @@ html[data-theme="light"] .news-card .cat-badge {
 }
 
 .trending-num {
-  font-size: 1.15rem;
-  font-weight: 900;
-  color: var(--coral);
-  line-height: 1.2;
-  min-width: 24px;
+  font-family: "Amiri", serif;
+  font-size: 1.32rem;
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1.1;
+  min-width: 26px;
 }
 
 .trending-item h4 {
   margin: 0 0 3px;
-  font-size: calc(0.88rem * var(--article-font-scale, 1));
+  font-size: calc(0.9rem * var(--article-font-scale, 1));
   font-weight: 800;
   line-height: 1.4;
 }
@@ -740,9 +744,10 @@ html[data-theme="light"] .news-card .cat-badge {
 
 .section-heading h2 {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 900;
-  border-inline-start: 4px solid var(--coral);
+  font-family: "Amiri", "Cairo", serif;
+  font-size: 1.28rem;
+  font-weight: 700;
+  border-inline-start: 4px solid var(--crimson);
   padding-inline-start: 10px;
 }
 
@@ -763,9 +768,9 @@ html[data-theme="light"] .news-card .cat-badge {
 }
 
 .filter-chip.active {
-  background: var(--coral);
+  background: var(--crimson);
   color: #fff;
-  border-color: var(--coral);
+  border-color: var(--crimson);
 }
 
 /* News Grid */
@@ -788,7 +793,7 @@ html[data-theme="light"] .news-card .cat-badge {
 
 .news-card:hover {
   transform: translateY(-2px);
-  border-color: var(--cyan);
+  border-color: var(--gold);
 }
 
 .card-media {
@@ -1276,13 +1281,14 @@ select {
 .modal-sheet {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-top: 2px solid var(--crimson);
+  border-radius: 14px;
   width: min(860px, 100%);
   max-height: 92vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
 }
 
 .modal-sheet.modal-sm {
@@ -1321,7 +1327,7 @@ select {
 
 .modal-hero-img-wrap {
   position: relative;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
   margin-bottom: 14px;
   max-height: 360px;
@@ -1336,7 +1342,8 @@ select {
 
 .modal-title {
   margin: 0 0 8px;
-  font-size: calc(clamp(1.2rem, 2.4vw, 1.75rem) * var(--article-font-scale, 1));
+  font-family: "Amiri", "Cairo", serif;
+  font-size: calc(clamp(1.32rem, 2.5vw, 1.9rem) * var(--article-font-scale, 1));
   line-height: 1.35;
 }
 
@@ -1831,12 +1838,12 @@ html[data-theme="light"] .app-install-banner {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: rgba(14, 165, 233, 0.14);
-  border: 1px solid rgba(14, 165, 233, 0.42);
-  border-radius: 999px;
+  background: rgba(30, 58, 138, 0.25);
+  border: 1px solid rgba(198, 147, 58, 0.45);
+  border-radius: 6px;
   padding: 2px 9px;
   font-size: 0.74rem;
-  color: #e2e8f0;
+  color: #e6e2d8;
   flex-shrink: 0;
 }
 
@@ -1847,13 +1854,13 @@ html[data-theme="light"] .app-install-banner {
 
 .weather-temp {
   font-weight: 900;
-  color: #38bdf8;
+  color: #e5b963;
   direction: ltr;
 }
 
 .weather-city-select {
   background: transparent;
-  color: #f8fafc;
+  color: #f3f1ec;
   border: none;
   padding: 0 2px;
   font-size: 0.72rem;
@@ -1864,8 +1871,8 @@ html[data-theme="light"] .app-install-banner {
 }
 
 .weather-city-select option {
-  background: #0f1624;
-  color: #f8fafc;
+  background: #11151e;
+  color: #f3f1ec;
 }
 
 /* Reels 9:16 Showcase & Video Actions */
@@ -1881,10 +1888,10 @@ html[data-theme="light"] .app-install-banner {
   position: absolute;
   bottom: 10px;
   inset-inline-start: 10px;
-  background: rgba(217, 38, 28, 0.92);
+  background: rgba(200, 16, 46, 0.94);
   color: #fff;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: 5px;
   font-size: 0.7rem;
   font-weight: 800;
   display: inline-flex;
@@ -1895,10 +1902,10 @@ html[data-theme="light"] .app-install-banner {
 .btn-reel-sm {
   height: 32px;
   padding: 0 9px;
-  border-radius: 8px;
-  border: 1px solid rgba(245, 158, 11, 0.55);
-  background: rgba(245, 158, 11, 0.14);
-  color: var(--gold);
+  border-radius: 6px;
+  border: 1px solid rgba(198, 147, 58, 0.55);
+  background: rgba(198, 147, 58, 0.14);
+  color: #e5b963;
   font-size: 0.72rem;
   font-weight: 800;
   cursor: pointer;
@@ -1927,8 +1934,8 @@ html[data-theme="light"] .app-install-banner {
 .studio-canvas-frame {
   display: flex;
   justify-content: center;
-  background: #060911;
-  border-radius: 12px;
+  background: #080a0f;
+  border-radius: 10px;
   padding: 8px;
   margin-bottom: 10px;
   border: 1px solid var(--border);
@@ -1946,9 +1953,9 @@ html[data-theme="light"] .app-install-banner {
   padding: 9px 15px;
   font-weight: 800;
   font-size: 0.85rem;
-  border: 1px solid rgba(37, 244, 238, 0.6);
-  background: linear-gradient(135deg, #111827, #090d16);
-  color: #25f4ee;
+  border: 1px solid rgba(198, 147, 58, 0.65);
+  background: linear-gradient(135deg, #161b26, #0a0c10);
+  color: #f3f1ec;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1978,10 +1985,10 @@ html[data-theme="light"] .app-install-banner {
   height: 60px;
   border-radius: 50%;
   padding: 3px;
-  border: 2.5px solid var(--coral);
-  background: #0b1220;
-  box-shadow: 0 10px 28px rgba(217, 38, 28, 0.48), 0 0 0 0 rgba(14, 165, 233, 0.65);
-  animation: bubblePulse 2.4s infinite;
+  border: 2.5px solid var(--crimson);
+  background: #0e121a;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(200, 16, 46, 0.55);
+  animation: bubblePulse 2.6s infinite;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -2003,27 +2010,27 @@ html[data-theme="light"] .app-install-banner {
   height: 22px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--coral);
+  background: var(--crimson);
   color: #fff;
   font-size: 0.7rem;
   font-weight: 900;
-  border: 2px solid #090d16;
+  border: 2px solid #0a0c10;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 @keyframes bubblePulse {
-  0% { box-shadow: 0 10px 26px rgba(217, 38, 28, 0.45), 0 0 0 0 rgba(14, 165, 233, 0.65); }
-  70% { box-shadow: 0 10px 26px rgba(217, 38, 28, 0.45), 0 0 0 11px rgba(14, 165, 233, 0); }
-  100% { box-shadow: 0 10px 26px rgba(217, 38, 28, 0.45), 0 0 0 0 rgba(14, 165, 233, 0); }
+  0% { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(200, 16, 46, 0.55); }
+  70% { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), 0 0 0 10px rgba(200, 16, 46, 0); }
+  100% { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(200, 16, 46, 0); }
 }
 
 .mini-app-backdrop {
   position: fixed;
   inset: 0;
   z-index: 75;
-  background: rgba(2, 6, 23, 0.68);
+  background: rgba(6, 8, 12, 0.72);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
@@ -2034,10 +2041,10 @@ html[data-theme="light"] .app-install-banner {
 .mini-app-card {
   width: min(440px, 100%);
   background: var(--surface);
-  border: 1.5px solid var(--coral);
-  border-radius: 20px;
+  border: 1.5px solid var(--crimson);
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.76);
   display: flex;
   flex-direction: column;
 }
@@ -2049,7 +2056,7 @@ html[data-theme="light"] .app-install-banner {
   gap: 8px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(135deg, rgba(217, 38, 28, 0.16), rgba(14, 165, 233, 0.1));
+  background: linear-gradient(135deg, rgba(200, 16, 46, 0.16), rgba(30, 58, 138, 0.14));
 }
 
 .mini-app-brand {

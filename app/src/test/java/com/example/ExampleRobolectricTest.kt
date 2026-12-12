@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -51,6 +52,7 @@ import com.example.data.remote.RssFeedSource
 import com.example.data.remote.RssWireClient
 import com.example.data.remote.YouTubeVideoFeedSource
 import com.example.ui.components.BreakingNewsTicker
+import com.example.ui.components.FacebookPostStudioDialog
 import com.example.ui.components.NegmCenteredMiniAppPopup
 import com.example.ui.components.NegmFloatingNotificationBubble
 import com.example.ui.components.NegmTopAppBar
@@ -70,12 +72,15 @@ import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.negmTypography
+import com.example.ui.viewmodel.FacebookPostStudioState
 import com.example.ui.viewmodel.FloatingBubbleState
+import com.example.ui.viewmodel.StudioMediaMode
 import com.example.ui.viewmodel.WeatherState
 import com.example.util.ImageWatermarkProcessor
 import com.example.util.NewsNotificationHelper
 import com.example.util.PosterAspectMode
 import com.example.util.PosterStylePreset
+import com.example.util.ReelVideoEncoder
 import com.example.util.ShareHelper
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
@@ -897,6 +902,24 @@ class ExampleRobolectricTest {
         assertEquals(1080, reelsBmp.width)
         assertEquals(1920, reelsBmp.height)
         reelsBmp.recycle()
+
+        val wideResult = ImageWatermarkProcessor.generateBrandedFacebookPoster(
+            context = context,
+            article = article,
+            language = AppLanguage.AR,
+            aspectMode = PosterAspectMode.BROADCAST_WIDE,
+            stylePreset = PosterStylePreset.BROADCAST_CLASSIC,
+            targetPlatform = PublishPlatform.FACEBOOK
+        )
+        assertTrue(
+            "Broadcast 16:9 poster generation should succeed: ${wideResult.exceptionOrNull()?.stackTraceToString()}",
+            wideResult.isSuccess
+        )
+        val wideBmp = BitmapFactory.decodeFile(wideResult.getOrThrow().file.absolutePath)
+        assertNotNull(wideBmp)
+        assertEquals(1280, wideBmp.width)
+        assertEquals(720, wideBmp.height)
+        wideBmp.recycle()
     }
 
     @Test
@@ -1554,6 +1577,119 @@ class ExampleRobolectricTest {
             .assertIsDisplayed()
             .performClick()
         assertTrue(exportClicked)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `video link share sends text-plain playable url, mp4 frames render cleanly, and studio exposes both facebook and tiktok`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val video = NewsVideoItem(
+            id = "yt_share_1",
+            videoId = "shareVid123",
+            title = "نشرة خاصة: تغطية ميدانية عاجلة من القاهرة",
+            description = "تفاصيل التغطية الميدانية الكاملة من غرفة أخبار نجم نيوز.",
+            channelName = "Al Arabiya",
+            channelId = "UCahpxixMCwoANAftn6IxkTg",
+            publishedEpochMs = System.currentTimeMillis(),
+            thumbnailUrl = "",
+            watchUrl = "https://www.youtube.com/watch?v=shareVid123",
+            embedUrl = "https://www.youtube.com/embed/shareVid123?autoplay=1",
+            languageCode = "ar"
+        )
+
+        val shareIntent = ShareHelper.shareVideoLink(
+            context = context,
+            video = video,
+            isEnglish = false,
+            launchChooser = false
+        )
+        assertEquals("text/plain", shareIntent.type)
+        val sharedText = shareIntent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        assertTrue("Video share text must contain playable YouTube URL", sharedText.contains("https://www.youtube.com/watch?v=shareVid123"))
+        assertTrue("Video share text must include video description", sharedText.contains("تفاصيل التغطية الميدانية"))
+        assertFalse("Video link share must NOT attach an image stream", shareIntent.hasExtra(Intent.EXTRA_STREAM))
+
+        val stubArticle = video.toArticleStub()
+        val sourceBmp = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(24, 32, 48))
+        }
+        val frameVertical = ReelVideoEncoder.renderVideoFrameBitmap(
+            context = context,
+            sourceBitmap = sourceBmp,
+            article = stubArticle,
+            widthPx = 720,
+            heightPx = 1280,
+            stylePreset = PosterStylePreset.BREAKING_CRIMSON,
+            targetPlatform = PublishPlatform.TIKTOK,
+            frameIndex = 12,
+            totalFrames = 96
+        )
+        assertEquals(720, frameVertical.width)
+        assertEquals(1280, frameVertical.height)
+        frameVertical.recycle()
+
+        val frameWide = ReelVideoEncoder.renderVideoFrameBitmap(
+            context = context,
+            sourceBitmap = sourceBmp,
+            article = stubArticle,
+            widthPx = 1280,
+            heightPx = 720,
+            stylePreset = PosterStylePreset.BROADCAST_CLASSIC,
+            targetPlatform = PublishPlatform.FACEBOOK,
+            frameIndex = 48,
+            totalFrames = 96
+        )
+        assertEquals(1280, frameWide.width)
+        assertEquals(720, frameWide.height)
+        frameWide.recycle()
+        sourceBmp.recycle()
+
+        var fbClicked = false
+        var tkClicked = false
+        val studioState = FacebookPostStudioState(
+            article = stubArticle,
+            headlineDraft = stubArticle.title,
+            captionDraft = ShareHelper.buildFacebookPostCaption(stubArticle, stubArticle.title, AppLanguage.AR),
+            posterFile = null,
+            posterUri = Uri.EMPTY,
+            mediaMode = StudioMediaMode.REAL_MP4_VIDEO,
+            aspectMode = PosterAspectMode.REELS_VERTICAL,
+            stylePreset = PosterStylePreset.BROADCAST_CLASSIC,
+            targetPlatform = PublishPlatform.FACEBOOK,
+            isGenerating = false,
+            isEncodingVideo = false
+        )
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                FacebookPostStudioDialog(
+                    state = studioState,
+                    onHeadlineRegenerate = {},
+                    onUpdateOptions = { _, _, _ -> },
+                    onMediaModeChange = {},
+                    onCaptionChange = {},
+                    onCopyCaption = {},
+                    onPublishFacebook = { _, _, _ -> fbClicked = true },
+                    onPublishTikTok = { _, _, _ -> tkClicked = true },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("facebook_post_studio_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("studio_media_mode_REAL_MP4_VIDEO").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("studio_media_mode_HD_POSTER").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("studio_aspect_BROADCAST_WIDE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_studio_publish_btn")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.onNodeWithTag("studio_publish_tiktok_btn")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(fbClicked)
+        assertTrue(tkClicked)
     }
 }
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية</title>
   <meta name="description" content="نجم نيوز (NEGM NEWS) بوابة إخبارية متكاملة: أخبار عاجلة، سياسة، اقتصاد، رياضة، تكنولوجيا، أكلتي، وبث تلفزيوني مباشر 24/7." />
-  <meta name="theme-color" content="#090d16" />
+  <meta name="theme-color" content="#0a0c10" />
   <link rel="canonical" href="https://negmnews.duckdns.org/" />
   <link rel="manifest" href="./manifest.webmanifest" />
 
@@ -22,7 +22,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -548,7 +548,7 @@
             قراءة من المصدر الأصلي ↗
           </a>
           <button id="modalDownloadPosterBtn" type="button" class="btn-coral hidden">
-            تصميم بوستر الخبر للفيسبوك (بالشعار والقوس)
+            استوديو البوستر والفيديو (فيسبوك / تيك توك)
           </button>
         </div>
 
@@ -574,19 +574,20 @@
       <div class="modal-scroll">
         <div class="studio-controls-bar">
           <div class="studio-pill-group" role="group" aria-label="أبعاد البوستر">
-            <button id="studioFormatSquareBtn" type="button" class="filter-chip active" data-poster-format="square">بوست فيسبوك 1:1</button>
-            <button id="studioFormatReelsBtn" type="button" class="filter-chip" data-poster-format="reels">ريلز / تيك توك 9:16</button>
+            <button id="studioFormatSquareBtn" type="button" class="filter-chip active" data-poster-format="square">منشور 1:1</button>
+            <button id="studioFormatReelsBtn" type="button" class="filter-chip" data-poster-format="reels">ريلز 9:16</button>
+            <button id="studioFormatWideBtn" type="button" class="filter-chip" data-poster-format="wide">بث 16:9</button>
           </div>
           <div class="studio-pill-group" role="group" aria-label="تصميم الإطار">
             <button type="button" class="filter-chip active" data-poster-style="classic">استوديو نجم</button>
-            <button type="button" class="filter-chip" data-poster-style="crimson">عاجل أحمر</button>
-            <button type="button" class="filter-chip" data-poster-style="gold">إطار ذهبي</button>
+            <button type="button" class="filter-chip" data-poster-style="crimson">بث عاجل</button>
+            <button type="button" class="filter-chip" data-poster-style="gold">إطار نحاسي</button>
           </div>
         </div>
 
         <div class="studio-platform-tabs">
-          <button id="studioPlatFbBtn" type="button" class="filter-chip active" data-poster-platform="facebook">فيسبوك (@N3gmNews)</button>
-          <button id="studioPlatTkBtn" type="button" class="filter-chip" data-poster-platform="tiktok">تيك توك (اختياري)</button>
+          <button id="studioPlatFbBtn" type="button" class="filter-chip active" data-poster-platform="facebook">وصف فيسبوك (@N3gmNews)</button>
+          <button id="studioPlatTkBtn" type="button" class="filter-chip" data-poster-platform="tiktok">وصف تيك توك</button>
         </div>
 
         <div class="studio-canvas-frame">
@@ -598,12 +599,13 @@
 
         <div class="form-actions-row">
           <button id="copyFbCaptionBtn" type="button" class="btn-outline-sm">نسخ النص والهاشتاجات</button>
-          <button id="downloadFbPosterBtn" type="button" class="btn-coral">تحميل البوستر HD</button>
+          <button id="downloadFbPosterBtn" type="button" class="btn-outline-sm">تحميل بوستر HD</button>
+          <button id="downloadStudioVideoBtn" type="button" class="btn-coral">تحميل فيديو بث</button>
           <a id="openFbComposerBtn" href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer" class="btn-fb">
-            فتح فيسبوك للنشر ↗
+            نشر على فيسبوك ↗
           </a>
-          <button id="publishTikTokWebBtn" type="button" class="btn-tiktok hidden">
-            تجهيز ونشر على تيك توك ↗
+          <button id="publishTikTokWebBtn" type="button" class="btn-tiktok">
+            نشر على تيك توك ↗
           </button>
         </div>
       </div>

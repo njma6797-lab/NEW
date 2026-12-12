@@ -79,13 +79,13 @@ private val NegmAmoledDarkColorScheme = darkColorScheme(
 private val NegmLightColorScheme = lightColorScheme(
     primary = NegmCrimson,
     onPrimary = NegmWhite,
-    primaryContainer = Color(0xFFFFE0DA),
-    onPrimaryContainer = Color(0xFF4A0A00),
+    primaryContainer = Color(0xFFFBE2E5),
+    onPrimaryContainer = Color(0xFF560512),
     secondary = NegmSapphire,
     onSecondary = NegmWhite,
     secondaryContainer = NegmLightSurfaceVariant,
     onSecondaryContainer = NegmLightTextPrimary,
-    tertiary = Color(0xFF0284C7),
+    tertiary = NegmGoldAccent,
     onTertiary = NegmWhite,
     background = NegmLightBackground,
     onBackground = NegmLightTextPrimary,
@@ -96,19 +96,19 @@ private val NegmLightColorScheme = lightColorScheme(
     surfaceContainerLowest = NegmLightSurface,
     surfaceContainerLow = NegmLightBackground,
     surfaceContainer = NegmLightSurfaceVariant,
-    surfaceContainerHigh = Color(0xFFDFE6F2),
+    surfaceContainerHigh = Color(0xFFE1DDD2),
     outline = NegmLightBorder,
     outlineVariant = NegmLightBorder,
-    error = Color(0xFFDC2626),
+    error = Color(0xFFB91C1C),
     onError = NegmWhite
 )
 
 val NegmShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(18.dp)
 )
 
 @Composable

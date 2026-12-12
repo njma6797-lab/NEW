@@ -620,9 +620,9 @@ fun LiveStreamsScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(
                             1.dp,
-                            Brush.linearGradient(listOf(NegmCyanAccent.copy(alpha = 0.6f), NegmCrimson.copy(alpha = 0.5f)))
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)
                         ),
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("live_player_card")
@@ -632,8 +632,8 @@ fun LiveStreamsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                                    .background(Color(0xFF070C17))
+                                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                                    .background(Color(0xFF0A0C10))
                             ) {
                                 LiveStreamWebView(
                                     url = effectivePlayerUrl,
@@ -766,10 +766,10 @@ fun LiveStreamsScreen(
                                                 if (onShareVideo != null) {
                                                     onShareVideo(currentVideo)
                                                 } else {
-                                                    ShareHelper.shareArticleWithWatermarkedImage(context, currentVideo.toArticleStub(), scope)
+                                                    ShareHelper.shareVideoLink(context, currentVideo, lang == AppLanguage.EN)
                                                 }
                                             },
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .testTag("live_video_share_btn")
@@ -927,13 +927,13 @@ fun LiveStreamsScreen(
                                 reloadNonce++
                             }
                             .testTag("live_video_item_${video.videoId}"),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (playingThis) NegmSapphire.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
+                            containerColor = if (playingThis) NegmSapphire.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (playingThis) NegmCyanAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                            if (playingThis) NegmCrimson else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
                         )
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {

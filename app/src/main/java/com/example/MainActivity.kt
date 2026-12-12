@@ -489,7 +489,7 @@ fun NegmNewsAppRoot(
                     onShareVideo = { video ->
                         val stub = video.toArticleStub()
                         viewModel.recordArticleShare(stub)
-                        ShareHelper.shareArticleWithWatermarkedImage(context, stub, scope)
+                        ShareHelper.shareVideoLink(context, video, strings.isEnglish)
                     }
                 )
             }
@@ -1065,6 +1065,7 @@ fun NegmNewsAppRoot(
             state = facebookPostStudio,
             onHeadlineRegenerate = viewModel::regenerateFacebookPoster,
             onUpdateOptions = viewModel::updatePosterStudioOptions,
+            onMediaModeChange = viewModel::setStudioMediaMode,
             onCaptionChange = viewModel::updateFacebookCaption,
             onCopyCaption = { text ->
                 ShareHelper.copyPlainText(context, "NEGM NEWS Social Post", text)
@@ -1072,25 +1073,33 @@ fun NegmNewsAppRoot(
                     if (strings.isEnglish) "Post caption copied" else "تم نسخ نص البوست للحافظة"
                 )
             },
-            onPublishFacebook = { posterUri, caption ->
+            onPublishFacebook = { mediaUri, isVideo, caption ->
                 facebookPostStudio.article?.let { viewModel.recordArticleShare(it) }
-                val openedFbDirect = ShareHelper.sharePosterToFacebook(context, posterUri, caption)
+                val openedFbDirect = ShareHelper.sharePosterToFacebook(context, mediaUri, caption, isVideo = isVideo)
                 viewModel.closeFacebookPostStudio()
                 viewModel.postStatusMessage(
                     if (openedFbDirect) {
-                        if (strings.isEnglish) "Caption copied & Facebook opened with poster" else "تم نسخ النص وفتح فيسبوك مع صورة الخبر"
+                        if (isVideo) {
+                            if (strings.isEnglish) "Caption copied & Facebook opened with MP4 video" else "تم نسخ النص وفتح فيسبوك مع الفيديو MP4"
+                        } else {
+                            if (strings.isEnglish) "Caption copied & Facebook opened with poster" else "تم نسخ النص وفتح فيسبوك مع صورة الخبر"
+                        }
                     } else {
                         if (strings.isEnglish) "Caption copied! Choose Facebook from share menu" else "تم نسخ النص! اختر فيسبوك من قائمة المشاركة لإتمام النشر"
                     }
                 )
             },
-            onPublishTikTok = { posterUri, caption ->
+            onPublishTikTok = { mediaUri, isVideo, caption ->
                 facebookPostStudio.article?.let { viewModel.recordArticleShare(it) }
-                val openedTikTokDirect = ShareHelper.sharePosterToTikTok(context, posterUri, caption)
+                val openedTikTokDirect = ShareHelper.sharePosterToTikTok(context, mediaUri, caption, isVideo = isVideo)
                 viewModel.closeFacebookPostStudio()
                 viewModel.postStatusMessage(
                     if (openedTikTokDirect) {
-                        if (strings.isEnglish) "Caption copied & TikTok opened with Reels poster" else "تم نسخ النص وفتح تيك توك مع بوستر الريلز"
+                        if (isVideo) {
+                            if (strings.isEnglish) "Caption copied & TikTok opened with MP4 Reel" else "تم نسخ النص وفتح تيك توك مع الفيديو MP4"
+                        } else {
+                            if (strings.isEnglish) "Caption copied & TikTok opened with Reels poster" else "تم نسخ النص وفتح تيك توك مع بوستر الريلز"
+                        }
                     } else {
                         if (strings.isEnglish) "Caption copied! Choose TikTok from share menu" else "تم نسخ النص! اختر تيك توك أو الريلز من قائمة المشاركة لإتمام النشر"
                     }

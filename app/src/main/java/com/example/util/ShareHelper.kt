@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import com.example.data.local.AppLanguage
 import com.example.data.model.ArticleStatus
 import com.example.data.model.NewsArticle
+import com.example.data.model.NewsVideoItem
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -64,6 +65,53 @@ object ShareHelper {
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
         }
+    }
+
+    fun buildVideoShareText(
+        video: NewsVideoItem,
+        isEnglish: Boolean = video.languageCode == "en"
+    ): String {
+        val fullDescription = video.resolvedDescription(isEnglish)
+        val playableUrl = video.watchUrl.ifBlank { "https://www.youtube.com/watch?v=${video.videoId}" }
+        return buildString {
+            appendLine("🎬 ${video.title}")
+            if (fullDescription.isNotBlank() && fullDescription != video.title.trim()) {
+                appendLine()
+                appendLine(fullDescription)
+            }
+            appendLine()
+            if (isEnglish) {
+                appendLine("📺 Source: ${video.channelName} • NEGM NEWS")
+                appendLine("▶️ Watch Video:")
+            } else {
+                appendLine("📺 المصدر: ${video.channelName} • شبكة نجم نيوز")
+                appendLine("▶️ شاهد الفيديو كاملًا:")
+            }
+            append(playableUrl)
+        }
+    }
+
+    fun shareVideoLink(
+        context: Context,
+        video: NewsVideoItem,
+        isEnglish: Boolean = video.languageCode == "en",
+        launchChooser: Boolean = true
+    ): Intent {
+        val shareText = buildVideoShareText(video, isEnglish)
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, video.title)
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        if (launchChooser) {
+            val chooser = Intent.createChooser(
+                sendIntent,
+                if (isEnglish) "Share Video via NEGM NEWS" else "مشاركة الفيديو عبر NEGM NEWS"
+            )
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        }
+        return sendIntent
     }
 
     fun buildFullShareDescription(
@@ -271,18 +319,20 @@ object ShareHelper {
     fun sharePosterToFacebook(
         context: Context,
         posterUri: Uri?,
-        caption: String
+        caption: String,
+        isVideo: Boolean = false
     ): Boolean {
         // Always copy caption to clipboard so Facebook app users can paste immediately if FB strips EXTRA_TEXT
         copyPlainText(context, "NEGM NEWS Facebook Post", caption)
 
         val fbPackages = listOf("com.facebook.katana", "com.facebook.lite")
         val pm = context.packageManager
+        val mimeType = if (isVideo) "video/mp4" else "image/*"
 
         for (pkg in fbPackages) {
             val targeted = Intent(Intent.ACTION_SEND).apply {
                 if (posterUri != null) {
-                    type = "image/*"
+                    type = mimeType
                     putExtra(Intent.EXTRA_STREAM, posterUri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 } else {
@@ -301,10 +351,10 @@ object ShareHelper {
             }
         }
 
-        // Fallback to system share sheet with image + text preloaded
+        // Fallback to system share sheet with video/image + text preloaded
         val generic = Intent(Intent.ACTION_SEND).apply {
             if (posterUri != null) {
-                type = "image/*"
+                type = mimeType
                 putExtra(Intent.EXTRA_STREAM, posterUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else {
@@ -312,7 +362,10 @@ object ShareHelper {
             }
             putExtra(Intent.EXTRA_TEXT, caption)
         }
-        val chooser = Intent.createChooser(generic, "نشر الخبر والصورة على فيسبوك")
+        val chooser = Intent.createChooser(
+            generic,
+            if (isVideo) "نشر الفيديو على فيسبوك" else "نشر الخبر والصورة على فيسبوك"
+        )
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
         return false
@@ -363,17 +416,19 @@ object ShareHelper {
     fun sharePosterToTikTok(
         context: Context,
         posterUri: Uri?,
-        caption: String
+        caption: String,
+        isVideo: Boolean = false
     ): Boolean {
         copyPlainText(context, "NEGM NEWS TikTok Post", caption)
 
         val tiktokPackages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
         val pm = context.packageManager
+        val mimeType = if (isVideo) "video/mp4" else "image/*"
 
         for (pkg in tiktokPackages) {
             val targeted = Intent(Intent.ACTION_SEND).apply {
                 if (posterUri != null) {
-                    type = "image/*"
+                    type = mimeType
                     putExtra(Intent.EXTRA_STREAM, posterUri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 } else {
@@ -394,7 +449,7 @@ object ShareHelper {
 
         val generic = Intent(Intent.ACTION_SEND).apply {
             if (posterUri != null) {
-                type = "image/*"
+                type = mimeType
                 putExtra(Intent.EXTRA_STREAM, posterUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else {
@@ -402,7 +457,10 @@ object ShareHelper {
             }
             putExtra(Intent.EXTRA_TEXT, caption)
         }
-        val chooser = Intent.createChooser(generic, "نشر البوستر على تيك توك / ريلز")
+        val chooser = Intent.createChooser(
+            generic,
+            if (isVideo) "نشر الفيديو MP4 على تيك توك / ريلز" else "نشر البوستر على تيك توك / ريلز"
+        )
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
         return false
