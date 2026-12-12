@@ -269,6 +269,87 @@ object ShareHelper {
         return false
     }
 
+    fun buildTikTokPostCaption(
+        article: NewsArticle,
+        headlineOverride: String = article.title,
+        language: AppLanguage = AppLanguage.AR
+    ): String {
+        val headline = headlineOverride.trim().ifBlank { article.title }
+        val baseTags = buildViralHashtags(article, headline, language)
+        val extraTikTokTags = if (language == AppLanguage.EN) {
+            "#TikTokNews #FYP #ForYou #Reels #ViralVideo #NewsTok"
+        } else {
+            "#تيك_توك #ريلز #اكسبلور #fyp #فيديو_إخباري #عاجل_الآن"
+        }
+        return if (language == AppLanguage.EN) {
+            buildString {
+                appendLine("🎬 【 NEGM NEWS • REELS / TIKTOK 】 $headline")
+                appendLine()
+                appendLine("🎙️ $VERIFIED_JOURNALIST_NAME • ${article.sourceName.ifBlank { "NEGM NEWS" }}")
+                appendLine("🔗 Full Story: ${article.permanentLink()}")
+                appendLine()
+                append("$extraTikTokTags $baseTags")
+            }
+        } else {
+            buildString {
+                appendLine("🎬 【 ريلز نجم نيوز • تيك توك 】 $headline")
+                appendLine()
+                appendLine("🎙️ تغطية: $VERIFIED_JOURNALIST_NAME • ${article.sourceName.ifBlank { "نجم نيوز" }}")
+                appendLine("🔗 تفاصيل الخبر: ${article.permanentLink()}")
+                appendLine()
+                append("$extraTikTokTags $baseTags")
+            }
+        }
+    }
+
+    fun sharePosterToTikTok(
+        context: Context,
+        posterUri: Uri?,
+        caption: String
+    ): Boolean {
+        copyPlainText(context, "NEGM NEWS TikTok Post", caption)
+
+        val tiktokPackages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+        val pm = context.packageManager
+
+        for (pkg in tiktokPackages) {
+            val targeted = Intent(Intent.ACTION_SEND).apply {
+                if (posterUri != null) {
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_STREAM, posterUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } else {
+                    type = "text/plain"
+                }
+                putExtra(Intent.EXTRA_TEXT, caption)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val resolved = pm.resolveActivity(targeted, PackageManager.MATCH_DEFAULT_ONLY)
+            if (resolved != null) {
+                runCatching {
+                    context.startActivity(targeted)
+                    return true
+                }
+            }
+        }
+
+        val generic = Intent(Intent.ACTION_SEND).apply {
+            if (posterUri != null) {
+                type = "image/*"
+                putExtra(Intent.EXTRA_STREAM, posterUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else {
+                type = "text/plain"
+            }
+            putExtra(Intent.EXTRA_TEXT, caption)
+        }
+        val chooser = Intent.createChooser(generic, "نشر البوستر على تيك توك / ريلز")
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+        return false
+    }
+
     fun copyPlainText(context: Context, label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clip = ClipData.newPlainText(label, text)

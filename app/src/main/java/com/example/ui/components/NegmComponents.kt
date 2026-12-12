@@ -6,9 +6,12 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -16,9 +19,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,10 +32,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +55,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Menu
@@ -86,12 +95,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -99,6 +110,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -110,6 +122,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -126,6 +139,8 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
 import com.example.data.model.OFFICIAL_FACEBOOK_URL
+import com.example.data.model.OFFICIAL_TIKTOK_URL
+import com.example.data.model.PublishPlatform
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
@@ -145,9 +160,13 @@ import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.FacebookPostStudioState
+import com.example.ui.viewmodel.FloatingBubbleState
 import com.example.util.DateFormatters
+import com.example.util.PosterAspectMode
+import com.example.util.PosterStylePreset
 import com.example.util.ShareHelper
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -2088,18 +2107,23 @@ fun ApkFingerprintCopyCard(
 fun FacebookPostStudioDialog(
     state: FacebookPostStudioState,
     onHeadlineRegenerate: (String) -> Unit,
+    onUpdateOptions: (PosterAspectMode?, PosterStylePreset?, PublishPlatform?) -> Unit = { _, _, _ -> },
     onCaptionChange: (String) -> Unit,
     onCopyCaption: (String) -> Unit,
     onPublishFacebook: (android.net.Uri?, String) -> Unit,
+    onPublishTikTok: (android.net.Uri?, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val article = state.article ?: return
+    val context = LocalContext.current
     val strings = LocalNegmStrings.current
     val lang = LocalAppLanguage.current
     val uriHandler = LocalUriHandler.current
     var headlineInput by remember(article.id, state.headlineDraft) {
         mutableStateOf(state.headlineDraft.ifBlank { article.title })
     }
+    val isTikTokMode = state.targetPlatform == PublishPlatform.TIKTOK
+    val previewHeight = if (state.aspectMode == PosterAspectMode.REELS_VERTICAL) 340.dp else 260.dp
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2108,7 +2132,10 @@ fun FacebookPostStudioDialog(
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, NegmFacebookBlue.copy(alpha = 0.5f)),
+            border = BorderStroke(
+                1.dp,
+                if (isTikTokMode) NegmCrimson.copy(alpha = 0.65f) else NegmFacebookBlue.copy(alpha = 0.5f)
+            ),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .testTag("facebook_post_studio_dialog")
@@ -2131,26 +2158,34 @@ fun FacebookPostStudioDialog(
                         modifier = Modifier.weight(1f)
                     ) {
                         Surface(
-                            color = NegmFacebookBlue.copy(alpha = 0.16f),
+                            color = (if (isTikTokMode) NegmCrimson else NegmFacebookBlue).copy(alpha = 0.16f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = null,
-                                tint = NegmFacebookBlue,
+                                tint = if (isTikTokMode) NegmCrimson else NegmFacebookBlue,
                                 modifier = Modifier.padding(6.dp).size(18.dp)
                             )
                         }
                         Column {
                             Text(
-                                text = if (strings.isEnglish) "Owner Facebook Post Studio" else "استوديو نشر بوست فيسبوك (للمالك)",
+                                text = if (strings.isEnglish) {
+                                    "Broadcast Poster, Reels & TikTok Studio"
+                                } else {
+                                    "استوديو البوسترات والريلز وتيك توك"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (strings.isEnglish) "Curved NEGM NEWS poster • $OFFICIAL_FACEBOOK_HANDLE • Viral hashtags" else "بوستر قوسي بشعار نجم نيوز • $OFFICIAL_FACEBOOK_HANDLE • هاشتاجات فيرال",
+                                text = if (strings.isEnglish) {
+                                    "HD 1:1 & 9:16 • Frames • $OFFICIAL_FACEBOOK_HANDLE • TikTok"
+                                } else {
+                                    "تصميم إخباري HD • ريلز 9:16 • $OFFICIAL_FACEBOOK_HANDLE • تيك توك اختياري"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2161,10 +2196,105 @@ fun FacebookPostStudioDialog(
                     }
                 }
 
+                // Target Platform Toggle (Facebook vs Optional TikTok)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PublishPlatform.entries.forEach { platform ->
+                        val selected = state.targetPlatform == platform
+                        val label = when (platform) {
+                            PublishPlatform.FACEBOOK -> if (strings.isEnglish) "Facebook" else "فيسبوك"
+                            PublishPlatform.TIKTOK -> if (strings.isEnglish) "TikTok (Optional)" else "تيك توك (اختياري)"
+                        }
+                        val activeColor = if (platform == PublishPlatform.TIKTOK) NegmCrimson else NegmFacebookBlue
+                        Surface(
+                            color = if (selected) activeColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (selected) activeColor else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onUpdateOptions(null, null, platform) }
+                                .testTag("studio_platform_${platform.name}")
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Aspect Format Selector (1:1 Feed vs 9:16 Reels / TikTok)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PosterAspectMode.entries.forEach { mode ->
+                        val selected = state.aspectMode == mode
+                        Surface(
+                            color = if (selected) NegmCyanAccent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (selected) NegmCyanAccent else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onUpdateOptions(mode, null, null) }
+                                .testTag("studio_aspect_${mode.name}")
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) mode.labelEn else mode.labelAr,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) NegmCyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Frame & Style Preset Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PosterStylePreset.entries.forEach { preset ->
+                        val selected = state.stylePreset == preset
+                        val accent = when (preset) {
+                            PosterStylePreset.BROADCAST_CLASSIC -> NegmCyanAccent
+                            PosterStylePreset.BREAKING_CRIMSON -> NegmCrimson
+                            PosterStylePreset.ROYAL_GOLD -> NegmGoldAccent
+                        }
+                        Surface(
+                            color = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (selected) accent else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onUpdateOptions(null, preset, null) }
+                                .testTag("studio_style_${preset.name}")
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) preset.labelEn else preset.labelAr,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(260.dp)
+                        .height(previewHeight)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFF0E1117)),
                     contentAlignment = Alignment.Center
@@ -2174,16 +2304,21 @@ fun FacebookPostStudioDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(color = NegmFacebookBlue)
+                            CircularProgressIndicator(color = if (isTikTokMode) NegmCrimson else NegmFacebookBlue)
                             Text(
-                                text = if (strings.isEnglish) "Designing NEGM NEWS poster..." else "جاري تصميم بوستر الخبر بشعار نجم نيوز...",
+                                text = if (strings.isEnglish) "Rendering HD broadcast poster..." else "جاري تصميم البوستر الإخباري فائق الجودة...",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = NegmWhite
                             )
                         }
                     } else if (state.posterFile != null) {
+                        val stamp = state.posterFile.lastModified()
                         AsyncImage(
-                            model = state.posterFile,
+                            model = ImageRequest.Builder(context)
+                                .data(state.posterFile)
+                                .memoryCacheKey("${state.posterFile.absolutePath}_$stamp")
+                                .diskCacheKey("${state.posterFile.absolutePath}_$stamp")
+                                .build(),
                             contentDescription = article.title,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
@@ -2227,7 +2362,12 @@ fun FacebookPostStudioDialog(
                     }
                     OutlinedButton(
                         onClick = {
-                            onCaptionChange(ShareHelper.buildFacebookPostCaption(article, headlineInput, lang))
+                            val newCaption = if (isTikTokMode) {
+                                ShareHelper.buildTikTokPostCaption(article, headlineInput, lang)
+                            } else {
+                                ShareHelper.buildFacebookPostCaption(article, headlineInput, lang)
+                            }
+                            onCaptionChange(newCaption)
                         },
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, NegmGoldAccent),
@@ -2250,8 +2390,13 @@ fun FacebookPostStudioDialog(
                 OutlinedTextField(
                     value = state.captionDraft,
                     onValueChange = onCaptionChange,
-                    label = { Text(if (strings.isEnglish) "Facebook Post Text + Viral Hashtags" else "نص البوست + هاشتاجات الترند (يُنسخ تلقائياً)") },
-                    minLines = 5,
+                    label = {
+                        Text(
+                            if (strings.isEnglish) "Caption + Viral Hashtags (Auto-copied)"
+                            else "النص + هاشتاجات الترند (يُنسخ تلقائياً)"
+                        )
+                    },
+                    minLines = 4,
                     maxLines = 8,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2263,43 +2408,70 @@ fun FacebookPostStudioDialog(
                     OutlinedButton(
                         onClick = { onCopyCaption(state.captionDraft) },
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(0.9f)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(0.85f)
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(if (strings.isEnglish) "Copy" else "نسخ", maxLines = 1)
                     }
                     OutlinedButton(
-                        onClick = { runCatching { uriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
+                        onClick = {
+                            val targetUrl = if (isTikTokMode) OFFICIAL_TIKTOK_URL else OFFICIAL_FACEBOOK_URL
+                            runCatching { uriHandler.openUri(targetUrl) }
+                        },
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, NegmFacebookBlue),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        border = BorderStroke(1.dp, if (isTikTokMode) NegmCyanAccent else NegmFacebookBlue),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier
-                            .weight(1.1f)
+                            .weight(1.05f)
                             .testTag("fb_studio_open_page_btn")
                     ) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NegmFacebookBlue, modifier = Modifier.size(14.dp))
+                        Icon(
+                            Icons.Default.OpenInNew,
+                            contentDescription = null,
+                            tint = if (isTikTokMode) NegmCyanAccent else NegmFacebookBlue,
+                            modifier = Modifier.size(14.dp)
+                        )
                         Spacer(Modifier.width(4.dp))
-                        Text("N3gmNews", color = NegmFacebookBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (isTikTokMode) "TikTok" else "N3gmNews",
+                            color = if (isTikTokMode) NegmCyanAccent else NegmFacebookBlue,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Button(
-                        onClick = { onPublishFacebook(state.posterUri, state.captionDraft) },
+                        onClick = {
+                            if (isTikTokMode) {
+                                onPublishTikTok(state.posterUri, state.captionDraft)
+                            } else {
+                                onPublishFacebook(state.posterUri, state.captionDraft)
+                            }
+                        },
                         enabled = !state.isGenerating,
-                        colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isTikTokMode) NegmCrimson else NegmFacebookBlue
+                        ),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier
-                            .weight(1.25f)
+                            .weight(1.3f)
                             .testTag("fb_studio_publish_btn")
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = if (strings.isEnglish) "Post Now" else "نشر الآن",
+                            text = when {
+                                isTikTokMode && strings.isEnglish -> "Post TikTok"
+                                isTikTokMode -> "نشر تيك توك"
+                                strings.isEnglish -> "Post Now"
+                                else -> "نشر فيسبوك"
+                            },
                             color = NegmWhite,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -2307,6 +2479,358 @@ fun FacebookPostStudioDialog(
         }
     }
 }
+
+@Composable
+fun NegmFloatingNotificationBubble(
+    bubbleState: FloatingBubbleState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!bubbleState.isVisible || bubbleState.article == null) return
+    val strings = LocalNegmStrings.current
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+
+    val pulseTransition = rememberInfiniteTransition(label = "bubble_pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.13f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse_scale"
+    )
+
+    Box(
+        modifier = modifier
+            .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    offsetX += dragAmount.x
+                    offsetY += dragAmount.y
+                }
+            }
+            .testTag("floating_news_bubble"),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bubbleState.unreadCount > 0) {
+            Box(
+                modifier = Modifier
+                    .size(70.dp)
+                    .scale(pulseScale)
+                    .clip(CircleShape)
+                    .background(NegmCrimson.copy(alpha = 0.25f))
+            )
+        }
+        Surface(
+            shape = CircleShape,
+            color = Color(0xFF0B1F38),
+            border = BorderStroke(
+                2.5.dp,
+                Brush.linearGradient(listOf(NegmCrimson, NegmCyanAccent, NegmGoldAccent))
+            ),
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .size(62.dp)
+                .minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.img_negm_official_logo),
+                contentDescription = if (strings.isEnglish) "Open breaking news quick popup" else "فتح نافذة الخبر العاجل المصغرة",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (bubbleState.unreadCount > 0) {
+            Surface(
+                color = NegmCrimson,
+                shape = CircleShape,
+                border = BorderStroke(1.5.dp, NegmWhite),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(22.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = bubbleState.unreadCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = NegmWhite,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NegmCenteredMiniAppPopup(
+    bubbleState: FloatingBubbleState,
+    isBookmarked: Boolean,
+    onOpenFullStory: (NewsArticle) -> Unit,
+    onToggleBookmark: (NewsArticle) -> Unit,
+    onCopyLink: (NewsArticle) -> Unit,
+    onShareArticle: (NewsArticle) -> Unit,
+    onWatchLive: () -> Unit,
+    onNextStory: () -> Unit,
+    onMinimize: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val article = bubbleState.article
+    val strings = LocalNegmStrings.current
+    val lang = LocalAppLanguage.current
+
+    AnimatedVisibility(
+        visible = bubbleState.isExpandedPopup && article != null,
+        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.86f, animationSpec = spring()),
+        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.88f)
+    ) {
+        if (article != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xAA040812))
+                    .clickable(onClick = onMinimize)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.4.dp,
+                        Brush.linearGradient(listOf(NegmCrimson.copy(alpha = 0.7f), NegmCyanAccent.copy(alpha = 0.6f)))
+                    ),
+                    shadowElevation = 18.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .clickable(enabled = false) {}
+                        .testTag("centered_mini_app_popup")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        // Mini App Header
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(NegmCrimson.copy(alpha = 0.16f), NegmSapphire.copy(alpha = 0.16f))
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_negm_official_logo),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                )
+                                Column {
+                                    Text(
+                                        text = "NEGM NEWS • MINI",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = NegmCrimson
+                                    )
+                                    Text(
+                                        text = "${article.categoryName} • ${DateFormatters.formatRelative(article.effectivePublishedMs(), lang)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                IconButton(
+                                    onClick = onNextStory,
+                                    modifier = Modifier.testTag("mini_popup_next_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = if (strings.isEnglish) "Next story" else "الخبر التالي",
+                                        tint = NegmCyanAccent
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onMinimize,
+                                    modifier = Modifier.testTag("mini_popup_minimize_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = if (strings.isEnglish) "Minimize" else "تصغير للدائرة"
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier.testTag("mini_popup_close_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = if (strings.isEnglish) "Dismiss" else "إغلاق"
+                                    )
+                                }
+                            }
+                        }
+
+                        // Story Cover Image
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(185.dp)
+                        ) {
+                            NegmNewsImage(
+                                imageUrl = article.imageUrl,
+                                contentDescription = article.title,
+                                showWatermarkChip = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (article.breaking) {
+                                Surface(
+                                    color = NegmCrimson,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = strings.breakingLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = NegmWhite,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Headline, Summary, Quick Actions
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = article.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (article.summary.isNotBlank() && article.summary != article.title) {
+                                Text(
+                                    text = article.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onToggleBookmark(article) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        contentDescription = null,
+                                        tint = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isBookmarked) strings.saved else strings.save, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { onCopyLink(article) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("mini_popup_copy_btn")
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (strings.isEnglish) "Copy" else "نسخ", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { onShareArticle(article) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(strings.share, maxLines = 1)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onOpenFullStory(article) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1.35f)
+                                        .testTag("mini_popup_open_full_btn")
+                                ) {
+                                    Text(
+                                        text = if (strings.isEnglish) "Open Full Story" else "فتح الخبر بالكامل",
+                                        color = NegmWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onWatchLive,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, NegmCyanAccent),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("mini_popup_live_btn")
+                                ) {
+                                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = NegmCyanAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = if (strings.isEnglish) "Live 24/7" else "بث 24/7",
+                                        color = NegmCyanAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 
 

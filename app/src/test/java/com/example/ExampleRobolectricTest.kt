@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.PublishPlatform
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.remote.FirebaseSafe
@@ -47,6 +49,8 @@ import com.example.data.remote.RssFeedSource
 import com.example.data.remote.RssWireClient
 import com.example.data.remote.YouTubeVideoFeedSource
 import com.example.ui.components.BreakingNewsTicker
+import com.example.ui.components.NegmCenteredMiniAppPopup
+import com.example.ui.components.NegmFloatingNotificationBubble
 import com.example.ui.components.NegmTopAppBar
 import com.example.ui.components.NewsHeroCard
 import com.example.ui.navigation.NegmRoutes
@@ -64,8 +68,12 @@ import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.negmTypography
+import com.example.ui.viewmodel.FloatingBubbleState
+import com.example.ui.viewmodel.WeatherState
 import com.example.util.ImageWatermarkProcessor
 import com.example.util.NewsNotificationHelper
+import com.example.util.PosterAspectMode
+import com.example.util.PosterStylePreset
 import com.example.util.ShareHelper
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
@@ -852,14 +860,41 @@ class ExampleRobolectricTest {
             article = article,
             language = AppLanguage.AR
         )
-        assertTrue("Poster generation should succeed", result.isSuccess)
+        assertTrue(
+            "Poster generation should succeed but failed: ${result.exceptionOrNull()?.stackTraceToString()}",
+            result.isSuccess
+        )
         val poster = result.getOrThrow()
         assertTrue("Poster file should exist and be non-empty", poster.file.exists() && poster.file.length() > 1000L)
         assertNotNull(poster.uri)
+        val fbBmp = BitmapFactory.decodeFile(poster.file.absolutePath)
+        assertNotNull(fbBmp)
+        assertEquals(1080, fbBmp.width)
+        assertEquals(1080, fbBmp.height)
+        fbBmp.recycle()
 
         val caption = ShareHelper.buildFacebookPostCaption(article, article.title, AppLanguage.AR)
         assertTrue(caption.contains("NEGM_NEWS"))
         assertTrue(caption.contains(article.permanentLink()))
+
+        val reelsResult = ImageWatermarkProcessor.generateBrandedFacebookPoster(
+            context = context,
+            article = article,
+            language = AppLanguage.AR,
+            aspectMode = PosterAspectMode.REELS_VERTICAL,
+            stylePreset = PosterStylePreset.ROYAL_GOLD,
+            targetPlatform = PublishPlatform.TIKTOK
+        )
+        assertTrue(
+            "Reels 9:16 poster generation should succeed: ${reelsResult.exceptionOrNull()?.stackTraceToString()}",
+            reelsResult.isSuccess
+        )
+        val reelsPoster = reelsResult.getOrThrow()
+        val reelsBmp = BitmapFactory.decodeFile(reelsPoster.file.absolutePath)
+        assertNotNull(reelsBmp)
+        assertEquals(1080, reelsBmp.width)
+        assertEquals(1920, reelsBmp.height)
+        reelsBmp.recycle()
     }
 
     @Test
@@ -1145,6 +1180,188 @@ class ExampleRobolectricTest {
             "news/wire_ar_caa261348c5c8d13",
             NegmRoutes.resolveDeepLinkRoute(Uri.parse("negmnews://news/wire_ar_caa261348c5c8d13"))
         )
+    }
+
+    @Test
+    fun `9-channel video wire promo detection and tiktok caption formatting work`() {
+        val client = RssWireClient()
+        assertEquals(9, client.allVideoFeedSourcesCount())
+
+        val promoVideo = NewsVideoItem(
+            id = "yt_promo_99",
+            videoId = "promo_99",
+            title = "برومو تغطية خاصة #Shorts لنشرة أخبار نجم نيوز",
+            channelName = "Sky News Arabia",
+            channelId = "UC_sky",
+            publishedEpochMs = System.currentTimeMillis(),
+            thumbnailUrl = "",
+            watchUrl = "https://www.youtube.com/watch?v=promo_99",
+            embedUrl = "https://www.youtube.com/embed/promo_99?autoplay=1",
+            languageCode = "ar"
+        )
+        assertTrue(promoVideo.isPromoOrSpotlight())
+        val stubArticle = promoVideo.toArticleStub()
+        assertEquals("yt_promo_99", stubArticle.id)
+        assertEquals("Sky News Arabia", stubArticle.sourceName)
+
+        val tiktokCaption = ShareHelper.buildTikTokPostCaption(stubArticle, stubArticle.title, AppLanguage.AR)
+        assertTrue(tiktokCaption.contains("#تيك_توك"))
+        assertTrue(tiktokCaption.contains(stubArticle.permanentLink()))
+    }
+
+    @Test
+    fun `home screen renders live weather header card and city selector`() {
+        val weather = WeatherState(
+            cityKey = "cairo",
+            cityNameAr = "القاهرة",
+            cityNameEn = "Cairo",
+            tempC = 24,
+            weatherCode = 0
+        )
+        assertEquals("☀️", weather.iconEmoji())
+        assertEquals("سماء صافية", weather.conditionLabel(isEnglish = false))
+
+        val article = NewsArticle(
+            id = "wire_mini_1",
+            title = "خبر عاجل: تغطية اقتصادية موسعة في القاهرة",
+            summary = "ملخص تفصيلي لتطورات الأسواق العالمية والمحلية.",
+            content = "تفاصيل الخبر الكاملة.",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            sourceName = "نجم نيوز",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(
+                        publishedNews = listOf(article),
+                        todayTop50News = listOf(article),
+                        mostReadNews = listOf(article),
+                        categories = DefaultCategories.canonical,
+                        bookmarkedIds = emptySet(),
+                        isRefreshing = false,
+                        isFirebaseConfigured = true,
+                        lastSyncEpochMs = System.currentTimeMillis(),
+                        notificationsPermissionGranted = true,
+                        weatherState = weather,
+                        onRequestNotificationPermission = {},
+                        onRefresh = {},
+                        onNavigate = {},
+                        onOpenArticle = {},
+                        onToggleBookmark = {},
+                        onShareArticle = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("weather_header_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("weather_city_selector_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun `news detail permalink pill copies article link on click`() {
+        val article = NewsArticle(
+            id = "wire_mini_1",
+            title = "خبر عاجل: تغطية اقتصادية موسعة في القاهرة",
+            summary = "ملخص تفصيلي لتطورات الأسواق العالمية والمحلية.",
+            content = "تفاصيل الخبر الكاملة.",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            sourceName = "نجم نيوز",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        var linkCopied = false
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NewsDetailScreen(
+                    article = article,
+                    relatedArticles = emptyList(),
+                    comments = emptyList(),
+                    commentsEnabled = true,
+                    isBookmarked = false,
+                    session = null,
+                    onRecordView = {},
+                    onToggleBookmark = {},
+                    onShareArticle = {},
+                    onCopyLink = { linkCopied = true },
+                    onSubmitComment = { _, _, _, _ -> },
+                    onDeleteComment = {},
+                    onOpenArticle = {},
+                    onOpenCategory = {},
+                    onNavigateToLogin = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("news_detail_screen")
+            .performScrollToNode(hasTestTag("detail_permalink_copy_pill"))
+        composeTestRule.onNodeWithTag("detail_permalink_copy_pill")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(linkCopied)
+    }
+
+    @Test
+    fun `messenger-style floating bubble and centered mini-app popup render cleanly`() {
+        val article = NewsArticle(
+            id = "wire_mini_1",
+            title = "خبر عاجل: تغطية اقتصادية موسعة في القاهرة",
+            summary = "ملخص تفصيلي لتطورات الأسواق العالمية والمحلية.",
+            content = "تفاصيل الخبر الكاملة.",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            sourceName = "نجم نيوز",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        var openedFull = false
+        var minimizedPopup = false
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NegmFloatingNotificationBubble(
+                    bubbleState = FloatingBubbleState(
+                        article = article,
+                        unreadCount = 2,
+                        isExpandedPopup = false,
+                        isVisible = true
+                    ),
+                    onClick = {}
+                )
+                NegmCenteredMiniAppPopup(
+                    bubbleState = FloatingBubbleState(
+                        article = article,
+                        unreadCount = 2,
+                        isExpandedPopup = true,
+                        isVisible = true
+                    ),
+                    isBookmarked = false,
+                    onOpenFullStory = { openedFull = true },
+                    onToggleBookmark = {},
+                    onCopyLink = {},
+                    onShareArticle = {},
+                    onWatchLive = {},
+                    onNextStory = {},
+                    onMinimize = { minimizedPopup = true },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("floating_news_bubble").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("centered_mini_app_popup").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mini_popup_copy_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mini_popup_open_full_btn").performClick()
+        assertTrue(openedFull)
+        composeTestRule.onNodeWithTag("mini_popup_minimize_btn").performClick()
+        assertTrue(minimizedPopup)
     }
 }
 

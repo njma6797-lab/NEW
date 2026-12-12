@@ -314,12 +314,37 @@ fun NewsDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${if (strings.isEnglish) "Permalink: " else "الرابط الثابت: "}${article.permanentLink()}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = NegmSapphire.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onCopyLink(article) }
+                        .testTag("detail_permalink_copy_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = strings.copyLink,
+                            tint = NegmCyanAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "${if (strings.isEnglish) "Permalink (Tap to Copy): " else "الرابط الثابت (اضغط للنسخ): "}${article.permanentLink()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NegmCyanAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
 
             // Action Toolbar: Share (with watermarked image), Copy Link, Save

@@ -80,6 +80,8 @@ class RssWireClient {
     private val arabicVideoFeeds = listOf(
         YouTubeVideoFeedSource("العربية • Al Arabiya", "UCahpxixMCwoANAftn6IxkTg", "ar"),
         YouTubeVideoFeedSource("الحدث • Al Hadath", "UCrj5BGAhtWxDfqbza9T9hqA", "ar"),
+        YouTubeVideoFeedSource("الجزيرة • Al Jazeera", "UCfiwzLy-8yKzIbsmZTzxDgw", "ar"),
+        YouTubeVideoFeedSource("سكاي نيوز عربية", "UCIJXOvggjKtCagMfxvcCzAA", "ar"),
         YouTubeVideoFeedSource("BBC عربي", "UCelk6aHijZq-GJBBB9YpReA", "ar")
     )
 
@@ -89,6 +91,8 @@ class RssWireClient {
         YouTubeVideoFeedSource("DW News", "UCknLrEdhRCp1aegoMqRaCZg", "en"),
         YouTubeVideoFeedSource("Sky News", "UCoMdktPbSTixAyNGwb-UYkQ", "en")
     )
+
+    internal fun allVideoFeedSourcesCount(): Int = arabicVideoFeeds.size + englishVideoFeeds.size
 
     private fun fetchStringWithRetry(url: String, acceptHeader: String): String? {
         repeat(2) { attempt ->
@@ -162,12 +166,12 @@ class RssWireClient {
 
     suspend fun fetchLiveVideoBulletins(
         language: AppLanguage = AppLanguage.AR,
-        maxPerChannel: Int = 8
+        maxPerChannel: Int = 6
     ): List<NewsVideoItem> = withContext(Dispatchers.IO) {
         val feeds = if (language == AppLanguage.EN) {
-            englishVideoFeeds + arabicVideoFeeds.take(1)
+            englishVideoFeeds + arabicVideoFeeds
         } else {
-            arabicVideoFeeds + englishVideoFeeds.take(1)
+            arabicVideoFeeds + englishVideoFeeds
         }
         coroutineScope {
             feeds.map { src ->

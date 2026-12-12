@@ -24,6 +24,7 @@ import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
+import com.example.data.model.PublishPlatform
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
@@ -37,6 +38,8 @@ import com.example.ui.theme.LineSpacingOption
 import com.example.util.DateFormatters
 import com.example.util.ImageWatermarkProcessor
 import com.example.util.NewsNotificationHelper
+import com.example.util.PosterAspectMode
+import com.example.util.PosterStylePreset
 import com.example.util.ProcessedWatermarkResult
 import com.example.util.ShareHelper
 import com.example.worker.NewsSyncScheduler
@@ -58,12 +61,74 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 enum class SearchSortMode(val label: String) {
     LATEST("الأحدث"),
     MOST_VIEWED("الأكثر مشاهدة")
 }
+
+data class WeatherCity(
+    val key: String,
+    val nameAr: String,
+    val nameEn: String,
+    val lat: Double,
+    val lon: Double
+)
+
+val SUPPORTED_WEATHER_CITIES = listOf(
+    WeatherCity("cairo", "القاهرة", "Cairo", 30.0444, 31.2357),
+    WeatherCity("riyadh", "الرياض", "Riyadh", 24.7136, 46.6753),
+    WeatherCity("dubai", "دبي", "Dubai", 25.2048, 55.2708),
+    WeatherCity("amman", "عمّان", "Amman", 31.9454, 35.9284),
+    WeatherCity("beirut", "بيروت", "Beirut", 33.8938, 35.5018),
+    WeatherCity("doha", "الدوحة", "Doha", 25.2854, 51.5310),
+    WeatherCity("casablanca", "الدار البيضاء", "Casablanca", 33.5731, -7.5898),
+    WeatherCity("london", "لندن", "London", 51.5072, -0.1276)
+)
+
+data class WeatherState(
+    val cityKey: String = "cairo",
+    val cityNameAr: String = "القاهرة",
+    val cityNameEn: String = "Cairo",
+    val tempC: Int? = null,
+    val weatherCode: Int = 0,
+    val isLoading: Boolean = false
+) {
+    fun iconEmoji(): String = when (weatherCode) {
+        0 -> "☀️"
+        1, 2 -> "🌤️"
+        3 -> "☁️"
+        45, 48 -> "🌫️"
+        51, 53, 55, 61, 63, 65, 80, 81, 82 -> "🌧️"
+        71, 73, 75 -> "❄️"
+        95, 96, 99 -> "⛈️"
+        else -> "⛅"
+    }
+
+    fun conditionLabel(isEnglish: Boolean): String = when (weatherCode) {
+        0 -> if (isEnglish) "Clear Sky" else "سماء صافية"
+        1, 2 -> if (isEnglish) "Partly Cloudy" else "غائم جزئياً"
+        3 -> if (isEnglish) "Overcast" else "غائم"
+        45, 48 -> if (isEnglish) "Foggy" else "ضبابي"
+        51, 53, 55, 61, 63, 65, 80, 81, 82 -> if (isEnglish) "Rainy" else "أمطار"
+        95, 96, 99 -> if (isEnglish) "Storm" else "عاصفة رعدية"
+        else -> if (isEnglish) "Fair" else "معتدل"
+    }
+}
+
+data class FloatingBubbleState(
+    val article: NewsArticle? = null,
+    val unreadCount: Int = 0,
+    val isExpandedPopup: Boolean = false,
+    val isVisible: Boolean = false,
+    val queueIndex: Int = 0
+)
 
 data class FacebookPostStudioState(
     val article: NewsArticle? = null,
@@ -71,6 +136,9 @@ data class FacebookPostStudioState(
     val captionDraft: String = "",
     val posterFile: File? = null,
     val posterUri: Uri? = null,
+    val aspectMode: PosterAspectMode = PosterAspectMode.FACEBOOK_SQUARE,
+    val stylePreset: PosterStylePreset = PosterStylePreset.BROADCAST_CLASSIC,
+    val targetPlatform: PublishPlatform = PublishPlatform.FACEBOOK,
     val isGenerating: Boolean = false,
     val error: String? = null
 )
@@ -104,6 +172,19 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     private val _facebookPostStudio = MutableStateFlow(FacebookPostStudioState())
     val facebookPostStudio: StateFlow<FacebookPostStudioState> = _facebookPostStudio.asStateFlow()
+
+    private val _weatherState = MutableStateFlow(WeatherState())
+    val weatherState: StateFlow<WeatherState> = _weatherState.asStateFlow()
+
+    private val _floatingBubbleState = MutableStateFlow(FloatingBubbleState())
+    val floatingBubbleState: StateFlow<FloatingBubbleState> = _floatingBubbleState.asStateFlow()
+
+    private val weatherHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .build()
+    }
 
     val isFirebaseConfigured: Boolean
         get() = newsRepository.isFirebaseConfigured
@@ -227,7 +308,120 @@ class NegmMainViewModel @JvmOverloads constructor(
         NewsSyncScheduler.schedulePeriodicSync(getApplication())
         refreshNewsFeed()
         refreshLiveVideos()
+        refreshWeather()
         startFifteenMinuteAutoRefreshLoop()
+        observeBreakingBubbleArrivals()
+    }
+
+    private fun observeBreakingBubbleArrivals() {
+        viewModelScope.launch {
+            publishedNews.collect { list ->
+                if (list.isNotEmpty() && _floatingBubbleState.value.article == null) {
+                    val topStory = list.firstOrNull { it.breaking || it.pinned } ?: list.first()
+                    _floatingBubbleState.value = FloatingBubbleState(
+                        article = topStory,
+                        unreadCount = 1,
+                        isExpandedPopup = false,
+                        isVisible = true,
+                        queueIndex = 0
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectWeatherCity(cityKey: String) {
+        val city = SUPPORTED_WEATHER_CITIES.firstOrNull { it.key == cityKey } ?: return
+        _weatherState.value = _weatherState.value.copy(
+            cityKey = city.key,
+            cityNameAr = city.nameAr,
+            cityNameEn = city.nameEn,
+            isLoading = true
+        )
+        refreshWeather(city.key)
+    }
+
+    fun refreshWeather(cityKey: String = _weatherState.value.cityKey) {
+        val city = SUPPORTED_WEATHER_CITIES.firstOrNull { it.key == cityKey } ?: SUPPORTED_WEATHER_CITIES.first()
+        viewModelScope.launch {
+            _weatherState.value = _weatherState.value.copy(isLoading = true)
+            val fetched = withContext(Dispatchers.IO) {
+                runCatching {
+                    val url = "https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code&timezone=auto"
+                    val req = Request.Builder().url(url).build()
+                    weatherHttpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@runCatching null
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isBlank()) return@runCatching null
+                        val current = JSONObject(body).optJSONObject("current") ?: return@runCatching null
+                        val temp = current.optDouble("temperature_2m", Double.NaN)
+                        val code = current.optInt("weather_code", 0)
+                        if (temp.isNaN()) null else (temp.roundToInt() to code)
+                    }
+                }.getOrNull()
+            }
+            _weatherState.value = _weatherState.value.copy(
+                cityKey = city.key,
+                cityNameAr = city.nameAr,
+                cityNameEn = city.nameEn,
+                tempC = fetched?.first ?: _weatherState.value.tempC,
+                weatherCode = fetched?.second ?: _weatherState.value.weatherCode,
+                isLoading = false
+            )
+        }
+    }
+
+    fun triggerFloatingBubbleForArticle(article: NewsArticle) {
+        val current = _floatingBubbleState.value
+        _floatingBubbleState.value = current.copy(
+            article = article,
+            unreadCount = (current.unreadCount + 1).coerceAtMost(99),
+            isVisible = true
+        )
+    }
+
+    fun openFloatingMiniApp(articleOverride: NewsArticle? = null) {
+        val current = _floatingBubbleState.value
+        val candidate = articleOverride
+            ?: current.article
+            ?: publishedNews.value.firstOrNull { it.breaking || it.pinned }
+            ?: publishedNews.value.firstOrNull()
+        if (candidate != null) {
+            _floatingBubbleState.value = current.copy(
+                article = candidate,
+                unreadCount = 0,
+                isExpandedPopup = true,
+                isVisible = true
+            )
+        }
+    }
+
+    fun minimizeFloatingMiniApp() {
+        _floatingBubbleState.value = _floatingBubbleState.value.copy(
+            isExpandedPopup = false,
+            isVisible = _floatingBubbleState.value.article != null
+        )
+    }
+
+    fun dismissFloatingBubble() {
+        _floatingBubbleState.value = _floatingBubbleState.value.copy(
+            isExpandedPopup = false,
+            isVisible = false,
+            unreadCount = 0
+        )
+    }
+
+    fun cycleFloatingMiniAppNext() {
+        val list = publishedNews.value
+        if (list.isEmpty()) return
+        val nextIdx = (_floatingBubbleState.value.queueIndex + 1) % list.size.coerceAtMost(20)
+        _floatingBubbleState.value = _floatingBubbleState.value.copy(
+            article = list[nextIdx],
+            queueIndex = nextIdx,
+            unreadCount = 0,
+            isExpandedPopup = true,
+            isVisible = true
+        )
     }
 
     private fun startFifteenMinuteAutoRefreshLoop() {
@@ -255,6 +449,7 @@ class NegmMainViewModel @JvmOverloads constructor(
             if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
                 val latest = newsRepository.getLatestPublishedArticleOnce(lang)
                 if (latest != null && latest.id != prefs.lastNotifiedArticleId) {
+                    triggerFloatingBubbleForArticle(latest)
                     if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest, lang)) {
                         preferencesStore.setLastNotifiedArticleId(latest.id)
                     }
@@ -524,16 +719,18 @@ class NegmMainViewModel @JvmOverloads constructor(
                     breaking = true,
                     languageCode = lang.code
                 )
+            val alertArticle = article.copy(breaking = true)
+            triggerFloatingBubbleForArticle(alertArticle)
             val shown = NewsNotificationHelper.showLatestNewsNotification(
                 context = app,
-                article = article.copy(breaking = true),
+                article = alertArticle,
                 language = lang,
                 forceBreakingLabel = true
             )
             _statusMessage.value = if (shown) {
-                if (lang == AppLanguage.EN) "Breaking picture notification sent" else "تم إرسال إشعار خبر عاجل بالصورة"
+                if (lang == AppLanguage.EN) "Breaking notification & floating bubble active" else "تم إرسال الإشعار وتنشيط دائرة الخبر العائمة"
             } else {
-                if (lang == AppLanguage.EN) "Notification blocked by system settings" else "تعذر إرسال الإشعار من إعدادات النظام"
+                if (lang == AppLanguage.EN) "Floating news bubble updated (system alerts blocked)" else "تم تنشيط دائرة الخبر العائمة"
             }
         }
     }
@@ -1045,29 +1242,124 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    // --- OWNER FACEBOOK POST STUDIO ---
-    fun openFacebookPostStudio(article: NewsArticle) {
+    // --- OWNER BROADCAST POSTER, REELS 9:16 & OPTIONAL TIKTOK STUDIO ---
+    fun openFacebookPostStudio(
+        article: NewsArticle,
+        initialAspect: PosterAspectMode = PosterAspectMode.FACEBOOK_SQUARE,
+        initialPlatform: PublishPlatform = PublishPlatform.FACEBOOK
+    ) {
         if (!_session.value.canPublishAsOwner()) {
-            _statusMessage.value = "النشر على فيسبوك متاح للمالك فقط"
+            _statusMessage.value = "النشر عبر استوديو البوسترات متاح للمالك فقط"
             return
         }
         val lang = preferences.value.appLanguage
-        val initialCaption = ShareHelper.buildFacebookPostCaption(article, article.title, lang)
+        val initialCaption = if (initialPlatform == PublishPlatform.TIKTOK) {
+            ShareHelper.buildTikTokPostCaption(article, article.title, lang)
+        } else {
+            ShareHelper.buildFacebookPostCaption(article, article.title, lang)
+        }
+        val defaultStyle = if (article.breaking) PosterStylePreset.BREAKING_CRIMSON else PosterStylePreset.BROADCAST_CLASSIC
         _facebookPostStudio.value = FacebookPostStudioState(
             article = article,
             headlineDraft = article.title,
             captionDraft = initialCaption,
             posterFile = null,
             posterUri = null,
+            aspectMode = initialAspect,
+            stylePreset = defaultStyle,
+            targetPlatform = initialPlatform,
             isGenerating = true,
             error = null
         )
+        renderPosterInternal(article, article.title, initialAspect, defaultStyle, initialPlatform)
+    }
+
+    fun openVideoReelStudio(video: NewsVideoItem) {
+        openFacebookPostStudio(
+            article = video.toArticleStub(),
+            initialAspect = PosterAspectMode.REELS_VERTICAL,
+            initialPlatform = PublishPlatform.TIKTOK
+        )
+    }
+
+    fun regenerateFacebookPoster(newHeadline: String) {
+        val current = _facebookPostStudio.value
+        val article = current.article ?: return
+        val lang = preferences.value.appLanguage
+        val updatedCaption = if (current.targetPlatform == PublishPlatform.TIKTOK) {
+            ShareHelper.buildTikTokPostCaption(article, newHeadline, lang)
+        } else {
+            ShareHelper.buildFacebookPostCaption(article, newHeadline, lang)
+        }
+        _facebookPostStudio.value = current.copy(
+            headlineDraft = newHeadline,
+            captionDraft = updatedCaption,
+            isGenerating = true,
+            error = null
+        )
+        renderPosterInternal(
+            article = article,
+            headline = newHeadline,
+            aspectMode = current.aspectMode,
+            stylePreset = current.stylePreset,
+            platform = current.targetPlatform
+        )
+    }
+
+    fun updatePosterStudioOptions(
+        aspectMode: PosterAspectMode? = null,
+        stylePreset: PosterStylePreset? = null,
+        targetPlatform: PublishPlatform? = null
+    ) {
+        val current = _facebookPostStudio.value
+        val article = current.article ?: return
+        val nextAspect = aspectMode ?: current.aspectMode
+        val nextStyle = stylePreset ?: current.stylePreset
+        val nextPlatform = targetPlatform ?: current.targetPlatform
+        val lang = preferences.value.appLanguage
+        val updatedCaption = if (nextPlatform != current.targetPlatform) {
+            if (nextPlatform == PublishPlatform.TIKTOK) {
+                ShareHelper.buildTikTokPostCaption(article, current.headlineDraft, lang)
+            } else {
+                ShareHelper.buildFacebookPostCaption(article, current.headlineDraft, lang)
+            }
+        } else {
+            current.captionDraft
+        }
+        _facebookPostStudio.value = current.copy(
+            aspectMode = nextAspect,
+            stylePreset = nextStyle,
+            targetPlatform = nextPlatform,
+            captionDraft = updatedCaption,
+            isGenerating = true,
+            error = null
+        )
+        renderPosterInternal(
+            article = article,
+            headline = current.headlineDraft.ifBlank { article.title },
+            aspectMode = nextAspect,
+            stylePreset = nextStyle,
+            platform = nextPlatform
+        )
+    }
+
+    private fun renderPosterInternal(
+        article: NewsArticle,
+        headline: String,
+        aspectMode: PosterAspectMode,
+        stylePreset: PosterStylePreset,
+        platform: PublishPlatform
+    ) {
+        val lang = preferences.value.appLanguage
         viewModelScope.launch {
             val res = ImageWatermarkProcessor.generateBrandedFacebookPoster(
                 context = getApplication(),
                 article = article,
-                headlineOverride = article.title,
-                language = lang
+                headlineOverride = headline,
+                language = lang,
+                aspectMode = aspectMode,
+                stylePreset = stylePreset,
+                targetPlatform = platform
             )
             res.onSuccess { poster ->
                 _facebookPostStudio.value = _facebookPostStudio.value.copy(
@@ -1080,40 +1372,6 @@ class NegmMainViewModel @JvmOverloads constructor(
                 _facebookPostStudio.value = _facebookPostStudio.value.copy(
                     isGenerating = false,
                     error = err.localizedMessage ?: "تعذر تصميم بوستر الخبر"
-                )
-            }
-        }
-    }
-
-    fun regenerateFacebookPoster(newHeadline: String) {
-        val current = _facebookPostStudio.value
-        val article = current.article ?: return
-        val lang = preferences.value.appLanguage
-        val updatedCaption = ShareHelper.buildFacebookPostCaption(article, newHeadline, lang)
-        _facebookPostStudio.value = current.copy(
-            headlineDraft = newHeadline,
-            captionDraft = updatedCaption,
-            isGenerating = true,
-            error = null
-        )
-        viewModelScope.launch {
-            val res = ImageWatermarkProcessor.generateBrandedFacebookPoster(
-                context = getApplication(),
-                article = article,
-                headlineOverride = newHeadline,
-                language = lang
-            )
-            res.onSuccess { poster ->
-                _facebookPostStudio.value = _facebookPostStudio.value.copy(
-                    posterFile = poster.file,
-                    posterUri = poster.uri,
-                    isGenerating = false,
-                    error = null
-                )
-            }.onFailure { err ->
-                _facebookPostStudio.value = _facebookPostStudio.value.copy(
-                    isGenerating = false,
-                    error = err.localizedMessage
                 )
             }
         }

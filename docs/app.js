@@ -247,15 +247,29 @@ const RSS_FEEDS = {
 
 const YOUTUBE_FEEDS = {
   ar: [
-    { name: "العربية • Al Arabiya", id: "UCahpxixMCwoANAftn6IxkTg" },
-    { name: "الحدث • Al Hadath", id: "UCrj5BGAhtWxDfqbza9T9hqA" },
-    { name: "BBC عربي", id: "UCelk6aHijZq-GJBBB9YpReA" }
+    { name: "العربية • Al Arabiya", id: "UCahpxixMCwoANAftn6IxkTg", lang: "ar", isPromo: false },
+    { name: "الحدث • Al Hadath", id: "UCrj5BGAhtWxDfqbza9T9hqA", lang: "ar", isPromo: false },
+    { name: "الجزيرة • Al Jazeera AR", id: "UCfiwzLy-8yKzIbsmZTzxDgw", lang: "ar", isPromo: false },
+    { name: "سكاي نيوز عربية", id: "UCIJXOvggjKtCagMfxvcCzAA", lang: "ar", isPromo: false },
+    { name: "BBC عربي", id: "UCelk6aHijZq-GJBBB9YpReA", lang: "ar", isPromo: false }
   ],
   en: [
-    { name: "Al Jazeera English", id: "UCNye-wNBqNL5ZzHSJj3l8Bg" },
-    { name: "FRANCE 24 English", id: "UCQfwfsi5VrQ8yKZ-UWmAEFg" },
-    { name: "Sky News", id: "UCoMdktPbSTixAyNGwb-UYkQ" }
+    { name: "Al Jazeera English", id: "UCNye-wNBqNL5ZzHSJj3l8Bg", lang: "en", isPromo: false },
+    { name: "FRANCE 24 English", id: "UCQfwfsi5VrQ8yKZ-UWmAEFg", lang: "en", isPromo: false },
+    { name: "DW News", id: "UCknLrEdhRCp1aegoMqRaCZg", lang: "en", isPromo: false },
+    { name: "Sky News UK", id: "UCoMdktPbSTixAyNGwb-UYkQ", lang: "en", isPromo: false }
   ]
+};
+
+const WEATHER_CITIES = {
+  cairo: { ar: "القاهرة", en: "Cairo", lat: 30.0444, lon: 31.2357 },
+  riyadh: { ar: "الرياض", en: "Riyadh", lat: 24.7136, lon: 46.6753 },
+  dubai: { ar: "دبي", en: "Dubai", lat: 25.2048, lon: 55.2708 },
+  amman: { ar: "عمّان", en: "Amman", lat: 31.9454, lon: 35.9284 },
+  beirut: { ar: "بيروت", en: "Beirut", lat: 33.8938, lon: 35.5018 },
+  doha: { ar: "الدوحة", en: "Doha", lat: 25.2854, lon: 51.531 },
+  casablanca: { ar: "الدار البيضاء", en: "Casablanca", lat: 33.5731, lon: -7.5898 },
+  london: { ar: "لندن", en: "London", lat: 51.5072, lon: -0.1276 }
 };
 
 // --- STATE ---
@@ -263,6 +277,7 @@ const state = {
   lang: localStorage.getItem("negm_lang") || "ar",
   theme: localStorage.getItem("negm_theme") || "dark",
   fontScale: Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Number(localStorage.getItem("negm_font_scale")) || 1)),
+  weatherCity: localStorage.getItem("negm_weather_city") || "cairo",
   pushEnabled: localStorage.getItem("negm_push_enabled") === "1",
   noApp: localStorage.getItem("negm_no_app") === "1",
   installDismissed: localStorage.getItem("negm_install_dismissed") === "1",
@@ -272,6 +287,11 @@ const state = {
   activeTab: "home",
   activeCategory: "all",
   sourceFilter: "all",
+  videoFilter: "all",
+  reelsMode: true,
+  posterFormat: "square",
+  posterStyle: "classic",
+  posterPlatform: "facebook",
   searchQuery: "",
   user: null,
   isPrimaryOwner: false,
@@ -287,6 +307,9 @@ const state = {
   activeVideoId: "",
   openArticle: null,
   fbPosterArticle: null,
+  miniPopupArticle: null,
+  miniPopupIndex: 0,
+  bubbleAlertCount: 1,
   pendingDeepNewsId: "",
   pendingDeepVideoId: "",
   wireLoadedOnce: false,
@@ -461,9 +484,81 @@ async function dispatchBrowserNotification({ title, body, newsId, image }) {
   } catch (_) {}
 }
 
+function weatherIconFromWmo(code) {
+  const c = Number(code);
+  if (c === 0) return "☀️";
+  if (c <= 3) return "⛅";
+  if (c <= 48) return "🌫️";
+  if (c <= 67) return "🌧️";
+  if (c <= 77) return "❄️";
+  if (c <= 82) return "🌦️";
+  return "⛈️";
+}
+
+async function fetchLiveWeather(force = false) {
+  const city = WEATHER_CITIES[state.weatherCity] || WEATHER_CITIES.cairo;
+  const select = $("weatherCitySelect");
+  if (select) select.value = state.weatherCity;
+  const cacheKey = `negm_weather_cache_${state.weatherCity}`;
+  try {
+    if (!force) {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (cached && Date.now() - cached.ts < 15 * 60 * 1000) {
+        $("weatherTemp").textContent = `${Math.round(cached.temp)}°C`;
+        $("weatherIcon").textContent = weatherIconFromWmo(cached.code);
+        return;
+      }
+    }
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code&timezone=auto`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    if (!res.ok) return;
+    const data = await res.json();
+    const temp = data?.current?.temperature_2m;
+    const code = data?.current?.weather_code ?? 0;
+    if (typeof temp === "number") {
+      $("weatherTemp").textContent = `${Math.round(temp)}°C`;
+      $("weatherIcon").textContent = weatherIconFromWmo(code);
+      localStorage.setItem(cacheKey, JSON.stringify({ temp, code, ts: Date.now() }));
+    }
+  } catch (_) {}
+}
+
+function updateFloatingBubbleBadge() {
+  const badge = $("floatingBubbleBadge");
+  if (!badge) return;
+  badge.textContent = String(Math.max(1, state.bubbleAlertCount));
+}
+
+function openMiniAppPopup(articleOverride = null) {
+  const candidates = getAllDisplayArticles();
+  const target =
+    articleOverride ||
+    candidates.find((a) => a.breaking) ||
+    candidates[state.miniPopupIndex % Math.max(1, candidates.length)] ||
+    null;
+  if (!target) {
+    showToast(state.lang === "en" ? "Loading breaking stories..." : "جاري جلب أحدث الأخبار العاجلة...");
+    return;
+  }
+  state.miniPopupArticle = target;
+  state.bubbleAlertCount = 0;
+  $("floatingBubbleBadge").textContent = "•";
+  $("miniPopupCategory").textContent = target.breaking
+    ? (state.lang === "en" ? "BREAKING • LIVE" : "عاجل • بث حي")
+    : getCategoryLabel(target.categoryId, target.categoryName);
+  $("miniPopupImg").src = target.imageUrl || "./assets/studio.jpg";
+  $("miniPopupTitle").textContent = target.title;
+  $("miniPopupSummary").textContent = target.summary || (target.content || "").slice(0, 180) || target.sourceName || "";
+  $("miniAppPopup").classList.remove("hidden");
+}
+
 function handleIncomingBreakingAlert(key, payload) {
   if (!key || state.seenBreakingKeys.has(key)) return;
   state.seenBreakingKeys.add(key);
+  state.bubbleAlertCount += 1;
+  updateFloatingBubbleBadge();
+  const art = payload.newsId ? findArticleById(payload.newsId) : null;
+  if (art) state.miniPopupArticle = art;
   showToast(`⚡ ${payload.title}`);
   dispatchBrowserNotification({
     title: state.lang === "en" ? `BREAKING • NEGM NEWS` : `عاجل • نجم نيوز`,
@@ -1038,9 +1133,9 @@ async function fetchLiveWireFeeds() {
   }
 }
 
-// --- YOUTUBE VIDEO BULLETINS LOADER ---
+// --- YOUTUBE VIDEO BULLETINS & PROMO REELS LOADER ---
 async function fetchVideoBulletins() {
-  const feeds = state.lang === "en" ? YOUTUBE_FEEDS.en : YOUTUBE_FEEDS.ar;
+  const feeds = [...YOUTUBE_FEEDS.ar, ...YOUTUBE_FEEDS.en];
   const parser = new DOMParser();
   const batches = await Promise.all(
     feeds.map(async (src) => {
@@ -1052,10 +1147,14 @@ async function fetchVideoBulletins() {
           const videoId = entry.getElementsByTagName("yt:videoId")[0]?.textContent || "";
           const title = entry.querySelector("title")?.textContent || "";
           const published = Date.parse(entry.querySelector("published")?.textContent || "") || Date.now();
+          const lower = title.toLowerCase();
+          const isPromo = /برومو|تغطية|إعلان|عاجل|شاهد|لحظة|تقرير|promo|watch|breaking|special|reel|shorts/i.test(lower);
           return {
             videoId,
             title,
             channelName: src.name,
+            lang: src.lang || "ar",
+            isPromo,
             publishedMs: published,
             thumb: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : "./assets/studio.jpg"
           };
@@ -1065,7 +1164,11 @@ async function fetchVideoBulletins() {
       }
     })
   );
-  state.videoBulletins = batches.flat().filter((v) => v.videoId).sort((a, b) => b.publishedMs - a.publishedMs);
+  const seenVid = new Set();
+  state.videoBulletins = batches
+    .flat()
+    .filter((v) => v.videoId && !seenVid.has(v.videoId) && seenVid.add(v.videoId))
+    .sort((a, b) => b.publishedMs - a.publishedMs);
   renderVideoBulletins();
   if (state.pendingDeepVideoId) {
     const vid = state.pendingDeepVideoId;
@@ -1087,11 +1190,24 @@ function playVideoBulletin(videoId, titleOverride) {
 function renderVideoBulletins() {
   const grid = $("videosGrid");
   if (!grid) return;
-  if (!state.videoBulletins.length) {
-    grid.innerHTML = `<div class="empty-card"><p>جاري تحميل نشرات الفيديو والتقارير المصورة...</p></div>`;
+  grid.classList.toggle("reels-mode", Boolean(state.reelsMode));
+  const toggleBtn = $("toggleReelsLayoutBtn");
+  if (toggleBtn) {
+    toggleBtn.textContent = state.reelsMode
+      ? (state.lang === "en" ? "Grid 16:9 View" : "عرض شبكي 16:9")
+      : (state.lang === "en" ? "Reels 9:16 Mode" : "وضع ريلز 9:16");
+  }
+
+  let items = state.videoBulletins;
+  if (state.videoFilter === "ar") items = items.filter((v) => v.lang === "ar");
+  else if (state.videoFilter === "en") items = items.filter((v) => v.lang === "en");
+  else if (state.videoFilter === "promo") items = items.filter((v) => v.isPromo);
+
+  if (!items.length) {
+    grid.innerHTML = `<div class="empty-card"><p>${state.lang === "en" ? "Loading multi-network newsreels..." : "جاري تحميل ريلز ونشرات الفيديو من كل القنوات الإخبارية..."}</p></div>`;
     return;
   }
-  grid.innerHTML = state.videoBulletins
+  grid.innerHTML = items
     .map((v) => {
       const vidHref = buildVideoUrl(v.videoId);
       return `
@@ -1099,6 +1215,7 @@ function renderVideoBulletins() {
         <a class="card-media" href="${escapeHtml(vidHref)}" data-play-video="${escapeHtml(v.videoId)}" data-video-title="${escapeHtml(v.title)}">
           <img class="cover" loading="lazy" src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" />
           <img class="img-watermark-badge" src="./assets/logo.png" alt="NEGM NEWS" />
+          <span class="reels-play-pill">▶ ${v.isPromo ? (state.lang === "en" ? "Promo Reel" : "برومو • ريلز") : (state.lang === "en" ? "Reel" : "فيديو")}</span>
         </a>
         <div class="card-body">
           <div class="card-top-row">
@@ -1109,7 +1226,7 @@ function renderVideoBulletins() {
             <h3 class="card-title">${escapeHtml(v.title)}</h3>
           </a>
           <div class="card-footer">
-            <span class="journalist-mini">${escapeHtml(v.channelName)}</span>
+            <button class="btn-reel-sm" data-reel-poster-vid="${escapeHtml(v.videoId)}" type="button">بوستر ريلز 9:16</button>
             <div class="card-actions">
               <button class="icon-btn" data-copy-video-id="${escapeHtml(v.videoId)}" type="button" title="${state.lang === "en" ? "Copy video link" : "نسخ رابط الفيديو"}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
@@ -1350,14 +1467,29 @@ function renderBookmarks() {
   grid.innerHTML = list.map((b) => renderArticleCardHtml({ ...b, id: b.id || b.newsId })).join("");
 }
 
-// --- FACEBOOK VIRAL POST STUDIO ---
-function buildViralCaption(art) {
-  const shareUrl = buildArticleUrl(art.id);
-  const summary = (art.summary || art.content || "").trim().slice(0, 220);
+// --- BROADCAST FACEBOOK, REELS 9:16 & TIKTOK STUDIO ---
+function buildViralCaption(art, platform = state.posterPlatform) {
+  const shareUrl = art.customShareUrl || buildArticleUrl(art.id);
+  const summary = (art.summary || art.content || "").trim().slice(0, 200);
   const catTag = "#" + getCategoryLabel(art.categoryId, art.categoryName).replace(/\s+/g, "_");
+  if (platform === "tiktok") {
+    const tikTags = [
+      "#نجم_نيوز",
+      "#NEGM_NEWS",
+      "#تيك_توك",
+      "#اكسبلور",
+      "#اكسبلورexplore",
+      "#fyp",
+      "#عاجل",
+      "#أخبار_اليوم",
+      catTag
+    ].join(" ");
+    return `${art.breaking ? "🔴 عاجل | " : "🎬 "}${art.title}\n\n${summary ? summary + "\n\n" : ""}تابع التفاصيل والرابط الكامل:\n${shareUrl}\n\n${tikTags}`;
+  }
   const viralTags = [
     "#نجم_نيوز",
     "#NEGM_NEWS",
+    "#N3gmNews",
     catTag,
     art.breaking ? "#عاجل" : "#أخبار_اليوم",
     "#ترند",
@@ -1369,11 +1501,34 @@ function buildViralCaption(art) {
   return `${art.breaking ? "🔴 عاجل | " : "📰 "}${art.title}\n\n${summary ? summary + "\n\n" : ""}📌 التفاصيل الكاملة عبر نجم نيوز:\n${shareUrl}\n\nتابعونا على فيسبوك: ${OFFICIAL_FB_URL}\n\n${viralTags}`;
 }
 
-async function openFacebookStudio(art) {
+function syncStudioControlsUI() {
+  document.querySelectorAll("[data-poster-format]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-poster-format") === state.posterFormat);
+  });
+  document.querySelectorAll("[data-poster-style]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-poster-style") === state.posterStyle);
+  });
+  document.querySelectorAll("[data-poster-platform]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-poster-platform") === state.posterPlatform);
+  });
+  const isTikTok = state.posterPlatform === "tiktok";
+  $("openFbComposerBtn")?.classList.toggle("hidden", isTikTok);
+  $("publishTikTokWebBtn")?.classList.toggle("hidden", !isTikTok);
+  if ($("studioCaptionLabel")) {
+    $("studioCaptionLabel").textContent = isTikTok
+      ? "وصف الريلز / تيك توك بالهاشتاجات الجاهزة:"
+      : "نص المنشور بالهاشتاجات الفيروسية الجاهزة:";
+  }
+}
+
+async function openFacebookStudio(art, { formatOverride, platformOverride } = {}) {
+  if (formatOverride) state.posterFormat = formatOverride;
+  if (platformOverride) state.posterPlatform = platformOverride;
   state.fbPosterArticle = art;
-  $("fbCaptionTextarea").value = buildViralCaption(art);
+  syncStudioControlsUI();
+  $("fbCaptionTextarea").value = buildViralCaption(art, state.posterPlatform);
   $("fbModal").classList.remove("hidden");
-  await drawBrandedFacebookPoster($("fbPosterCanvas"), art);
+  await drawBrandedFacebookPoster($("fbPosterCanvas"), art, state.posterFormat, state.posterStyle);
 }
 
 function loadImageSafe(src) {
@@ -1386,14 +1541,25 @@ function loadImageSafe(src) {
   });
 }
 
-async function drawBrandedFacebookPoster(canvas, art) {
+async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePreset = "classic") {
+  const isReels = format === "reels";
+  canvas.width = 1080;
+  canvas.height = isReels ? 1920 : 1080;
   const ctx = canvas.getContext("2d");
   const W = canvas.width;
   const H = canvas.height;
-  ctx.fillStyle = "#080c14";
+
+  // Broadcast color palettes by frame style
+  const palette = stylePreset === "crimson"
+    ? { accentA: "#ef4444", accentB: "#f59e0b", frame: "#ef4444", topBar: ["#991b1b", "#e11d48", "#f59e0b"] }
+    : stylePreset === "gold"
+    ? { accentA: "#f59e0b", accentB: "#38bdf8", frame: "#fbbf24", topBar: ["#f59e0b", "#d97706", "#0ea5e9"] }
+    : { accentA: "#0ea5e9", accentB: "#e11d48", frame: "#0ea5e9", topBar: ["#0ea5e9", "#2563eb", "#e11d48"] };
+
+  ctx.fillStyle = "#060911";
   ctx.fillRect(0, 0, W, H);
 
-  const coverImg = await loadImageSafe(art.imageUrl || "./assets/studio.jpg") || await loadImageSafe("./assets/studio.jpg");
+  const coverImg = (await loadImageSafe(art.imageUrl || "./assets/studio.jpg")) || (await loadImageSafe("./assets/studio.jpg"));
   if (coverImg) {
     const scale = Math.max(W / coverImg.width, H / coverImg.height);
     const dw = coverImg.width * scale;
@@ -1401,57 +1567,154 @@ async function drawBrandedFacebookPoster(canvas, art) {
     ctx.drawImage(coverImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
   }
 
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, "rgba(8,12,20,0.35)");
-  grad.addColorStop(0.5, "rgba(8,12,20,0.55)");
-  grad.addColorStop(1, "rgba(8,12,20,0.95)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
+  // Studio Vignette + Multi-Stop Editorial Scrims
+  const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.28);
+  topGrad.addColorStop(0, "rgba(6, 9, 17, 0.92)");
+  topGrad.addColorStop(1, "rgba(6, 9, 17, 0)");
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, W, H * 0.28);
 
+  const botGrad = ctx.createLinearGradient(0, H * (isReels ? 0.42 : 0.34), 0, H);
+  botGrad.addColorStop(0, "rgba(6, 9, 17, 0)");
+  botGrad.addColorStop(0.38, "rgba(6, 9, 17, 0.78)");
+  botGrad.addColorStop(1, "rgba(6, 9, 17, 0.98)");
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, H * (isReels ? 0.42 : 0.34), W, H);
+
+  // Subtle Broadcast Grid Lines in Lower Studio Chyron
   ctx.save();
-  ctx.strokeStyle = "#0ea5e9";
-  ctx.lineWidth = 7;
+  ctx.strokeStyle = "rgba(255,255,255,0.04)";
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < W; gx += 72) {
+    ctx.beginPath();
+    ctx.moveTo(gx, H * 0.56);
+    ctx.lineTo(gx, H);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Dual Glowing Broadcast Curves (الأقواس الإخبارية)
+  ctx.save();
+  ctx.shadowColor = palette.accentA;
+  ctx.shadowBlur = 18;
+  ctx.strokeStyle = palette.accentA;
+  ctx.lineWidth = isReels ? 10 : 8;
   ctx.beginPath();
-  ctx.moveTo(0, H * 0.72);
-  ctx.bezierCurveTo(W * 0.3, H * 0.54, W * 0.68, H * 0.88, W, H * 0.68);
+  ctx.moveTo(-30, isReels ? 260 : 185);
+  ctx.quadraticCurveTo(W * 0.5, isReels ? 165 : 112, W + 30, isReels ? 280 : 205);
   ctx.stroke();
 
-  ctx.strokeStyle = "#d9261c";
-  ctx.lineWidth = 5;
+  ctx.shadowColor = palette.accentB;
+  ctx.shadowBlur = 22;
+  ctx.strokeStyle = palette.accentB;
+  ctx.lineWidth = isReels ? 12 : 9;
+  const arcY = H * (isReels ? 0.62 : 0.54);
   ctx.beginPath();
-  ctx.moveTo(0, H * 0.76);
-  ctx.bezierCurveTo(W * 0.34, H * 0.58, W * 0.72, H * 0.92, W, H * 0.73);
+  ctx.moveTo(-30, arcY + 42);
+  ctx.bezierCurveTo(W * 0.3, arcY - 65, W * 0.72, arcY + 95, W + 30, arcY - 22);
   ctx.stroke();
   ctx.restore();
 
+  // Top Tri-Color Studio Ribbon + Inner Metallic Frame
+  const topBarGrad = ctx.createLinearGradient(0, 0, W, 0);
+  topBarGrad.addColorStop(0, palette.topBar[0]);
+  topBarGrad.addColorStop(0.5, palette.topBar[1]);
+  topBarGrad.addColorStop(1, palette.topBar[2]);
+  ctx.fillStyle = topBarGrad;
+  ctx.fillRect(0, 0, W, 16);
+
+  ctx.save();
+  ctx.strokeStyle = palette.frame;
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(22, 26, W - 44, H - 52, 34);
+  ctx.stroke();
+  ctx.restore();
+
+  // Brand Lockup Top-Left
+  const pad = 52;
   const logoImg = await loadImageSafe("./assets/logo.png");
   if (logoImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(W - 124, 28, 92, 92, 16);
+    ctx.roundRect(pad, 48, 96, 96, 20);
     ctx.clip();
-    ctx.drawImage(logoImg, W - 124, 28, 92, 92);
+    ctx.drawImage(logoImg, pad, 48, 96, 96);
     ctx.restore();
+    ctx.strokeStyle = palette.accentA;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(pad, 48, 96, 96, 20);
+    ctx.stroke();
   }
 
-  const badgeText = art.breaking ? "عاجل • NEGM NEWS" : getCategoryLabel(art.categoryId, art.categoryName);
-  ctx.fillStyle = art.breaking ? "#d9261c" : "#0ea5e9";
-  ctx.beginPath();
-  ctx.roundRect(36, 36, 260, 44, 18);
-  ctx.fill();
+  ctx.textAlign = "left";
   ctx.fillStyle = "#ffffff";
-  ctx.font = "800 20px Cairo, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(badgeText, 166, 65);
+  ctx.font = "900 36px Cairo, sans-serif";
+  ctx.fillText("NEGM NEWS", pad + 114, 90);
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "700 22px Cairo, sans-serif";
+  ctx.fillText("نجم نيوز • @N3gmNews", pad + 114, 126);
 
+  // Category / Breaking Pill Top-Right
+  const badgeText = art.breaking ? "عاجل • BREAKING" : getCategoryLabel(art.categoryId, art.categoryName);
+  ctx.font = "800 26px Cairo, sans-serif";
+  const badgeW = Math.min(430, Math.max(230, ctx.measureText(badgeText).width + 64));
+  ctx.fillStyle = art.breaking || stylePreset === "crimson" ? "#d9261c" : "rgba(15, 23, 42, 0.9)";
+  ctx.beginPath();
+  ctx.roundRect(W - pad - badgeW, 56, badgeW, 58, 28);
+  ctx.fill();
+  ctx.strokeStyle = "#fbbf24";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.fillText(badgeText, W - pad - badgeW / 2, 94);
+
+  // Lower-Third Headline Chyron Card
+  const chyronH = isReels ? 470 : 340;
+  const chyronTop = H - chyronH - 96;
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 14, 26, 0.84)";
+  ctx.beginPath();
+  ctx.roundRect(pad - 12, chyronTop, W - (pad - 12) * 2, chyronH, 26);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  // Vertical Crimson/Gold Studio Bar
+  ctx.fillStyle = palette.accentB;
+  ctx.beginPath();
+  ctx.roundRect(W - pad - 18, chyronTop + 26, 10, chyronH - 52, 5);
+  ctx.fill();
+
+  // Headline Text RTL
+  ctx.save();
+  ctx.direction = "rtl";
   ctx.textAlign = "right";
   ctx.fillStyle = "#ffffff";
-  ctx.font = "900 34px Cairo, sans-serif";
-  wrapCanvasText(ctx, art.title, W - 44, H - 155, W - 88, 46, 2);
+  const titleLen = (art.title || "").length;
+  const fontSize = isReels ? (titleLen > 110 ? 50 : 58) : (titleLen > 110 ? 42 : 50);
+  ctx.font = `900 ${fontSize}px Cairo, sans-serif`;
+  ctx.shadowColor = "rgba(0,0,0,0.85)";
+  ctx.shadowBlur = 10;
+  wrapCanvasText(ctx, art.title, W - pad - 42, chyronTop + (isReels ? 88 : 74), W - pad * 2 - 58, fontSize * 1.32, isReels ? 5 : 4);
+  ctx.restore();
 
-  ctx.fillStyle = "#f59e0b";
-  ctx.font = "700 20px Cairo, sans-serif";
-  ctx.fillText("fb.com/N3gmNews  •  negmnews.duckdns.org", W - 44, H - 36);
+  // Footer Studio Bar
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(pad, H - 82, W - pad * 2, 2);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "700 24px Cairo, sans-serif";
+  ctx.fillText(`✓ ${art.authorName || VERIFIED_JOURNALIST} • ${art.sourceName || "نجم نيوز"}`, pad, H - 40);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "800 24px Cairo, sans-serif";
+  ctx.fillText(isReels ? "TikTok • Reels • N3gmNews" : "fb.com/N3gmNews • negmnews.duckdns.org", W - pad, H - 40);
 }
 
 function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
@@ -1466,7 +1729,8 @@ function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
       y += lineHeight;
       lineCount++;
       if (lineCount >= maxLines - 1) {
-        ctx.fillText((line + words.slice(i + 1).join(" ")).slice(0, 65), x, y);
+        const rest = (line + words.slice(i + 1).join(" ")).trim();
+        ctx.fillText(rest.length > 52 ? rest.slice(0, 50) + "..." : rest, x, y);
         return;
       }
     } else {
@@ -2017,6 +2281,69 @@ function initEvents() {
   });
 
   $("refreshVideosBtn").addEventListener("click", fetchVideoBulletins);
+  $("toggleReelsLayoutBtn")?.addEventListener("click", () => {
+    state.reelsMode = !state.reelsMode;
+    renderVideoBulletins();
+  });
+  $("makeVideoReelPosterBtn")?.addEventListener("click", () => {
+    const v = state.videoBulletins.find((item) => item.videoId === state.activeVideoId);
+    if (!v) return;
+    openFacebookStudio(
+      {
+        id: v.videoId,
+        title: v.title,
+        summary: `${v.channelName} • ريلز إخباري من نجم نيوز`,
+        content: "",
+        categoryId: "breaking",
+        categoryName: v.channelName,
+        sourceName: v.channelName,
+        imageUrl: v.thumb,
+        customShareUrl: buildVideoUrl(v.videoId),
+        breaking: true
+      },
+      { formatOverride: "reels", platformOverride: "tiktok" }
+    );
+  });
+
+  document.querySelectorAll("[data-video-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.videoFilter = btn.getAttribute("data-video-filter") || "all";
+      document.querySelectorAll("[data-video-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderVideoBulletins();
+    });
+  });
+
+  $("weatherCitySelect")?.addEventListener("change", (e) => {
+    state.weatherCity = e.target.value || "cairo";
+    localStorage.setItem("negm_weather_city", state.weatherCity);
+    fetchLiveWeather(true);
+  });
+
+  $("floatingNewsBubble")?.addEventListener("click", () => openMiniAppPopup());
+  $("openBubbleFromLiveBtn")?.addEventListener("click", () => openMiniAppPopup());
+  $("closeMiniPopupBtn")?.addEventListener("click", () => $("miniAppPopup").classList.add("hidden"));
+  $("miniAppPopup")?.addEventListener("click", (e) => {
+    if (e.target === $("miniAppPopup")) $("miniAppPopup").classList.add("hidden");
+  });
+  $("miniPopupNextBtn")?.addEventListener("click", () => {
+    state.miniPopupIndex += 1;
+    openMiniAppPopup();
+  });
+  $("miniPopupOpenFullBtn")?.addEventListener("click", () => {
+    const target = state.miniPopupArticle;
+    $("miniAppPopup").classList.add("hidden");
+    if (target) openArticleModal(target.id);
+  });
+  $("miniPopupCopyBtn")?.addEventListener("click", () => {
+    if (!state.miniPopupArticle) return;
+    copyTextWithFeedback(buildArticleUrl(state.miniPopupArticle.id), "تم نسخ رابط الخبر.", "Article link copied.");
+  });
+  $("miniPopupWatchLiveBtn")?.addEventListener("click", () => {
+    $("miniAppPopup").classList.add("hidden");
+    switchTab("live");
+  });
+
   $("closeVideoPlayerBtn").addEventListener("click", () => {
     $("videoBulletinIframe").src = "about:blank";
     $("videoPlayerWrap").classList.add("hidden");
@@ -2045,6 +2372,32 @@ function initEvents() {
 
   document.body.addEventListener("click", (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
+
+    const reelPosterBtn = e.target.closest("[data-reel-poster-vid]");
+    if (reelPosterBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const vid = reelPosterBtn.getAttribute("data-reel-poster-vid");
+      const v = state.videoBulletins.find((item) => item.videoId === vid);
+      if (v) {
+        openFacebookStudio(
+          {
+            id: v.videoId,
+            title: v.title,
+            summary: `${v.channelName} • ريلز إخباري من نجم نيوز`,
+            content: "",
+            categoryId: "breaking",
+            categoryName: v.channelName,
+            sourceName: v.channelName,
+            imageUrl: v.thumb,
+            customShareUrl: buildVideoUrl(v.videoId),
+            breaking: true
+          },
+          { formatOverride: "reels", platformOverride: "tiktok" }
+        );
+      }
+      return;
+    }
 
     const copyNewsBtn = e.target.closest("[data-copy-news-id]");
     if (copyNewsBtn) {
@@ -2182,6 +2535,12 @@ function initEvents() {
     copyTextWithFeedback(buildArticleUrl(state.openArticle.id), "تم نسخ رابط الخبر.", "Article link copied.");
   });
 
+  $("modalPermalinkAnchor")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (!state.openArticle) return;
+    copyTextWithFeedback(buildArticleUrl(state.openArticle.id), "تم نسخ رابط الخبر.", "Article link copied.");
+  });
+
   $("modalShareBtn").addEventListener("click", async () => {
     if (!state.openArticle) return;
     const shareUrl = buildArticleUrl(state.openArticle.id);
@@ -2236,14 +2595,53 @@ function initEvents() {
 
   $("closeFbModalBtn").addEventListener("click", () => $("fbModal").classList.add("hidden"));
   $("copyFbCaptionBtn").addEventListener("click", async () => {
-    await navigator.clipboard.writeText($("fbCaptionTextarea").value);
-    showToast("تم نسخ النص والهاشتاجات!");
+    await copyTextWithFeedback($("fbCaptionTextarea").value, "تم نسخ النص والهاشتاجات!", "Caption & hashtags copied!");
   });
   $("downloadFbPosterBtn").addEventListener("click", () => {
     const link = document.createElement("a");
-    link.download = `negm-news-poster-${Date.now()}.png`;
+    link.download = `negm-news-${state.posterFormat}-${Date.now()}.png`;
     link.href = $("fbPosterCanvas").toDataURL("image/png");
     link.click();
+    showToast(state.lang === "en" ? "HD Poster downloaded." : "تم تحميل البوستر بجودة عالية HD.");
+  });
+
+  document.querySelectorAll("[data-poster-format]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      state.posterFormat = btn.getAttribute("data-poster-format") || "square";
+      syncStudioControlsUI();
+      if (state.fbPosterArticle) {
+        await drawBrandedFacebookPoster($("fbPosterCanvas"), state.fbPosterArticle, state.posterFormat, state.posterStyle);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-poster-style]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      state.posterStyle = btn.getAttribute("data-poster-style") || "classic";
+      syncStudioControlsUI();
+      if (state.fbPosterArticle) {
+        await drawBrandedFacebookPoster($("fbPosterCanvas"), state.fbPosterArticle, state.posterFormat, state.posterStyle);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-poster-platform]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.posterPlatform = btn.getAttribute("data-poster-platform") || "facebook";
+      syncStudioControlsUI();
+      if (state.fbPosterArticle) {
+        $("fbCaptionTextarea").value = buildViralCaption(state.fbPosterArticle, state.posterPlatform);
+      }
+    });
+  });
+
+  $("publishTikTokWebBtn")?.addEventListener("click", async () => {
+    await copyTextWithFeedback($("fbCaptionTextarea").value, "تم نسخ وصف تيك توك وتحميل البوستر.", "TikTok caption copied & poster downloaded.");
+    const link = document.createElement("a");
+    link.download = `negm-tiktok-${Date.now()}.png`;
+    link.href = $("fbPosterCanvas").toDataURL("image/png");
+    link.click();
+    window.open("https://www.tiktok.com/upload", "_blank", "noopener,noreferrer");
   });
 
   $("contactForm").addEventListener("submit", async (e) => {
@@ -2485,6 +2883,7 @@ if (!redirectedToApp) {
   else if (hasWebFallbackFlag) syncBrowserUrl();
 
   initServiceWorkerAndPush();
+  fetchLiveWeather();
   startPublicListeners();
   fetchLiveWireFeeds();
   onAuthStateChanged(auth, handleAuthChange);

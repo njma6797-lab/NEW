@@ -1800,6 +1800,20 @@ html[data-theme="light"] .app-install-banner {
   .hero-overlay-body {
     padding: 16px;
   }
+  .weather-pill {
+    padding: 2px 6px;
+    gap: 4px;
+  }
+  .weather-city-select {
+    max-width: 72px;
+    font-size: 0.68rem;
+  }
+  .floating-news-bubble {
+    width: 54px;
+    height: 54px;
+    bottom: 16px;
+    inset-inline-start: 14px;
+  }
 }
 
 @media (max-width: 440px) {
@@ -1808,3 +1822,283 @@ html[data-theme="light"] .app-install-banner {
     display: none;
   }
 }
+
+/* Live Header Weather Pill */
+.weather-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(14, 165, 233, 0.42);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  color: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.weather-icon {
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.weather-temp {
+  font-weight: 900;
+  color: #38bdf8;
+  direction: ltr;
+}
+
+.weather-city-select {
+  background: transparent;
+  color: #f8fafc;
+  border: none;
+  padding: 0 2px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  width: auto;
+  outline: none;
+  cursor: pointer;
+}
+
+.weather-city-select option {
+  background: #0f1624;
+  color: #f8fafc;
+}
+
+/* Reels 9:16 Showcase & Video Actions */
+.news-grid.reels-mode {
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+}
+
+.news-grid.reels-mode .card-media {
+  aspect-ratio: 9 / 16;
+}
+
+.reels-play-pill {
+  position: absolute;
+  bottom: 10px;
+  inset-inline-start: 10px;
+  background: rgba(217, 38, 28, 0.92);
+  color: #fff;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-reel-sm {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Studio Format, Frame Presets & TikTok */
+.studio-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.studio-pill-group,
+.studio-platform-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studio-platform-tabs {
+  margin-bottom: 10px;
+}
+
+.studio-canvas-frame {
+  display: flex;
+  justify-content: center;
+  background: #060911;
+  border-radius: 12px;
+  padding: 8px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+}
+
+.studio-canvas-frame .fb-poster-canvas {
+  max-height: 380px;
+  width: auto;
+  max-width: 100%;
+  margin-bottom: 0;
+}
+
+.btn-tiktok {
+  border-radius: 8px;
+  padding: 9px 15px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  border: 1px solid rgba(37, 244, 238, 0.6);
+  background: linear-gradient(135deg, #111827, #090d16);
+  color: #25f4ee;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Messenger-Style Floating News Bubble & Centered Mini-App Popup */
+.floating-news-bubble {
+  position: fixed;
+  bottom: 24px;
+  inset-inline-start: 20px;
+  z-index: 65;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  padding: 3px;
+  border: 2.5px solid var(--coral);
+  background: #0b1220;
+  box-shadow: 0 10px 28px rgba(217, 38, 28, 0.48), 0 0 0 0 rgba(14, 165, 233, 0.65);
+  animation: bubblePulse 2.4s infinite;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.floating-news-bubble img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.floating-bubble-badge {
+  position: absolute;
+  top: -4px;
+  inset-inline-end: -4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--coral);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 900;
+  border: 2px solid #090d16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@keyframes bubblePulse {
+  0% { box-shadow: 0 10px 26px rgba(217, 38, 28, 0.45), 0 0 0 0 rgba(14, 165, 233, 0.65); }
+  70% { box-shadow: 0 10px 26px rgba(217, 38, 28, 0.45), 0 0 0 11px rgba(14, 165, 233, 0); }
+  100% { box-shadow: 0 10px 26px rgba(217, 38, 28, 0.45), 0 0 0 0 rgba(14, 165, 233, 0); }
+}
+
+.mini-app-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(2, 6, 23, 0.68);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.mini-app-card {
+  width: min(440px, 100%);
+  background: var(--surface);
+  border: 1.5px solid var(--coral);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+}
+
+.mini-app-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg, rgba(217, 38, 28, 0.16), rgba(14, 165, 233, 0.1));
+}
+
+.mini-app-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.mini-app-brand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.mini-app-brand strong {
+  display: block;
+  font-size: 0.84rem;
+}
+
+.mini-popup-cat {
+  display: inline-block;
+  font-size: 0.72rem;
+  color: var(--cyan);
+  font-weight: 800;
+}
+
+.mini-app-media {
+  height: 190px;
+  background: #060911;
+}
+
+.mini-app-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mini-app-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mini-app-body h3 {
+  margin: 0;
+  font-size: calc(1rem * var(--article-font-scale, 1));
+  line-height: 1.4;
+}
+
+.mini-app-body p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: calc(0.84rem * var(--article-font-scale, 1));
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mini-app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+

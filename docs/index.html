@@ -31,10 +31,24 @@
   <div class="utility-strip">
     <div class="container utility-inner">
       <div class="utility-left">
-        <span class="live-status-tag">
+        <span class="live-status-tag" id="openBubbleFromLiveBtn" role="button" tabindex="0" title="عرض نافذة الأخبار العاجلة السريعة">
           <span class="pulse-dot"></span>
           <span data-i18n="on_air">بث مباشر 24/7</span>
         </span>
+        <div id="weatherForecastCard" class="weather-pill" title="توقعات الطقس المباشرة">
+          <span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
+          <span id="weatherTemp" class="weather-temp">--°C</span>
+          <select id="weatherCitySelect" class="weather-city-select" aria-label="اختر المدينة للطقس">
+            <option value="cairo">القاهرة</option>
+            <option value="riyadh">الرياض</option>
+            <option value="dubai">دبي</option>
+            <option value="amman">عمّان</option>
+            <option value="beirut">بيروت</option>
+            <option value="doha">الدوحة</option>
+            <option value="casablanca">الدار البيضاء</option>
+            <option value="london">لندن</option>
+          </select>
+        </div>
         <span id="liveDateDisplay" class="utility-date"></span>
       </div>
       <div class="utility-right">
@@ -258,20 +272,33 @@
       <div id="channelsGrid" class="channels-grid"></div>
     </section>
 
-    <!-- VIDEO BULLETINS VIEW -->
+    <!-- VIDEO BULLETINS & REELS VIEW -->
     <section id="view-videos" class="view-section">
       <div class="section-heading">
-        <h2>نشرات الفيديو والتقارير المصورة</h2>
-        <button id="refreshVideosBtn" class="btn-outline-sm" type="button">تحديث النشرات</button>
+        <h2 data-i18n="videos_heading">ريلز ونشرات الفيديو الإخبارية</h2>
+        <div class="modal-top-actions">
+          <button id="toggleReelsLayoutBtn" class="btn-outline-sm" type="button">وضع ريلز 9:16</button>
+          <button id="refreshVideosBtn" class="btn-outline-sm" type="button">تحديث النشرات</button>
+        </div>
+      </div>
+
+      <div class="desk-toolbar">
+        <div id="videoFilterStrip" class="category-strip">
+          <button class="cat-chip active" data-video-filter="all" type="button">كل القنوات</button>
+          <button class="cat-chip" data-video-filter="promo" type="button">برومو وإعلانات</button>
+          <button class="cat-chip" data-video-filter="ar" type="button">القنوات العربية</button>
+          <button class="cat-chip" data-video-filter="en" type="button">Global Networks</button>
+        </div>
       </div>
 
       <div id="videoPlayerWrap" class="live-stage-card hidden">
-        <div class="player-aspect">
+        <div class="player-aspect" id="videoPlayerAspect">
           <iframe id="videoBulletinIframe" title="تقرير فيديو" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
         </div>
         <div class="live-player-footer">
           <h3 id="videoPlayerTitle"></h3>
           <div class="modal-top-actions">
+            <button id="makeVideoReelPosterBtn" type="button" class="btn-coral">بوستر ريلز / تيك توك</button>
             <button id="copyVideoLinkBtn" type="button" class="btn-outline-sm">نسخ رابط الفيديو</button>
             <button id="closeVideoPlayerBtn" class="btn-outline-sm" type="button">إغلاق المشغل</button>
           </div>
@@ -530,23 +557,47 @@
     </div>
   </div>
 
-  <!-- Facebook Viral Post Generator Modal -->
+  <!-- Broadcast Poster, Reels & TikTok Post Studio Modal -->
   <div id="fbModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet modal-sm">
       <div class="modal-topbar">
-        <h3>استوديو النشر على فيسبوك (@N3gmNews)</h3>
+        <h3 data-i18n="studio_modal_title">استوديو البوستر والريلز • فيسبوك وتيك توك</h3>
         <button id="closeFbModalBtn" class="close-btn" type="button">✕</button>
       </div>
       <div class="modal-scroll">
-        <canvas id="fbPosterCanvas" width="1200" height="630" class="fb-poster-canvas"></canvas>
-        <label class="field-label">نص المنشور بالهاشتاجات الفيروسية الجاهزة:</label>
-        <textarea id="fbCaptionTextarea" rows="7" class="fb-caption-box"></textarea>
+        <div class="studio-controls-bar">
+          <div class="studio-pill-group" role="group" aria-label="أبعاد البوستر">
+            <button id="studioFormatSquareBtn" type="button" class="filter-chip active" data-poster-format="square">بوست فيسبوك 1:1</button>
+            <button id="studioFormatReelsBtn" type="button" class="filter-chip" data-poster-format="reels">ريلز / تيك توك 9:16</button>
+          </div>
+          <div class="studio-pill-group" role="group" aria-label="تصميم الإطار">
+            <button type="button" class="filter-chip active" data-poster-style="classic">استوديو نجم</button>
+            <button type="button" class="filter-chip" data-poster-style="crimson">عاجل أحمر</button>
+            <button type="button" class="filter-chip" data-poster-style="gold">إطار ذهبي</button>
+          </div>
+        </div>
+
+        <div class="studio-platform-tabs">
+          <button id="studioPlatFbBtn" type="button" class="filter-chip active" data-poster-platform="facebook">فيسبوك (@N3gmNews)</button>
+          <button id="studioPlatTkBtn" type="button" class="filter-chip" data-poster-platform="tiktok">تيك توك (اختياري)</button>
+        </div>
+
+        <div class="studio-canvas-frame">
+          <canvas id="fbPosterCanvas" width="1080" height="1080" class="fb-poster-canvas"></canvas>
+        </div>
+
+        <label class="field-label" id="studioCaptionLabel">نص المنشور بالهاشتاجات الفيروسية الجاهزة:</label>
+        <textarea id="fbCaptionTextarea" rows="6" class="fb-caption-box"></textarea>
+
         <div class="form-actions-row">
           <button id="copyFbCaptionBtn" type="button" class="btn-outline-sm">نسخ النص والهاشتاجات</button>
-          <button id="downloadFbPosterBtn" type="button" class="btn-coral">تحميل البوستر</button>
+          <button id="downloadFbPosterBtn" type="button" class="btn-coral">تحميل البوستر HD</button>
           <a id="openFbComposerBtn" href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer" class="btn-fb">
             فتح فيسبوك للنشر ↗
           </a>
+          <button id="publishTikTokWebBtn" type="button" class="btn-tiktok hidden">
+            تجهيز ونشر على تيك توك ↗
+          </button>
         </div>
       </div>
     </div>
@@ -645,6 +696,42 @@
             <button id="settingsThemeBtn" type="button" class="btn-outline-sm" data-i18n="toggle_theme_btn">المظهر</button>
             <button id="settingsPushBtn" type="button" class="btn-outline-sm" data-i18n="enable_push">الإشعارات</button>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Messenger-Style Floating News Bubble & Centered Mini-App Popup -->
+  <button id="floatingNewsBubble" class="floating-news-bubble" type="button" title="فتح نافذة الأخبار السريعة" aria-label="نافذة الأخبار السريعة">
+    <img src="./assets/logo.png" alt="NEGM NEWS" />
+    <span id="floatingBubbleBadge" class="floating-bubble-badge">1</span>
+  </button>
+
+  <div id="miniAppPopup" class="mini-app-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="miniPopupTitle">
+    <div class="mini-app-card">
+      <div class="mini-app-head">
+        <div class="mini-app-brand">
+          <img src="./assets/logo.png" alt="NEGM NEWS" />
+          <div>
+            <strong>NEGM NEWS • نافذة سريعة</strong>
+            <span id="miniPopupCategory" class="mini-popup-cat">عاجل</span>
+          </div>
+        </div>
+        <div class="modal-top-actions">
+          <button id="miniPopupNextBtn" type="button" class="btn-outline-sm" title="الخبر التالي">التالي</button>
+          <button id="closeMiniPopupBtn" type="button" class="close-btn" aria-label="تصغير">✕</button>
+        </div>
+      </div>
+      <div class="mini-app-media">
+        <img id="miniPopupImg" src="./assets/studio.jpg" alt="" />
+      </div>
+      <div class="mini-app-body">
+        <h3 id="miniPopupTitle"></h3>
+        <p id="miniPopupSummary"></p>
+        <div class="mini-app-actions">
+          <button id="miniPopupOpenFullBtn" type="button" class="btn-coral">فتح الخبر بالكامل</button>
+          <button id="miniPopupCopyBtn" type="button" class="btn-outline-sm">نسخ الرابط</button>
+          <button id="miniPopupWatchLiveBtn" type="button" class="btn-outline-sm">البث 24/7</button>
         </div>
       </div>
     </div>

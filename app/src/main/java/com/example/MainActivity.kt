@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,7 +77,9 @@ import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.FacebookPostStudioDialog
 import com.example.ui.components.NegmBottomBar
 import com.example.ui.components.NegmBrandLogo
+import com.example.ui.components.NegmCenteredMiniAppPopup
 import com.example.ui.components.NegmEditorialDrawerSheet
+import com.example.ui.components.NegmFloatingNotificationBubble
 import com.example.ui.components.NegmTopAppBar
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.screens.AboutScreen
@@ -206,6 +209,8 @@ fun NegmNewsAppRoot(
     val liveVideos by viewModel.liveVideos.collectAsStateWithLifecycle()
     val isLoadingVideos by viewModel.isLoadingVideos.collectAsStateWithLifecycle()
     val facebookPostStudio by viewModel.facebookPostStudio.collectAsStateWithLifecycle()
+    val weatherState by viewModel.weatherState.collectAsStateWithLifecycle()
+    val floatingBubbleState by viewModel.floatingBubbleState.collectAsStateWithLifecycle()
     val isOwnerStaff = session.canPublishAsOwner()
 
     val effectiveBreakingTicker = remember(breakingItems, publishedNews) {
@@ -350,6 +355,7 @@ fun NegmNewsAppRoot(
         publishedNews.groupingBy { it.categoryId }.eachCount()
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !showBack,
@@ -440,6 +446,9 @@ fun NegmNewsAppRoot(
                         lastSyncEpochMs = preferences.lastSyncEpochMs,
                         notificationsPermissionGranted = notificationsPermissionGranted,
                         isOwnerStaff = isOwnerStaff,
+                        weatherState = weatherState,
+                        onSelectWeatherCity = viewModel::selectWeatherCity,
+                        onRefreshWeather = { viewModel.refreshWeather() },
                         onRequestNotificationPermission = requestNotificationPermission,
                         onRefresh = viewModel::refreshNewsFeed,
                         onNavigate = navigateSingleTop,
@@ -454,7 +463,9 @@ fun NegmNewsAppRoot(
                 LiveStreamsScreen(
                     liveVideos = liveVideos,
                     isLoadingVideos = isLoadingVideos,
-                    onRefreshVideos = viewModel::refreshLiveVideos
+                    isOwnerStaff = isOwnerStaff,
+                    onRefreshVideos = viewModel::refreshLiveVideos,
+                    onCreateReelPoster = viewModel::openVideoReelStudio
                 )
             }
 
@@ -812,6 +823,42 @@ fun NegmNewsAppRoot(
     }
     }
 
+    NegmFloatingNotificationBubble(
+        bubbleState = floatingBubbleState,
+        onClick = { viewModel.openFloatingMiniApp() },
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .navigationBarsPadding()
+            .padding(start = 14.dp, bottom = 92.dp)
+    )
+
+    val bubbleArticle = floatingBubbleState.article
+    NegmCenteredMiniAppPopup(
+        bubbleState = floatingBubbleState,
+        isBookmarked = bubbleArticle != null && bubbleArticle.id in bookmarkedIds,
+        onOpenFullStory = { art ->
+            viewModel.minimizeFloatingMiniApp()
+            openArticle(art)
+        },
+        onToggleBookmark = { art -> viewModel.toggleBookmark(art) },
+        onCopyLink = { art ->
+            viewModel.recordArticleLinkCopy(art)
+            ShareHelper.copyArticleLink(context, art)
+            viewModel.postStatusMessage(
+                if (strings.isEnglish) "Permalink copied" else "تم نسخ رابط الخبر الدائم"
+            )
+        },
+        onShareArticle = { art -> shareArticle(art) },
+        onWatchLive = {
+            viewModel.minimizeFloatingMiniApp()
+            navigateBottomTab(NegmRoutes.LIVE)
+        },
+        onNextStory = { viewModel.cycleFloatingMiniAppNext() },
+        onMinimize = { viewModel.minimizeFloatingMiniApp() },
+        onDismiss = { viewModel.dismissFloatingBubble() }
+    )
+    }
+
     if (showSignInSheet) {
         ModalBottomSheet(
             onDismissRequest = {
@@ -992,9 +1039,10 @@ fun NegmNewsAppRoot(
         FacebookPostStudioDialog(
             state = facebookPostStudio,
             onHeadlineRegenerate = viewModel::regenerateFacebookPoster,
+            onUpdateOptions = viewModel::updatePosterStudioOptions,
             onCaptionChange = viewModel::updateFacebookCaption,
             onCopyCaption = { text ->
-                ShareHelper.copyPlainText(context, "NEGM NEWS Facebook Post", text)
+                ShareHelper.copyPlainText(context, "NEGM NEWS Social Post", text)
                 viewModel.postStatusMessage(
                     if (strings.isEnglish) "Post caption copied" else "تم نسخ نص البوست للحافظة"
                 )
@@ -1008,6 +1056,18 @@ fun NegmNewsAppRoot(
                         if (strings.isEnglish) "Caption copied & Facebook opened with poster" else "تم نسخ النص وفتح فيسبوك مع صورة الخبر"
                     } else {
                         if (strings.isEnglish) "Caption copied! Choose Facebook from share menu" else "تم نسخ النص! اختر فيسبوك من قائمة المشاركة لإتمام النشر"
+                    }
+                )
+            },
+            onPublishTikTok = { posterUri, caption ->
+                facebookPostStudio.article?.let { viewModel.recordArticleShare(it) }
+                val openedTikTokDirect = ShareHelper.sharePosterToTikTok(context, posterUri, caption)
+                viewModel.closeFacebookPostStudio()
+                viewModel.postStatusMessage(
+                    if (openedTikTokDirect) {
+                        if (strings.isEnglish) "Caption copied & TikTok opened with Reels poster" else "تم نسخ النص وفتح تيك توك مع بوستر الريلز"
+                    } else {
+                        if (strings.isEnglish) "Caption copied! Choose TikTok from share menu" else "تم نسخ النص! اختر تيك توك أو الريلز من قائمة المشاركة لإتمام النشر"
                     }
                 )
             },

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
@@ -32,6 +33,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.local.AppLanguage
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.localizedName
@@ -71,6 +75,8 @@ import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
+import com.example.ui.viewmodel.SUPPORTED_WEATHER_CITIES
+import com.example.ui.viewmodel.WeatherState
 import com.example.util.DateFormatters
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,6 +92,9 @@ fun HomeScreen(
     lastSyncEpochMs: Long = 0L,
     notificationsPermissionGranted: Boolean = true,
     isOwnerStaff: Boolean = false,
+    weatherState: WeatherState = WeatherState(),
+    onSelectWeatherCity: (String) -> Unit = {},
+    onRefreshWeather: () -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     onRefresh: () -> Unit,
     onNavigate: (String) -> Unit,
@@ -97,6 +106,7 @@ fun HomeScreen(
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
     var selectedCategoryId by remember { mutableStateOf("all") }
+    var weatherMenuExpanded by remember { mutableStateOf(false) }
 
     val filteredFeed = remember(publishedNews, selectedCategoryId) {
         when (selectedCategoryId) {
@@ -124,68 +134,169 @@ fun HomeScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 0. BROADCAST NEWSROOM MASTHEAD: On-Air Desk Bar + Story Counter
+                // 0. BROADCAST NEWSROOM MASTHEAD + LIVE WEATHER FORECAST CARD
                 item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            Brush.horizontalGradient(listOf(NegmCrimson.copy(alpha = 0.55f), NegmCyanAccent.copy(alpha = 0.45f)))
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_newsroom_masthead")
-                    ) {
-                        Row(
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                Brush.horizontalGradient(listOf(NegmCrimson.copy(alpha = 0.55f), NegmCyanAccent.copy(alpha = 0.45f)))
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .testTag("home_newsroom_masthead")
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    color = NegmCrimson,
-                                    shape = RoundedCornerShape(6.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
+                                    Surface(
+                                        color = NegmCrimson,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (strings.isEnglish) "ON AIR" else "على الهواء",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = NegmWhite,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = if (strings.isEnglish) "ON AIR" else "على الهواء",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = NegmWhite,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        text = if (strings.isEnglish) {
+                                            "NEGM NEWSROOM • 24/7 Wire"
+                                        } else {
+                                            "غرفة أخبار نجم نيوز • بث إخباري 24 ساعة"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = if (strings.isEnglish) {
-                                        "NEGM NEWSROOM • 24/7 Wire"
-                                    } else {
-                                        "غرفة أخبار نجم نيوز • بث إخباري 24 ساعة"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Surface(
+                                    color = NegmCyanAccent.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(0.6.dp, NegmCyanAccent.copy(alpha = 0.5f))
+                                ) {
+                                    Text(
+                                        text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = NegmCyanAccent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
-                            Surface(
-                                color = NegmCyanAccent.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.6.dp, NegmCyanAccent.copy(alpha = 0.5f))
+                        }
+
+                        // Live Regional Weather Forecast Card
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, NegmCyanAccent.copy(alpha = 0.42f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("weather_header_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = NegmCyanAccent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.clickable { onRefreshWeather() }
+                                ) {
+                                    Text(
+                                        text = weatherState.iconEmoji(),
+                                        style = MaterialTheme.typography.headlineSmall
+                                    )
+                                    Column {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = weatherState.tempC?.let { "$it°C" } ?: "--°C",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = NegmGoldAccent
+                                            )
+                                            Text(
+                                                text = "• ${weatherState.conditionLabel(lang == AppLanguage.EN)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Text(
+                                            text = if (strings.isEnglish) "Live Regional Weather Forecast" else "نشرة الطقس الإقليمية المباشرة",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Box {
+                                    Surface(
+                                        color = NegmSapphire.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .clickable { weatherMenuExpanded = true }
+                                            .testTag("weather_city_selector_btn")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = if (lang == AppLanguage.EN) weatherState.cityNameEn else weatherState.cityNameAr,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = NegmCyanAccent
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Default.ArrowDropDown,
+                                                contentDescription = if (strings.isEnglish) "Select city" else "تغيير المدينة",
+                                                tint = NegmCyanAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = weatherMenuExpanded,
+                                        onDismissRequest = { weatherMenuExpanded = false }
+                                    ) {
+                                        SUPPORTED_WEATHER_CITIES.forEach { city ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(if (lang == AppLanguage.EN) city.nameEn else city.nameAr)
+                                                },
+                                                onClick = {
+                                                    weatherMenuExpanded = false
+                                                    onSelectWeatherCity(city.key)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

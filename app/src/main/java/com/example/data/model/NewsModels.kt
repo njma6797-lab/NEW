@@ -15,6 +15,12 @@ const val DEEP_LINK_HOST = "https://negmnews.duckdns.org/docs"
 const val CUSTOM_SCHEME = "negmnews"
 const val OFFICIAL_FACEBOOK_URL = "https://www.facebook.com/N3gmNews"
 const val OFFICIAL_FACEBOOK_HANDLE = "@N3gmNews"
+const val OFFICIAL_TIKTOK_URL = "https://www.tiktok.com/"
+
+enum class PublishPlatform {
+    FACEBOOK,
+    TIKTOK
+}
 
 enum class ArticleStatus(val wireValue: String, val arabicLabel: String) {
     PUBLISHED("published", "منشور"),
@@ -212,7 +218,33 @@ data class NewsVideoItem(
     val watchUrl: String,
     val embedUrl: String,
     val languageCode: String
-)
+) {
+    fun isPromoOrSpotlight(): Boolean {
+        val hay = title.lowercase()
+        val markers = listOf(
+            "برومو", "إعلان", "اعلان", "تشويقي", "مباشر", "عاجل", "خاص", "ملخص", "نشرة",
+            "promo", "trailer", "highlight", "breaking", "live", "special", "recap", "reel", "short"
+        )
+        return markers.any { hay.contains(it) }
+    }
+
+    fun toArticleStub(): NewsArticle = NewsArticle(
+        id = id,
+        title = title,
+        summary = "${channelName} • تغطية فيديو وريلز عبر NEGM NEWS",
+        content = title,
+        categoryId = if (isPromoOrSpotlight()) "breaking" else "world",
+        categoryName = if (languageCode == "en") "Video & Reels" else "فيديو وريلز",
+        imageUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" },
+        originalImageUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$videoId/hqdefault.jpg" },
+        authorName = VERIFIED_JOURNALIST_NAME,
+        sourceName = channelName,
+        sourceUrl = watchUrl,
+        breaking = isPromoOrSpotlight(),
+        localPublishedEpochMs = publishedEpochMs,
+        languageCode = languageCode
+    )
+}
 
 @Keep
 @IgnoreExtraProperties

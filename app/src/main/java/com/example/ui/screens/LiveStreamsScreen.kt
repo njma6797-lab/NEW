@@ -377,7 +377,9 @@ fun buildLiveTvCatalog(language: AppLanguage): List<LiveTvChannel> {
 fun LiveStreamsScreen(
     liveVideos: List<NewsVideoItem>,
     isLoadingVideos: Boolean,
-    onRefreshVideos: () -> Unit
+    onRefreshVideos: () -> Unit,
+    isOwnerStaff: Boolean = false,
+    onCreateReelPoster: ((NewsVideoItem) -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -387,9 +389,20 @@ fun LiveStreamsScreen(
     var activeVideoItem by remember { mutableStateOf<NewsVideoItem?>(null) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var videoFilter by remember { mutableStateOf("all") }
+    var isReelsMode by remember { mutableStateOf(false) }
     var useDirectInAppPlayer by remember { mutableStateOf(false) }
     var customFullscreenView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+
+    val filteredVideos = remember(liveVideos, videoFilter) {
+        when (videoFilter) {
+            "promo" -> liveVideos.filter { it.isPromoOrSpotlight() }.ifEmpty { liveVideos }
+            "ar" -> liveVideos.filter { it.languageCode == "ar" }
+            "en" -> liveVideos.filter { it.languageCode == "en" }
+            else -> liveVideos
+        }
+    }
 
     val activeStreamTitle = activeVideoItem?.title
         ?: if (lang == AppLanguage.EN) selectedChannel.nameEn else selectedChannel.nameAr
@@ -714,37 +727,91 @@ fun LiveStreamsScreen(
                 }
             }
 
-            // 4. FOURTH: Widescreen Video Reports Catalog
+            // 4. FOURTH: Multi-Network Reels 9:16 & Video Bulletins Showcase
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionHeaderRow(
-                        title = strings.videoBulletinsTab,
-                        badge = "${liveVideos.size}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedButton(
-                        onClick = onRefreshVideos,
-                        enabled = !isLoadingVideos,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("live_refresh_videos_btn")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isLoadingVideos) {
-                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = NegmCyanAccent)
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp), tint = NegmCyanAccent)
+                        SectionHeaderRow(
+                            title = if (isReelsMode) {
+                                if (lang == AppLanguage.EN) "Reels & Promos 9:16" else "ريلز وإعلانات إخبارية 9:16"
+                            } else {
+                                strings.videoBulletinsTab
+                            },
+                            badge = "${filteredVideos.size}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = isReelsMode,
+                                onClick = { isReelsMode = !isReelsMode },
+                                label = {
+                                    Text(
+                                        text = if (lang == AppLanguage.EN) "Reels 9:16" else "وضع ريلز",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier.testTag("live_reels_mode_toggle")
+                            )
+                            OutlinedButton(
+                                onClick = onRefreshVideos,
+                                enabled = !isLoadingVideos,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("live_refresh_videos_btn")
+                            ) {
+                                if (isLoadingVideos) {
+                                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = NegmCyanAccent)
+                                } else {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp), tint = NegmCyanAccent)
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.refresh, style = MaterialTheme.typography.labelMedium, color = NegmCyanAccent)
+                            }
                         }
-                        Spacer(Modifier.width(4.dp))
-                        Text(strings.refresh, style = MaterialTheme.typography.labelMedium, color = NegmCyanAccent)
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("live_video_filter_row")
+                    ) {
+                        val filters = listOf(
+                            "all" to (if (lang == AppLanguage.EN) "All Channels" else "جميع الشبكات"),
+                            "promo" to (if (lang == AppLanguage.EN) "Promos & Live Clips" else "برومو وإعلانات ومقتطفات"),
+                            "ar" to (if (lang == AppLanguage.EN) "Arabic Networks" else "القنوات العربية"),
+                            "en" to (if (lang == AppLanguage.EN) "Global Networks" else "الشبكات العالمية")
+                        )
+                        items(filters, key = { it.first }) { (key, label) ->
+                            FilterChip(
+                                selected = videoFilter == key,
+                                onClick = { videoFilter = key },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCyanAccent.copy(alpha = 0.22f),
+                                    selectedLabelColor = NegmCyanAccent
+                                ),
+                                modifier = Modifier.testTag("live_video_filter_$key")
+                            )
+                        }
                     }
                 }
             }
 
-            if (isLoadingVideos && liveVideos.isEmpty()) {
+            if (isLoadingVideos && filteredVideos.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
@@ -755,22 +822,23 @@ fun LiveStreamsScreen(
                         CircularProgressIndicator(color = NegmCyanAccent)
                     }
                 }
-            } else if (liveVideos.isEmpty()) {
+            } else if (filteredVideos.isEmpty()) {
                 item {
                     EmptyNewsState(
                         title = if (lang == AppLanguage.EN) "No video reports loaded yet" else "لم يتم تحميل التقارير المصورة بعد",
                         subtitle = if (lang == AppLanguage.EN) {
-                            "Tap Refresh to sync latest video bulletins from Al Arabiya, Al Hadath, BBC, Al Jazeera, France 24, and DW."
+                            "Tap Refresh to sync latest video bulletins from Al Arabiya, Al Hadath, Al Jazeera, Sky News, BBC, France 24, and DW."
                         } else {
-                            "اضغط على تحديث لجلب أحدث نشرات الفيديو من العربية والحدث وBBC والجزيرة وDW."
+                            "اضغط على تحديث لجلب أحدث نشرات الفيديو من العربية والحدث والجزيرة وسكاي نيوز وBBC وDW."
                         },
                         actionLabel = strings.refresh,
                         onActionClick = onRefreshVideos
                     )
                 }
             } else {
-                items(liveVideos, key = { it.id }) { video ->
+                items(filteredVideos, key = { it.id }) { video ->
                     val playingThis = activeVideoItem?.id == video.id
+                    val isPromo = video.isPromoOrSpotlight()
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -793,7 +861,7 @@ fun LiveStreamsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(176.dp)
+                                    .height(if (isReelsMode) 280.dp else 182.dp)
                             ) {
                                 NegmNewsImage(
                                     imageUrl = video.thumbnailUrl,
@@ -816,14 +884,14 @@ fun LiveStreamsScreen(
                                     shape = CircleShape,
                                     modifier = Modifier
                                         .align(Alignment.Center)
-                                        .size(48.dp)
+                                        .size(50.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = if (playingThis) Icons.Default.PlayCircleFilled else Icons.Default.PlayArrow,
                                             contentDescription = null,
                                             tint = NegmWhite,
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(30.dp)
                                         )
                                     }
                                 }
@@ -842,10 +910,31 @@ fun LiveStreamsScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
+                                if (isPromo || isReelsMode) {
+                                    Surface(
+                                        color = NegmCrimson.copy(alpha = 0.9f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isPromo) {
+                                                if (lang == AppLanguage.EN) "PROMO • REEL" else "برومو • ريلز"
+                                            } else {
+                                                "REELS 9:16"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NegmWhite,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                             }
                             Column(
                                 modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = video.title,
@@ -854,11 +943,36 @@ fun LiveStreamsScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = DateFormatters.formatRelative(video.publishedEpochMs, lang),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = DateFormatters.formatRelative(video.publishedEpochMs, lang),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isOwnerStaff && onCreateReelPoster != null) {
+                                        Surface(
+                                            color = NegmCrimson.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(0.8.dp, NegmCrimson.copy(alpha = 0.55f)),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { onCreateReelPoster(video) }
+                                                .testTag("video_reel_poster_btn_${video.videoId}")
+                                        ) {
+                                            Text(
+                                                text = if (lang == AppLanguage.EN) "9:16 Reel / TikTok" else "بوستر ريلز / تيك توك",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NegmCrimson,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
