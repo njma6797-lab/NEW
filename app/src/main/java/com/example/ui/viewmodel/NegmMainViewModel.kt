@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
+import com.example.BuildConfig
 import com.example.data.local.AppLanguage
 import com.example.data.local.ImageQualityMode
 import com.example.data.local.InteractionType
@@ -12,6 +13,7 @@ import com.example.data.local.PreferencesStore
 import com.example.data.local.UserPreferences
 import com.example.data.model.AppNotification
 import com.example.data.model.AppSettings
+import com.example.data.model.hasNewerUpdate
 import com.example.data.model.ArticleComment
 import com.example.data.model.ArticleStatus
 import com.example.data.model.AuthUserSession
@@ -321,6 +323,30 @@ class NegmMainViewModel @JvmOverloads constructor(
         refreshWeather()
         startFifteenMinuteAutoRefreshLoop()
         observeBreakingBubbleArrivals()
+        observeAppUpdates()
+    }
+
+    private fun observeAppUpdates() {
+        viewModelScope.launch {
+            combine(publicSettings, preferences) { settings, prefs -> settings to prefs }
+                .collect { (settings, prefs) ->
+                    if (settings.hasNewerUpdate(BuildConfig.VERSION_CODE) &&
+                        prefs.notificationsEnabled &&
+                        prefs.lastNotifiedUpdateVersionCode < settings.latestAppVersionCode
+                    ) {
+                        val shown = NewsNotificationHelper.showAppUpdateNotification(
+                            context = getApplication(),
+                            versionName = settings.latestAppVersionName.ifBlank { "${settings.latestAppVersionCode}" },
+                            updateNotes = settings.latestAppUpdateNotes,
+                            downloadUrl = settings.latestAppDownloadUrl,
+                            language = prefs.appLanguage
+                        )
+                        if (shown || !NewsNotificationHelper.hasNotificationPermission(getApplication())) {
+                            preferencesStore.setLastNotifiedUpdateVersionCode(settings.latestAppVersionCode)
+                        }
+                    }
+                }
+        }
     }
 
     private fun observeBreakingBubbleArrivals() {
@@ -1141,6 +1167,86 @@ class NegmMainViewModel @JvmOverloads constructor(
             newsRepository.saveAppSettings(commentsEnabled, breakingTickerEnabled, aboutSummary)
                 .onSuccess { _statusMessage.value = "تم حفظ إعدادات المنصة" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "فشل حفظ الإعدادات" }
+        }
+    }
+
+    fun dismissUpdateBanner(versionCode: Int) {
+        viewModelScope.launch {
+            preferencesStore.setDismissedUpdateVersionCode(versionCode)
+        }
+    }
+
+    fun publishAppUpdateRelease(
+        versionCode: Int,
+        versionName: String,
+        updateNotes: String,
+        downloadUrl: String
+    ) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "نشر تحديثات التطبيق متاح للمالك فقط"
+            return
+        }
+        viewModelScope.launch {
+            newsRepository.publishAppUpdateRelease(
+                versionCode = versionCode,
+                versionName = versionName,
+                updateNotes = updateNotes,
+                downloadUrl = downloadUrl,
+                currentSettings = publicSettings.value
+            ).onSuccess {
+                val safeVersionName = versionName.trim().ifBlank { "$versionCode.0" }
+                newsRepository.sendNotificationBroadcast(
+                    title = "🚀 تحديث جديد v$safeVersionName لتطبيق نجم نيوز",
+                    body = updateNotes.trim().ifBlank {
+                        "إصدار جديد متاح الآن — اضغط لتنزيل التحديث والاستمتاع بالتحسينات الجديدة."
+                    },
+                    newsId = "",
+                    categoryId = "breaking",
+                    targetTopic = "app_updates"
+                )
+                NewsNotificationHelper.showAppUpdateNotification(
+                    context = getApplication(),
+                    versionName = safeVersionName,
+                    updateNotes = updateNotes,
+                    downloadUrl = downloadUrl,
+                    language = preferences.value.appLanguage
+                )
+                _statusMessage.value = "تم نشر التحديث وإرسال إشعار التنزيل باللوجو للجميع"
+            }.onFailure { err ->
+                _statusMessage.value = err.localizedMessage ?: "تعذر نشر التحديث"
+            }
+        }
+    }
+
+    fun updateOwnerLiveBroadcast(active: Boolean, title: String, streamUrl: String) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "إدارة البث المباشر الخاص متاحة للمالك فقط"
+            return
+        }
+        viewModelScope.launch {
+            newsRepository.updateOwnerLiveBroadcast(
+                active = active,
+                title = title,
+                streamUrl = streamUrl,
+                currentSettings = publicSettings.value
+            ).onSuccess {
+                if (active) {
+                    newsRepository.sendNotificationBroadcast(
+                        title = "🔴 بث مباشر الآن • ${title.trim().ifBlank { "نجم نيوز" }}",
+                        body = "بدأ الآن بث مباشر خاص من غرفة أخبار نجم نيوز — افتح قسم البث المباشر للمشاهدة.",
+                        newsId = "",
+                        categoryId = "breaking",
+                        targetTopic = "breaking_news"
+                    )
+                }
+                _statusMessage.value = if (active) {
+                    "تم تفعيل البث المباشر الخاص في قسم 24/7"
+                } else {
+                    "تم إيقاف البث المباشر الخاص"
+                }
+            }.onFailure { err ->
+                _statusMessage.value = err.localizedMessage ?: "تعذر تحديث البث المباشر"
+            }
         }
     }
 

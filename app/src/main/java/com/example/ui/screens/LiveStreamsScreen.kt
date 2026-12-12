@@ -181,8 +181,52 @@ internal fun appendEmbedOriginParams(rawEmbedUrl: String): String {
     return sb.toString()
 }
 
+internal fun normalizeOwnerLiveEmbedUrl(rawUrl: String): String {
+    val clean = rawUrl.trim()
+    val parsed = runCatching { Uri.parse(clean) }.getOrNull() ?: return clean
+    val host = parsed.host?.lowercase().orEmpty()
+    val path = parsed.path.orEmpty()
+    if (host.contains("youtube.com") || host.contains("youtu.be")) {
+        if (path.startsWith("/embed/")) return clean
+        if (host.contains("youtu.be")) {
+            val vid = path.trim('/').substringBefore("?")
+            if (vid.isNotBlank()) return "https://www.youtube.com/embed/$vid?autoplay=1"
+        }
+        val watchV = parsed.getQueryParameter("v")
+        if (!watchV.isNullOrBlank()) {
+            return "https://www.youtube.com/embed/$watchV?autoplay=1"
+        }
+        val liveMatch = Regex("^/live/([A-Za-z0-9_-]+)").find(path)
+        if (liveMatch != null) {
+            return "https://www.youtube.com/embed/${liveMatch.groupValues[1]}?autoplay=1"
+        }
+    }
+    return clean
+}
+
 internal fun buildInAppStreamHtml(rawUrl: String): String? {
     val clean = rawUrl.trim()
+    val lower = clean.lowercase()
+    if (lower.endsWith(".m3u8") || lower.endsWith(".mp4") || lower.contains(".m3u8?") || lower.contains(".mp4?")) {
+        val safeSrc = clean.replace("\\", "\\\\").replace("\"", "\\\"")
+        return """
+            <!DOCTYPE html>
+            <html lang="ar">
+            <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+                <style>
+                    * { box-sizing: border-box; margin: 0; padding: 0; }
+                    html, body { width: 100%; height: 100%; background: #0B0D11; overflow: hidden; }
+                    video { width: 100%; height: 100%; object-fit: contain; background: #0B0D11; }
+                </style>
+            </head>
+            <body>
+                <video src="$safeSrc" controls autoplay playsinline></video>
+            </body>
+            </html>
+        """.trimIndent()
+    }
     val isYouTubeEmbed = clean.contains("youtube.com/embed/") || clean.contains("youtube-nocookie.com/embed/")
     if (!isYouTubeEmbed) return null
 
@@ -383,6 +427,9 @@ fun LiveStreamsScreen(
     isLoadingVideos: Boolean,
     onRefreshVideos: () -> Unit,
     isOwnerStaff: Boolean = false,
+    ownerLiveActive: Boolean = false,
+    ownerLiveTitle: String = "",
+    ownerLiveUrl: String = "",
     onCreateReelPoster: ((NewsVideoItem) -> Unit)? = null,
     onCopyVideoLink: ((NewsVideoItem) -> Unit)? = null,
     onShareVideo: ((NewsVideoItem) -> Unit)? = null
@@ -391,7 +438,23 @@ fun LiveStreamsScreen(
     val scope = rememberCoroutineScope()
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
-    val channels = remember(lang) { buildLiveTvCatalog(lang) }
+    val baseChannels = remember(lang) { buildLiveTvCatalog(lang) }
+    val ownerChannel = remember(ownerLiveActive, ownerLiveTitle, ownerLiveUrl, lang) {
+        if (ownerLiveActive && ownerLiveUrl.isNotBlank()) {
+            LiveTvChannel(
+                id = "owner_live",
+                nameAr = ownerLiveTitle.ifBlank { "البث المباشر الخاص • المالك" },
+                nameEn = ownerLiveTitle.ifBlank { "Owner Live Broadcast" },
+                networkTag = "NEGM LIVE",
+                languageCode = lang.code,
+                streamUrl = normalizeOwnerLiveEmbedUrl(ownerLiveUrl),
+                externalUrl = ownerLiveUrl.trim()
+            )
+        } else null
+    }
+    val channels = remember(baseChannels, ownerChannel) {
+        if (ownerChannel != null) listOf(ownerChannel) + baseChannels else baseChannels
+    }
 
     var selectedChannel by remember(channels) { mutableStateOf(channels.first()) }
     var activeVideoItem by remember { mutableStateOf<NewsVideoItem?>(null) }
@@ -514,6 +577,51 @@ fun LiveStreamsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+
+            if (ownerChannel != null) {
+                item {
+                    Surface(
+                        color = NegmCrimson.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.2.dp, NegmCrimson),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                activeVideoItem = null
+                                selectedChannel = ownerChannel
+                                reloadNonce++
+                            }
+                            .testTag("owner_live_featured_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(color = NegmCrimson, shape = RoundedCornerShape(8.dp)) {
+                                Text(
+                                    text = if (lang == AppLanguage.EN) "ON AIR • OWNER LIVE" else "بث مبثوث • المالك",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NegmWhite,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = ownerChannel.nameAr,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -1154,12 +1262,12 @@ private fun LiveStreamWebView(
                         val host = reqUri.host?.lowercase().orEmpty()
                         // Strictly block external app redirects (intent://, vnd.youtube://) so video stays in-app
                         if (scheme != "https") return true
-                        val allowed = ALLOWED_LIVE_HOSTS.any { h -> host == h || host.endsWith(".$h") }
+                        val allowed = ALLOWED_LIVE_HOSTS.any { h -> host == h || host.endsWith(".$h") } ||
+                            url.startsWith("https://")
                         return !allowed
                     }
 
                     override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                        // Recover gracefully if headless/container GPU renderer drops due to missing /dev/dri/renderD*
                         runCatching {
                             view?.stopLoading()
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1191,9 +1299,8 @@ private fun loadTargetIntoWebView(
 ) {
     val parsed = runCatching { Uri.parse(url) }.getOrNull()
     val host = parsed?.host?.lowercase().orEmpty()
-    val isAllowedHttps = parsed?.scheme == "https" &&
-        ALLOWED_LIVE_HOSTS.any { h -> host == h || host.endsWith(".$h") }
-    if (!isAllowedHttps) return
+    val isHttps = parsed?.scheme == "https" && host.isNotBlank()
+    if (!isHttps) return
 
     val htmlWrapper = if (preferEmbedWrapper) buildInAppStreamHtml(url) else null
     if (htmlWrapper != null) {

@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -60,7 +61,9 @@ data class UserPreferences(
     val appLanguage: AppLanguage = AppLanguage.AR,
     val languageLabel: String = appLanguage.label,
     val liveWireFeedsEnabled: Boolean = true,
-    val lastSyncEpochMs: Long = 0L
+    val lastSyncEpochMs: Long = 0L,
+    val lastNotifiedUpdateVersionCode: Int = 0,
+    val dismissedUpdateVersionCode: Int = 0
 ) {
     fun hasAlreadyNotified(articleId: String): Boolean {
         if (articleId.isBlank()) return false
@@ -89,6 +92,8 @@ class PreferencesStore(private val context: Context) {
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val LIVE_WIRE_ENABLED = booleanPreferencesKey("live_wire_enabled")
         val LAST_SYNC_EPOCH_MS = longPreferencesKey("last_sync_epoch_ms")
+        val LAST_NOTIFIED_UPDATE_VERSION = intPreferencesKey("last_notified_update_version")
+        val DISMISSED_UPDATE_VERSION = intPreferencesKey("dismissed_update_version")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
@@ -111,7 +116,9 @@ class PreferencesStore(private val context: Context) {
             appLanguage = lang,
             languageLabel = lang.label,
             liveWireFeedsEnabled = prefs[Keys.LIVE_WIRE_ENABLED] ?: true,
-            lastSyncEpochMs = prefs[Keys.LAST_SYNC_EPOCH_MS] ?: 0L
+            lastSyncEpochMs = prefs[Keys.LAST_SYNC_EPOCH_MS] ?: 0L,
+            lastNotifiedUpdateVersionCode = prefs[Keys.LAST_NOTIFIED_UPDATE_VERSION] ?: 0,
+            dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_VERSION] ?: 0
         )
     }
 
@@ -194,5 +201,13 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setLastSyncEpochMs(epochMs: Long) {
         context.negmDataStore.edit { it[Keys.LAST_SYNC_EPOCH_MS] = epochMs }
+    }
+
+    suspend fun setLastNotifiedUpdateVersionCode(versionCode: Int) {
+        context.negmDataStore.edit { it[Keys.LAST_NOTIFIED_UPDATE_VERSION] = versionCode }
+    }
+
+    suspend fun setDismissedUpdateVersionCode(versionCode: Int) {
+        context.negmDataStore.edit { it[Keys.DISMISSED_UPDATE_VERSION] = versionCode }
     }
 }

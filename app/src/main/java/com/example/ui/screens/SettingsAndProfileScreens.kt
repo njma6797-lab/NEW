@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatLineSpacing
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -108,6 +110,7 @@ import com.example.data.local.ImageQualityMode
 import com.example.data.local.UserPreferences
 import com.example.data.local.localizedLabel
 import com.example.data.local.localizedSubtitle
+import com.example.data.model.AppSettings
 import com.example.data.model.AuthUserSession
 import com.example.data.model.NewsCategory
 import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
@@ -115,6 +118,7 @@ import com.example.data.model.OFFICIAL_FACEBOOK_URL
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
+import com.example.data.model.hasNewerUpdate
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.ApkFingerprintCopyCard
@@ -161,7 +165,9 @@ fun SettingsScreen(
     onToggleFavoriteCategory: (String) -> Unit,
     onSignOut: () -> Unit,
     onAuthFeedback: (String) -> Unit,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    appSettings: AppSettings = AppSettings(),
+    onDownloadAppUpdate: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1451,6 +1457,65 @@ fun SettingsScreen(
                         ) {
                             Text(if (strings.isEnglish) "App Version" else "إصدار التطبيق", style = MaterialTheme.typography.bodyMedium)
                             Text("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.labelLarge, color = NegmCrimson)
+                        }
+                        if (appSettings.hasNewerUpdate(BuildConfig.VERSION_CODE)) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(NegmLiveEmerald.copy(alpha = 0.08f))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.img_negm_official_logo),
+                                        contentDescription = "NEGM NEWS",
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (strings.isEnglish)
+                                                "Update Available • v${appSettings.latestAppVersionName}"
+                                            else
+                                                "تحديث جديد متاح • الإصدار v${appSettings.latestAppVersionName}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NegmLiveEmerald
+                                        )
+                                        if (appSettings.latestAppUpdateNotes.isNotBlank()) {
+                                            Text(
+                                                text = appSettings.latestAppUpdateNotes,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                Button(
+                                    onClick = { onDownloadAppUpdate(appSettings.latestAppDownloadUrl) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmLiveEmerald),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_download_update_btn")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (strings.isEnglish) "Download Update" else "تنزيل التحديث الآن",
+                                        color = NegmWhite,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }

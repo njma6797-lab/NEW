@@ -33,6 +33,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1260,7 +1261,74 @@ class NewsRepository(
                     "aboutSummary" to aboutSummary.trim().ifBlank { AppSettings().aboutSummary }.take(2000),
                     "contactEmail" to OWNER_EMAIL,
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
+                ),
+                SetOptions.merge()
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "app_settings/public")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun publishAppUpdateRelease(
+        versionCode: Int,
+        versionName: String,
+        updateNotes: String,
+        downloadUrl: String,
+        currentSettings: AppSettings = AppSettings()
+    ): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val cleanUrl = downloadUrl.trim()
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال رابط تنزيل صحيح يبدأ بـ https://"))
+        }
+        return try {
+            db.collection("app_settings").document("public").set(
+                mapOf(
+                    "commentsEnabled" to currentSettings.commentsEnabled,
+                    "breakingTickerEnabled" to currentSettings.breakingTickerEnabled,
+                    "latestAppVersionCode" to versionCode.coerceAtLeast(1),
+                    "latestAppVersionName" to versionName.trim().ifBlank { "$versionCode.0" }.take(40),
+                    "latestAppUpdateNotes" to updateNotes.trim().take(1000),
+                    "latestAppDownloadUrl" to cleanUrl.take(1500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "app_settings/public")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateOwnerLiveBroadcast(
+        active: Boolean,
+        title: String,
+        streamUrl: String,
+        currentSettings: AppSettings = AppSettings()
+    ): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val cleanUrl = streamUrl.trim()
+        if (active && !cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال رابط بث مباشر صحيح (YouTube Live / HLS .m3u8 / MP4)."))
+        }
+        return try {
+            db.collection("app_settings").document("public").set(
+                mapOf(
+                    "commentsEnabled" to currentSettings.commentsEnabled,
+                    "breakingTickerEnabled" to currentSettings.breakingTickerEnabled,
+                    "ownerLiveActive" to active,
+                    "ownerLiveTitle" to title.trim().ifBlank { "البث المباشر الرسمي • نجم نيوز" }.take(300),
+                    "ownerLiveUrl" to cleanUrl.take(1500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
             ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {

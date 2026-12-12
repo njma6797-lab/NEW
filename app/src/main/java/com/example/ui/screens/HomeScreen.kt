@@ -41,7 +41,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,15 +54,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.local.AppLanguage
+import com.example.data.model.AppSettings
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
+import com.example.data.model.hasNewerUpdate
 import com.example.data.model.localizedName
 import com.example.ui.components.EmptyNewsState
+import com.example.ui.components.NegmAppUpdateBanner
 import com.example.ui.components.NegmNewsImage
 import com.example.ui.components.NewsHeroCard
 import com.example.ui.components.NewsHorizontalCard
@@ -94,9 +102,14 @@ fun HomeScreen(
     notificationsPermissionGranted: Boolean = true,
     isOwnerStaff: Boolean = false,
     weatherState: WeatherState = WeatherState(),
+    appSettings: AppSettings = AppSettings(),
+    currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    dismissedUpdateVersionCode: Int = 0,
     onSelectWeatherCity: (String) -> Unit = {},
     onRefreshWeather: () -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
+    onDownloadAppUpdate: (String) -> Unit = {},
+    onDismissUpdateBanner: (Int) -> Unit = {},
     onRefresh: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenArticle: (NewsArticle) -> Unit,
@@ -296,6 +309,17 @@ fun HomeScreen(
                                     }
                                 }
                             }
+                        }
+
+                        if (appSettings.hasNewerUpdate(currentVersionCode) &&
+                            dismissedUpdateVersionCode < appSettings.latestAppVersionCode
+                        ) {
+                            NegmAppUpdateBanner(
+                                versionName = appSettings.latestAppVersionName.ifBlank { "${appSettings.latestAppVersionCode}.0" },
+                                updateNotes = appSettings.latestAppUpdateNotes,
+                                onDownloadClick = { onDownloadAppUpdate(appSettings.latestAppDownloadUrl) },
+                                onDismissClick = { onDismissUpdateBanner(appSettings.latestAppVersionCode) }
+                            )
                         }
                     }
                 }
@@ -782,10 +806,24 @@ private fun RankedEditorialDigestCard(
     onClick: () -> Unit
 ) {
     val lang = LocalAppLanguage.current
+    var visible by remember(article.id) { mutableStateOf(false) }
+    LaunchedEffect(article.id) {
+        visible = true
+    }
+    val enterAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = (260 + (rank * 55)).coerceAtMost(620)),
+        label = "trending_fade_alpha"
+    )
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .graphicsLayer {
+                alpha = enterAlpha
+                translationY = (1f - enterAlpha) * 16f
+            }
+            .clickable(onClick = onClick)
+            .testTag("trending_digest_item_$rank"),
         shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)

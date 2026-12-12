@@ -21,6 +21,66 @@ import java.util.Locale
 
 object ShareHelper {
 
+    fun buildArticleShareText(
+        article: NewsArticle,
+        isEnglish: Boolean = article.languageCode == "en"
+    ): String {
+        val link = article.permanentLink()
+        val fullDescription = buildFullShareDescription(article, article.title, maxChars = 1600)
+        val source = article.sourceName.ifBlank { if (isEnglish) "NEGM NEWS" else "نجم نيوز" }
+        return buildString {
+            appendLine("📰 ${article.title.trim()}")
+            if (fullDescription.isNotBlank() && fullDescription != article.title.trim()) {
+                appendLine()
+                appendLine(fullDescription)
+            }
+            appendLine()
+            if (isEnglish) {
+                appendLine("Source: $source • Verified Journalist: $VERIFIED_JOURNALIST_NAME ✓")
+                appendLine("Read the full story on NEGM NEWS:")
+            } else {
+                appendLine("المصدر: $source • الصحفي الموثق: $VERIFIED_JOURNALIST_NAME ✓")
+                appendLine("اقرأ الخبر والتفاصيل كاملة عبر نجم نيوز (NEGM NEWS):")
+            }
+            append(link)
+        }
+    }
+
+    fun shareArticleLink(
+        context: Context,
+        article: NewsArticle,
+        isEnglish: Boolean = article.languageCode == "en",
+        launchChooser: Boolean = true
+    ): Intent {
+        val shareText = buildArticleShareText(article, isEnglish)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, article.title)
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        if (launchChooser) {
+            val chooser = Intent.createChooser(
+                shareIntent,
+                if (isEnglish) "Share Story via NEGM NEWS" else "مشاركة رابط الخبر والشرح عبر نجم نيوز"
+            )
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        }
+        return shareIntent
+    }
+
+    fun openDownloadUrl(context: Context, url: String): Boolean {
+        val clean = url.trim()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) return false
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun shareArticleWithWatermarkedImage(
         context: Context,
         article: NewsArticle,
@@ -28,19 +88,7 @@ object ShareHelper {
         onPrepared: () -> Unit = {}
     ) {
         scope.launch {
-            val link = article.permanentLink()
-            val fullDescription = buildFullShareDescription(article, article.title, maxChars = 1600)
-            val shareText = buildString {
-                appendLine("📰 ${article.title}")
-                if (fullDescription.isNotBlank()) {
-                    appendLine()
-                    appendLine(fullDescription)
-                }
-                appendLine()
-                appendLine("المصدر: ${article.sourceName}")
-                appendLine("اقرأ الخبر كاملًا عبر NEGM NEWS | نجم نيوز:")
-                append(link)
-            }
+            val shareText = buildArticleShareText(article, article.languageCode == "en")
 
             val watermarkedUri = ImageWatermarkProcessor.prepareShareableWatermarkedImage(
                 context = context,
@@ -134,18 +182,18 @@ object ShareHelper {
             .trim()
 
         val combined = when {
-            cleanedBody.length > cleanSummary.length + 25 -> {
-                if (cleanSummary.isNotBlank() &&
-                    !cleanedBody.startsWith(cleanSummary.take(40)) &&
-                    cleanSummary != cleanHeadline
-                ) {
-                    "$cleanSummary\n\n$cleanedBody"
-                } else {
-                    cleanedBody
+            cleanSummary.isNotBlank() && cleanedBody.isNotBlank() -> {
+                when {
+                    cleanSummary == cleanHeadline -> cleanedBody
+                    cleanedBody == cleanHeadline -> cleanSummary
+                    cleanedBody == cleanSummary -> cleanSummary
+                    cleanedBody.contains(cleanSummary.take(40)) -> cleanedBody
+                    cleanSummary.contains(cleanedBody.take(40)) -> cleanSummary
+                    else -> "$cleanSummary\n\n$cleanedBody"
                 }
             }
-            cleanSummary.isNotBlank() && cleanSummary != cleanHeadline -> cleanSummary
             cleanedBody.isNotBlank() && cleanedBody != cleanHeadline -> cleanedBody
+            cleanSummary.isNotBlank() && cleanSummary != cleanHeadline -> cleanSummary
             else -> ""
         }.trim()
 

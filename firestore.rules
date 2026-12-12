@@ -163,6 +163,13 @@ service cloud.firestore {
              data.breakingTickerEnabled is bool &&
              (!('aboutSummary' in data) || (data.aboutSummary is string && data.aboutSummary.size() <= 2000)) &&
              (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 150)) &&
+             (!('latestAppVersionCode' in data) || (data.latestAppVersionCode is int && data.latestAppVersionCode >= 0)) &&
+             (!('latestAppVersionName' in data) || (data.latestAppVersionName is string && data.latestAppVersionName.size() <= 40)) &&
+             (!('latestAppUpdateNotes' in data) || (data.latestAppUpdateNotes is string && data.latestAppUpdateNotes.size() <= 1000)) &&
+             (!('latestAppDownloadUrl' in data) || (data.latestAppDownloadUrl is string && data.latestAppDownloadUrl.size() <= 1500)) &&
+             (!('ownerLiveActive' in data) || data.ownerLiveActive is bool) &&
+             (!('ownerLiveTitle' in data) || (data.ownerLiveTitle is string && data.ownerLiveTitle.size() <= 300)) &&
+             (!('ownerLiveUrl' in data) || (data.ownerLiveUrl is string && data.ownerLiveUrl.size() <= 1500)) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -402,13 +409,21 @@ service cloud.firestore {
       allow create: if isAdmin() &&
                        isValidId(settingId) &&
                        incoming().keys().hasAll(['commentsEnabled', 'breakingTickerEnabled', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['commentsEnabled', 'breakingTickerEnabled', 'aboutSummary', 'contactEmail', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'commentsEnabled', 'breakingTickerEnabled', 'aboutSummary', 'contactEmail',
+                         'latestAppVersionCode', 'latestAppVersionName', 'latestAppUpdateNotes', 'latestAppDownloadUrl',
+                         'ownerLiveActive', 'ownerLiveTitle', 'ownerLiveUrl', 'updatedAt'
+                       ]) &&
                        isValidAppSettings(incoming());
 
       allow update: if isAdmin() &&
                        isValidId(settingId) &&
                        isValidAppSettings(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['commentsEnabled', 'breakingTickerEnabled', 'aboutSummary', 'contactEmail', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'commentsEnabled', 'breakingTickerEnabled', 'aboutSummary', 'contactEmail',
+                         'latestAppVersionCode', 'latestAppVersionName', 'latestAppUpdateNotes', 'latestAppDownloadUrl',
+                         'ownerLiveActive', 'ownerLiveTitle', 'ownerLiveUrl', 'updatedAt'
+                       ]);
 
       allow delete: if isAdmin() && isValidId(settingId);
     }

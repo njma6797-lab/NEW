@@ -49,6 +49,7 @@ const OFFICIAL_FB_URL = "https://www.facebook.com/N3gmNews";
 const SITE_ORIGIN_URL = "https://negmnews.duckdns.org";
 const ANDROID_APP_PACKAGE = "com.aistudio.negmnews.k7v4qx";
 const ANDROID_APP_SCHEME = "negmnews";
+const WEB_APP_VERSION_CODE = 1;
 const FONT_SCALE_MIN = 0.85;
 const FONT_SCALE_MAX = 1.45;
 const FONT_SCALE_STEP = 0.1;
@@ -302,7 +303,21 @@ const state = {
   breakingItems: [],
   categories: [...DEFAULT_CATEGORIES],
   bookmarksMap: new Map(),
-  appSettings: { commentsEnabled: true, breakingTickerEnabled: true, aboutSummary: "" },
+  appSettings: {
+    commentsEnabled: true,
+    breakingTickerEnabled: true,
+    aboutSummary: "",
+    latestAppVersionCode: 1,
+    latestAppVersionName: "1.0",
+    latestAppUpdateNotes: "",
+    latestAppDownloadUrl: "",
+    ownerLiveActive: false,
+    ownerLiveTitle: "",
+    ownerLiveUrl: ""
+  },
+  dismissedUpdateCode: Number(localStorage.getItem("negm_dismissed_update_code") || 0),
+  notifiedUpdateCode: Number(localStorage.getItem("negm_notified_update_code") || 0),
+  swUpdateWaiting: false,
   activeChannelId: LIVE_TV_CHANNELS[0].id,
   activeVideoId: "",
   openArticle: null,
@@ -396,7 +411,18 @@ function formatTimeAgo(ms) {
 async function initServiceWorkerAndPush() {
   if ("serviceWorker" in navigator) {
     try {
-      state.swRegistration = await navigator.serviceWorker.register("./sw.js");
+      const reg = await navigator.serviceWorker.register("./sw.js");
+      state.swRegistration = reg;
+      reg.addEventListener("updatefound", () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener("statechange", () => {
+          if (nw.state === "installed" && navigator.serviceWorker.controller) {
+            state.swUpdateWaiting = true;
+            evaluateAppUpdate(false);
+          }
+        });
+      });
       navigator.serviceWorker.addEventListener("message", (event) => {
         if (event.data?.type === "OPEN_NEWS" && event.data.newsId) {
           openArticleModal(event.data.newsId);
@@ -453,20 +479,21 @@ async function requestWebPushPermission() {
   }
 }
 
-async function dispatchBrowserNotification({ title, body, newsId, image }) {
+async function dispatchBrowserNotification({ title, body, newsId, image, downloadUrl, useLogoIcon }) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted" || !state.pushEnabled) {
     return;
   }
+  const resolvedIcon = useLogoIcon ? "./assets/logo.png" : "./assets/n-icon.png";
   const options = {
     body: body || "",
-    icon: "./assets/n-icon.png",
+    icon: resolvedIcon,
     badge: "./assets/n-icon.png",
     image: image || undefined,
     dir: state.lang === "en" ? "ltr" : "rtl",
     lang: state.lang === "en" ? "en" : "ar",
-    tag: newsId ? `negm-breaking-${newsId}` : "negm-breaking-live",
+    tag: downloadUrl ? "negm-app-update" : (newsId ? `negm-breaking-${newsId}` : "negm-breaking-live"),
     renotify: true,
-    data: { newsId: newsId || "" }
+    data: { newsId: newsId || "", downloadUrl: downloadUrl || "" }
   };
   try {
     const reg = state.swRegistration || (await navigator.serviceWorker?.ready);
@@ -479,9 +506,46 @@ async function dispatchBrowserNotification({ title, body, newsId, image }) {
     const n = new Notification(title, options);
     n.onclick = () => {
       window.focus();
-      if (newsId) openArticleModal(newsId);
+      if (downloadUrl) window.open(downloadUrl, "_blank", "noopener,noreferrer");
+      else if (newsId) openArticleModal(newsId);
     };
   } catch (_) {}
+}
+
+function evaluateAppUpdate(isRealtime = false) {
+  const banner = $("appUpdateBanner");
+  if (!banner) return;
+  const s = state.appSettings || {};
+  const remoteCode = Number(s.latestAppVersionCode || 1);
+  const remoteVerName = s.latestAppVersionName || `${remoteCode}.0`;
+  const hasRemoteUpdate = remoteCode > WEB_APP_VERSION_CODE && remoteCode !== state.dismissedUpdateCode;
+  const shouldShow = hasRemoteUpdate || state.swUpdateWaiting;
+
+  banner.classList.toggle("hidden", !shouldShow);
+  if (!shouldShow) return;
+
+  $("updateBannerVersionBadge").textContent = hasRemoteUpdate ? `v${remoteVerName}` : "New";
+  $("updateBannerTitle").textContent = state.lang === "en"
+    ? `New NEGM NEWS Update Available (v${remoteVerName})`
+    : `تحديث جديد متاح لتطبيق NEGM NEWS (v${remoteVerName})`;
+  $("updateBannerNotes").textContent = (s.latestAppUpdateNotes || "").trim() || (
+    state.lang === "en"
+      ? "Includes enhanced Live TV, 6 studio publishing frames, and speed improvements."
+      : "يتضمن تحسينات في البث المباشر وجودة استوديو النشر وسرعة التصفح."
+  );
+  $("downloadUpdateBtn").textContent = state.lang === "en" ? "Download Update" : "تنزيل التحديث";
+
+  if (isRealtime && hasRemoteUpdate && remoteCode > state.notifiedUpdateCode) {
+    state.notifiedUpdateCode = remoteCode;
+    localStorage.setItem("negm_notified_update_code", String(remoteCode));
+    dispatchBrowserNotification({
+      title: state.lang === "en" ? `NEGM NEWS Update v${remoteVerName}` : `تحديث جديد • نجم نيوز v${remoteVerName}`,
+      body: $("updateBannerNotes").textContent,
+      image: "./assets/logo.png",
+      downloadUrl: s.latestAppDownloadUrl || buildTabUrl("home"),
+      useLogoIcon: true
+    });
+  }
 }
 
 function weatherIconFromWmo(code) {
@@ -684,6 +748,12 @@ function applyThemeAndLang() {
   const dict = state.lang === "en"
     ? {
         on_air: "LIVE 24/7",
+        on_air_short: "LIVE",
+        drawer_sections: "Portal Sections",
+        drawer_tools: "Reading & Weather",
+        drawer_preferences: "Preferences & Alerts",
+        drawer_follow: "Official App & Page",
+        weather_label: "Weather",
         enable_push: "Enable Alerts",
         settings_btn: "Settings",
         install_banner_title: "NEGM NEWS Official App",
@@ -726,6 +796,12 @@ function applyThemeAndLang() {
       }
     : {
         on_air: "بث مباشر 24/7",
+        on_air_short: "مباشر",
+        drawer_sections: "أقسام البوابة",
+        drawer_tools: "أدوات القراءة والطقس",
+        drawer_preferences: "التفضيلات والإشعارات",
+        drawer_follow: "التطبيق والحساب الرسمي",
+        weather_label: "حالة الطقس",
         enable_push: "تفعيل الإشعارات",
         settings_btn: "الإعدادات",
         install_banner_title: "تطبيق NEGM NEWS الرسمي",
@@ -779,6 +855,7 @@ function applyThemeAndLang() {
   updateLiveDate();
   updatePushButtonUI();
   updateInstallBannerVisibility();
+  evaluateAppUpdate(false);
   renderCategories();
   renderFeed();
   renderLiveChannels();
@@ -947,7 +1024,7 @@ function renderFeed() {
   trendingBox.innerHTML = trending
     .map(
       (t, i) => `
-      <a class="trending-item" href="${escapeHtml(buildArticleUrl(t.id))}" data-open-id="${escapeHtml(t.id)}">
+      <a class="trending-item" style="--item-idx:${i}" href="${escapeHtml(buildArticleUrl(t.id))}" data-open-id="${escapeHtml(t.id)}">
         <div class="trending-num">0${i + 1}</div>
         <div>
           <h4>${escapeHtml(t.title)}</h4>
@@ -993,6 +1070,9 @@ function renderArticleCardHtml(art) {
         <div class="card-footer">
           <span class="journalist-mini">${escapeHtml(art.sourceName || "نجم نيوز")}</span>
           <div class="card-actions">
+            <button class="icon-btn" data-share-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Share headline, summary & link" : "مشاركة الخبر والشرح والرابط"}">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            </button>
             <button class="icon-btn" data-copy-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Copy article link" : "نسخ رابط الخبر"}">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             </button>
@@ -1355,6 +1435,13 @@ async function openArticleModal(id) {
   syncBrowserUrl();
 
   const articleUrl = buildArticleUrl(art.id);
+  document.title = `${art.title} | NEGM NEWS`;
+  document.querySelector('meta[property="og:title"]')?.setAttribute("content", `${art.title} — NEGM NEWS`);
+  document.querySelector('meta[property="og:description"]')?.setAttribute("content", buildFullShareDescription(art, 240) || art.title);
+  document.querySelector('meta[property="og:url"]')?.setAttribute("content", articleUrl);
+  if (art.imageUrl) {
+    document.querySelector('meta[property="og:image"]')?.setAttribute("content", art.imageUrl);
+  }
   const permalinkEl = $("modalPermalinkAnchor");
   if (permalinkEl) {
     permalinkEl.href = articleUrl;
@@ -1410,6 +1497,7 @@ async function openArticleModal(id) {
 function closeArticleModal() {
   $("articleModal").classList.add("hidden");
   state.openArticle = null;
+  document.title = "NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية";
   if (state.unsubComments) {
     state.unsubComments();
     state.unsubComments = null;
@@ -1662,96 +1750,179 @@ async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePr
   const animProgress = typeof options.animProgress === "number" ? options.animProgress : null;
   const isAnimated = animProgress !== null;
 
-  const palette = stylePreset === "crimson"
-    ? { accentA: "#c8102e", accentB: "#c6933a", frame: "#c8102e", pillBg: "#8f0a1f" }
-    : stylePreset === "gold"
-    ? { accentA: "#c6933a", accentB: "#c8102e", frame: "#c6933a", pillBg: "#1e3a8a" }
+  const isSplit = stylePreset === "split";
+  const isMagazine = stylePreset === "magazine";
+  const isGoldFrame = stylePreset === "gold";
+  const isGlass = stylePreset === "glass";
+  const isCrimson = stylePreset === "crimson";
+
+  const palette = isCrimson
+    ? { accentA: "#c8102e", accentB: "#e5b963", frame: "#c8102e", pillBg: "#8f0a1f" }
+    : isGoldFrame
+    ? { accentA: "#c6933a", accentB: "#c6933a", frame: "#e5b963", pillBg: "#11151e" }
+    : isSplit
+    ? { accentA: "#1e3a8a", accentB: "#c8102e", frame: "#c6933a", pillBg: "#11151e" }
+    : isMagazine
+    ? { accentA: "#ffffff", accentB: "#c8102e", frame: "#ffffff", pillBg: "#c8102e" }
+    : isGlass
+    ? { accentA: "#4a90d9", accentB: "#4a90d9", frame: "#4a90d9", pillBg: "#11151e" }
     : { accentA: "#4a90d9", accentB: "#c8102e", frame: "#c6933a", pillBg: "#0a0c10" };
 
-  ctx.fillStyle = "#0a0c10";
+  ctx.fillStyle = isSplit ? "#101520" : "#0a0c10";
   ctx.fillRect(0, 0, W, H);
 
   const coverImg = options.coverImg || (await loadImageSafe(art.imageUrl || "./assets/studio.jpg")) || (await loadImageSafe("./assets/studio.jpg"));
-  if (coverImg) {
-    const zoom = isAnimated ? 1 + animProgress * 0.065 : 1;
-    const scale = Math.max(W / coverImg.width, H / coverImg.height) * zoom;
-    const dw = coverImg.width * scale;
-    const dh = coverImg.height * scale;
-    ctx.drawImage(coverImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const tickerReserve = isAnimated ? 54 : 0;
+
+  if (isSplit) {
+    // Frame 4: Editorial Split Panel (Top 52% crisp photo, bottom 48% solid deck with excerpt)
+    const splitY = H * 0.52;
+    if (coverImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, splitY);
+      ctx.clip();
+      const zoom = isAnimated ? 1 + animProgress * 0.065 : 1;
+      const scale = Math.max(W / coverImg.width, splitY / coverImg.height) * zoom;
+      const dw = coverImg.width * scale;
+      const dh = coverImg.height * scale;
+      ctx.drawImage(coverImg, (W - dw) / 2, (splitY - dh) / 2, dw, dh);
+      ctx.restore();
+    }
+    const topGrad = ctx.createLinearGradient(0, 0, 0, 180);
+    topGrad.addColorStop(0, "rgba(10, 12, 16, 0.86)");
+    topGrad.addColorStop(1, "rgba(10, 12, 16, 0)");
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, W, 180);
+
+    ctx.fillStyle = "#101520";
+    ctx.fillRect(0, splitY, W, H - splitY);
+    ctx.fillStyle = "#c8102e";
+    ctx.fillRect(0, splitY - 4, W * 0.65, 6);
+    ctx.fillStyle = "#c6933a";
+    ctx.fillRect(W * 0.65, splitY - 4, W * 0.35, 6);
+  } else {
+    if (coverImg) {
+      const zoom = isAnimated ? 1 + animProgress * 0.065 : 1;
+      const scale = Math.max(W / coverImg.width, H / coverImg.height) * zoom;
+      const dw = coverImg.width * scale;
+      const dh = coverImg.height * scale;
+      ctx.drawImage(coverImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    }
+
+    const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.25);
+    topGrad.addColorStop(0, "rgba(10, 12, 16, 0.90)");
+    topGrad.addColorStop(1, "rgba(10, 12, 16, 0)");
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, W, H * 0.25);
+
+    const botStart = isReels ? 0.44 : isWide ? 0.35 : 0.38;
+    const botGrad = ctx.createLinearGradient(0, H * botStart, 0, H);
+    botGrad.addColorStop(0, "rgba(10, 12, 16, 0)");
+    botGrad.addColorStop(0.45, "rgba(10, 12, 16, 0.80)");
+    botGrad.addColorStop(1, "rgba(10, 12, 16, 0.98)");
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(0, H * botStart, W, H);
   }
 
-  // Editorial Broadcast Scrims (clear subject framing, never obscuring faces)
-  const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.24);
-  topGrad.addColorStop(0, "rgba(10, 12, 16, 0.90)");
-  topGrad.addColorStop(1, "rgba(10, 12, 16, 0)");
-  ctx.fillStyle = topGrad;
-  ctx.fillRect(0, 0, W, H * 0.24);
+  const pad = isWide ? 42 : 48;
 
-  const botStart = isReels ? 0.45 : isWide ? 0.36 : 0.38;
-  const botGrad = ctx.createLinearGradient(0, H * botStart, 0, H);
-  botGrad.addColorStop(0, "rgba(10, 12, 16, 0)");
-  botGrad.addColorStop(0.45, "rgba(10, 12, 16, 0.78)");
-  botGrad.addColorStop(1, "rgba(10, 12, 16, 0.98)");
-  ctx.fillStyle = botGrad;
-  ctx.fillRect(0, H * botStart, W, H);
+  // Frame-specific outer architecture
+  if (isMagazine) {
+    // Frame 5: White Magazine Passe-partout Border
+    ctx.fillStyle = "#f4f2ec";
+    ctx.fillRect(0, 0, W, 24);
+    ctx.fillRect(0, H - 24 - tickerReserve, W, 24);
+    ctx.fillRect(0, 0, 24, H);
+    ctx.fillRect(W - 24, 0, 24, H);
+    ctx.strokeStyle = "#c8102e";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 24, W - 48, H - 48 - tickerReserve);
+  } else if (isGoldFrame) {
+    // Frame 3: Brass & Gold L-Brackets
+    const bLen = 84;
+    ctx.strokeStyle = "#e5b963";
+    ctx.lineWidth = 5;
+    const m = 24;
+    const bMax = H - m - tickerReserve;
+    ctx.beginPath();
+    ctx.moveTo(m, m + bLen); ctx.lineTo(m, m); ctx.lineTo(m + bLen, m);
+    ctx.moveTo(W - m - bLen, m); ctx.lineTo(W - m, m); ctx.lineTo(W - m, m + bLen);
+    ctx.moveTo(m, bMax - bLen); ctx.lineTo(m, bMax); ctx.lineTo(m + bLen, bMax);
+    ctx.moveTo(W - m - bLen, bMax); ctx.lineTo(W - m, bMax); ctx.lineTo(W - m, bMax - bLen);
+    ctx.stroke();
+  } else if (isGlass) {
+    // Frame 6: Left Illuminated Cyan/Gold Studio Spine
+    const spineGrad = ctx.createLinearGradient(0, 0, 0, H);
+    spineGrad.addColorStop(0, "#4a90d9");
+    spineGrad.addColorStop(1, "#c6933a");
+    ctx.fillStyle = spineGrad;
+    ctx.fillRect(0, 0, 14, H);
+  } else if (isCrimson) {
+    // Frame 2: Urgent Alert Crimson Full-Bleed Border + Ribbon
+    ctx.fillStyle = "#c8102e";
+    ctx.fillRect(0, 0, W, 16);
+    ctx.strokeStyle = "#c8102e";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 20, W - 36, H - 40 - tickerReserve);
+  } else if (!isSplit) {
+    // Frame 1: Classic Broadcast Masthead + Inner Hairline Frame
+    const mastGrad = ctx.createLinearGradient(0, 0, W, 0);
+    mastGrad.addColorStop(0, "#c8102e");
+    mastGrad.addColorStop(0.7, "#8f0a1f");
+    mastGrad.addColorStop(1, "#c6933a");
+    ctx.fillStyle = mastGrad;
+    ctx.fillRect(0, 0, W, isWide ? 10 : 12);
 
-  // Authoritative Top Crimson & Brass Masthead Rule (clean architectural geometry, zero neon curves)
-  const mastGrad = ctx.createLinearGradient(0, 0, W, 0);
-  mastGrad.addColorStop(0, "#c8102e");
-  mastGrad.addColorStop(0.7, "#8f0a1f");
-  mastGrad.addColorStop(1, "#c6933a");
-  ctx.fillStyle = mastGrad;
-  ctx.fillRect(0, 0, W, isWide ? 10 : 12);
-
-  // Inner Hairline Frame
-  ctx.save();
-  ctx.strokeStyle = palette.frame;
-  ctx.globalAlpha = 0.65;
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(20, 22, W - 40, H - 44);
-  ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = palette.frame;
+    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(20, 22, W - 40, H - 44 - tickerReserve);
+    ctx.restore();
+  }
 
   // Brand Lockup Top-Left
-  const pad = isWide ? 42 : 48;
-  const logoSize = isWide ? 68 : 88;
+  const topOffset = isMagazine ? 46 : 40;
+  const logoSize = isWide ? 66 : 84;
   const logoImg = options.logoImg !== undefined ? options.logoImg : await loadImageSafe("./assets/logo.png");
   if (logoImg) {
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(pad, 40, logoSize, logoSize, 10);
+    ctx.roundRect(pad, topOffset, logoSize, logoSize, 10);
     ctx.clip();
-    ctx.drawImage(logoImg, pad, 40, logoSize, logoSize);
+    ctx.drawImage(logoImg, pad, topOffset, logoSize, logoSize);
     ctx.restore();
     ctx.strokeStyle = "#c6933a";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(pad, 40, logoSize, logoSize, 10);
+    ctx.roundRect(pad, topOffset, logoSize, logoSize, 10);
     ctx.stroke();
   }
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#f3f1ec";
   ctx.font = `900 ${isWide ? 28 : 34}px Cairo, sans-serif`;
-  ctx.fillText("NEGM NEWS", pad + logoSize + 16, isWide ? 70 : 78);
-  ctx.fillStyle = "#c6933a";
-  ctx.font = `700 ${isWide ? 18 : 21}px Cairo, sans-serif`;
-  ctx.fillText("نجم نيوز • شبكة الأخبار الموثوقة", pad + logoSize + 16, isWide ? 98 : 112);
+  ctx.fillText("NEGM NEWS", pad + logoSize + 16, topOffset + (isWide ? 30 : 38));
+  ctx.fillStyle = "#e5b963";
+  ctx.font = `700 ${isWide ? 18 : 20}px Cairo, sans-serif`;
+  ctx.fillText("نجم نيوز • شبكة الأخبار الموثوقة", pad + logoSize + 16, topOffset + (isWide ? 56 : 70));
 
   // Category / ON AIR Status Pill Top-Right
   const onAirBlink = !isAnimated || Math.floor(animProgress * 8) % 2 === 0;
   const badgeText = isAnimated
     ? (art.breaking ? "ON AIR • بث عاجل" : `ON AIR • ${getCategoryLabel(art.categoryId, art.categoryName)}`)
-    : (art.breaking ? "عاجل • BREAKING" : getCategoryLabel(art.categoryId, art.categoryName));
-  ctx.font = `800 ${isWide ? 20 : 24}px Cairo, sans-serif`;
-  const badgeW = Math.min(430, Math.max(220, ctx.measureText(badgeText).width + 64));
+    : (isCrimson ? "عاجل • URGENT ALERT" : (art.breaking ? "عاجل • BREAKING" : getCategoryLabel(art.categoryId, art.categoryName)));
+  ctx.font = `800 ${isWide ? 20 : 23}px Cairo, sans-serif`;
+  const badgeW = Math.min(440, Math.max(220, ctx.measureText(badgeText).width + 64));
   const pillX = W - pad - badgeW;
-  const pillY = 48;
-  const pillH = isWide ? 44 : 52;
-  ctx.fillStyle = art.breaking || stylePreset === "crimson" ? "#c8102e" : palette.pillBg;
+  const pillY = topOffset + 8;
+  const pillH = isWide ? 44 : 50;
+  ctx.fillStyle = art.breaking || isCrimson ? "#c8102e" : palette.pillBg;
   ctx.beginPath();
   ctx.roundRect(pillX, pillY, badgeW, pillH, 6);
   ctx.fill();
-  ctx.strokeStyle = "#c6933a";
+  ctx.strokeStyle = isGlass ? "#4a90d9" : "#c6933a";
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -1765,30 +1936,40 @@ async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePr
   ctx.textAlign = "center";
   ctx.fillText(badgeText, pillX + badgeW / 2 + 6, pillY + pillH * 0.65);
 
-  // Sharp Architectural Lower-Third Headline Chyron Card
-  const tickerReserve = isAnimated ? 54 : 0;
-  const chyronH = isReels ? 450 : isWide ? 245 : 320;
+  // Typography Geometry per Frame Style
+  const chyronH = isSplit ? H * 0.36 : (isReels ? 450 : isWide ? 245 : 320);
   const chyronTop = H - chyronH - 92 - tickerReserve;
-  ctx.save();
-  ctx.fillStyle = "rgba(17, 21, 30, 0.92)";
-  ctx.beginPath();
-  ctx.roundRect(pad - 8, chyronTop, W - (pad - 8) * 2, chyronH, 8);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(198, 147, 58, 0.45)";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.restore();
 
-  // Top Hairline Brass & Side Crimson Accent Bar inside Chyron
-  ctx.fillStyle = "#c6933a";
-  ctx.fillRect(pad - 8, chyronTop, W - (pad - 8) * 2, 3);
-  ctx.fillStyle = palette.accentB;
-  ctx.fillRect(W - pad - 14, chyronTop + 22, 8, chyronH - 44);
+  if (!isGoldFrame) {
+    ctx.save();
+    if (isGlass) {
+      ctx.fillStyle = "rgba(18, 25, 42, 0.84)";
+    } else if (isCrimson) {
+      ctx.fillStyle = "rgba(38, 6, 12, 0.93)";
+    } else if (isSplit) {
+      ctx.fillStyle = "#182032";
+    } else {
+      ctx.fillStyle = "rgba(17, 21, 30, 0.92)";
+    }
+    ctx.beginPath();
+    ctx.roundRect(pad - 8, chyronTop, W - (pad - 8) * 2, chyronH, isGlass ? 16 : 8);
+    ctx.fill();
+    ctx.strokeStyle = isGlass ? "rgba(74, 144, 217, 0.65)" : (isCrimson ? "#c8102e" : "rgba(198, 147, 58, 0.45)");
+    ctx.lineWidth = isGlass ? 2 : 1.5;
+    ctx.stroke();
+    ctx.restore();
 
-  // Headline Text RTL in Authoritative Amiri Display Serif
+    if (!isGlass) {
+      ctx.fillStyle = isCrimson ? "#c8102e" : "#c6933a";
+      ctx.fillRect(pad - 8, chyronTop, W - (pad - 8) * 2, 3);
+      ctx.fillStyle = palette.accentB;
+      ctx.fillRect(W - pad - 14, chyronTop + 22, 8, chyronH - 44);
+    }
+  }
+
   ctx.save();
   ctx.direction = "rtl";
-  ctx.textAlign = "right";
+  ctx.textAlign = isGoldFrame ? "center" : "right";
   ctx.fillStyle = "#f3f1ec";
   const titleLen = (art.title || "").length;
   const fontSize = isReels
@@ -1799,31 +1980,44 @@ async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePr
   ctx.font = `700 ${fontSize}px Amiri, Cairo, serif`;
   ctx.shadowColor = "rgba(0,0,0,0.85)";
   ctx.shadowBlur = 8;
-  wrapCanvasText(
+  const titleX = isGoldFrame ? W / 2 : W - pad - 36;
+  const titleY = wrapCanvasText(
     ctx,
     art.title,
-    W - pad - 36,
-    chyronTop + (isReels ? 90 : isWide ? 70 : 78),
+    titleX,
+    chyronTop + (isReels ? 88 : isWide ? 68 : 74),
     W - pad * 2 - 48,
     fontSize * 1.28,
-    isReels ? 5 : isWide ? 3 : 4
+    isSplit ? 3 : (isReels ? 5 : isWide ? 3 : 4)
   );
+  if (isSplit && art.summary) {
+    ctx.fillStyle = "#98a2b3";
+    ctx.font = `600 ${isWide ? 22 : 26}px Cairo, sans-serif`;
+    wrapCanvasText(
+      ctx,
+      art.summary,
+      W - pad - 36,
+      titleY + 42,
+      W - pad * 2 - 48,
+      36,
+      2
+    );
+  }
   ctx.restore();
 
   // Broadcast Footer Metadata Line
   const footerLineY = H - 76 - tickerReserve;
-  ctx.fillStyle = "rgba(198, 147, 58, 0.42)";
+  ctx.fillStyle = isGlass ? "rgba(74, 144, 217, 0.45)" : "rgba(198, 147, 58, 0.42)";
   ctx.fillRect(pad, footerLineY, W - pad * 2, 1.5);
   ctx.textAlign = "left";
   ctx.fillStyle = "#f3f1ec";
   ctx.font = `700 ${isWide ? 20 : 23}px Cairo, sans-serif`;
   ctx.fillText(`✓ ${art.authorName || VERIFIED_JOURNALIST} • ${art.sourceName || "نجم نيوز"}`, pad, footerLineY + 38);
   ctx.textAlign = "right";
-  ctx.fillStyle = "#e5b963";
+  ctx.fillStyle = isCrimson ? "#ff6b7d" : "#e5b963";
   ctx.font = `800 ${isWide ? 20 : 23}px Cairo, sans-serif`;
   ctx.fillText("fb.com/N3gmNews • negmnews.duckdns.org", W - pad, footerLineY + 38);
 
-  // Animated Live Ticker Strip (Active in real video recording)
   if (isAnimated) {
     const tickY = H - 56;
     ctx.fillStyle = "#11151e";
@@ -1936,24 +2130,69 @@ function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
       if (lineCount >= maxLines - 1) {
         const rest = (line + words.slice(i + 1).join(" ")).trim();
         ctx.fillText(rest.length > 52 ? rest.slice(0, 50) + "..." : rest, x, y);
-        return;
+        return y;
       }
     } else {
       line = testLine;
     }
   }
   ctx.fillText(line.trim(), x, y);
+  return y;
 }
 
-// --- LIVE TV ---
+// --- LIVE TV (WITH OWNER LIVE BROADCAST SUPPORT) ---
+function normalizeOwnerLiveUrl(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return { mode: "none", embedUrl: "", extUrl: "" };
+  const ytMatch = clean.match(/(?:v=|\/live\/|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if (ytMatch && ytMatch[1]) {
+    return {
+      mode: "iframe",
+      embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1`,
+      extUrl: clean
+    };
+  }
+  if (clean.includes("youtube.com/embed/")) {
+    return { mode: "iframe", embedUrl: clean, extUrl: clean };
+  }
+  if (/\.(m3u8|mp4)(\?|$)/i.test(clean)) {
+    return { mode: "video", embedUrl: clean, extUrl: clean };
+  }
+  return { mode: "fallback", embedUrl: "", extUrl: clean };
+}
+
+function getEffectiveLiveChannels() {
+  const s = state.appSettings || {};
+  const list = [...LIVE_TV_CHANNELS].sort((a, b) => (a.lang === state.lang ? -1 : 1));
+  if (s.ownerLiveActive) {
+    const parsed = normalizeOwnerLiveUrl(s.ownerLiveUrl);
+    const ownerCh = {
+      id: "owner_live",
+      nameAr: s.ownerLiveTitle || "بث مباشر خاص • المالك | نجم نيوز",
+      nameEn: s.ownerLiveTitle || "Owner Live Broadcast | NEGM NEWS",
+      tag: state.lang === "en" ? "ON AIR • OWNER" : "بث مبثوث • المالك",
+      lang: state.lang,
+      embedUrl: parsed.embedUrl,
+      mode: parsed.mode,
+      extUrl: parsed.extUrl || buildTabUrl("live"),
+      isOwnerLive: true
+    };
+    return [ownerCh, ...list];
+  }
+  return list;
+}
+
 function renderLiveChannels() {
   const grid = $("channelsGrid");
-  const sorted = [...LIVE_TV_CHANNELS].sort((a, b) => (a.lang === state.lang ? -1 : 1));
-  grid.innerHTML = sorted
+  const channels = getEffectiveLiveChannels();
+  if (!channels.some((c) => c.id === state.activeChannelId)) {
+    state.activeChannelId = channels[0].id;
+  }
+  grid.innerHTML = channels
     .map((ch) => {
       const name = state.lang === "en" ? ch.nameEn : ch.nameAr;
       return `
-        <a class="channel-card ${ch.id === state.activeChannelId ? "active" : ""}" href="${escapeHtml(buildChannelUrl(ch.id))}" data-channel-id="${ch.id}">
+        <a class="channel-card ${ch.id === state.activeChannelId ? "active" : ""} ${ch.isOwnerLive ? "owner-live-card" : ""}" href="${escapeHtml(buildChannelUrl(ch.id))}" data-channel-id="${ch.id}">
           <strong>${escapeHtml(name)}</strong>
           <span>${escapeHtml(ch.tag)} • ${ch.lang.toUpperCase()}</span>
         </a>`;
@@ -1963,8 +2202,9 @@ function renderLiveChannels() {
 }
 
 function selectLiveChannel(channelId, syncUrl = true) {
-  state.activeChannelId = channelId;
-  const ch = LIVE_TV_CHANNELS.find((c) => c.id === channelId) || LIVE_TV_CHANNELS[0];
+  const channels = getEffectiveLiveChannels();
+  const ch = channels.find((c) => c.id === channelId) || channels[0];
+  state.activeChannelId = ch.id;
   const name = state.lang === "en" ? ch.nameEn : ch.nameAr;
   $("activeChannelBadge").textContent = ch.tag;
   $("activeChannelName").textContent = name;
@@ -1973,14 +2213,36 @@ function selectLiveChannel(channelId, syncUrl = true) {
   $("liveFallbackTitle").textContent = name;
 
   const iframe = $("liveTvIframe");
+  const videoEl = $("liveTvVideo");
   const fallback = $("liveFallbackBox");
-  if (ch.embedUrl) {
+
+  if (ch.mode === "video" && ch.embedUrl && videoEl) {
+    iframe.src = "about:blank";
+    iframe.classList.add("hidden");
+    fallback.classList.add("hidden");
+    videoEl.classList.remove("hidden");
+    if (videoEl.getAttribute("src") !== ch.embedUrl) {
+      videoEl.src = ch.embedUrl;
+    }
+  } else if (ch.embedUrl) {
+    if (videoEl) {
+      videoEl.pause();
+      videoEl.removeAttribute("src");
+      videoEl.classList.add("hidden");
+    }
+    iframe.classList.remove("hidden");
     fallback.classList.add("hidden");
     if (iframe.getAttribute("data-current") !== ch.embedUrl) {
       iframe.src = ch.embedUrl;
       iframe.setAttribute("data-current", ch.embedUrl);
     }
   } else {
+    if (videoEl) {
+      videoEl.pause();
+      videoEl.removeAttribute("src");
+      videoEl.classList.add("hidden");
+    }
+    iframe.classList.remove("hidden");
     iframe.src = "about:blank";
     iframe.removeAttribute("data-current");
     fallback.classList.remove("hidden");
@@ -2078,15 +2340,31 @@ function startPublicListeners() {
     (snap) => {
       if (snap.exists()) {
         const d = snap.data();
+        const prevOwnerLive = state.appSettings.ownerLiveActive;
         state.appSettings = {
           commentsEnabled: d.commentsEnabled !== false,
           breakingTickerEnabled: d.breakingTickerEnabled !== false,
-          aboutSummary: d.aboutSummary || ""
+          aboutSummary: d.aboutSummary || "",
+          latestAppVersionCode: Number(d.latestAppVersionCode || 1),
+          latestAppVersionName: d.latestAppVersionName || "1.0",
+          latestAppUpdateNotes: d.latestAppUpdateNotes || "",
+          latestAppDownloadUrl: d.latestAppDownloadUrl || "",
+          ownerLiveActive: Boolean(d.ownerLiveActive),
+          ownerLiveTitle: d.ownerLiveTitle || "",
+          ownerLiveUrl: d.ownerLiveUrl || ""
         };
         if (state.appSettings.aboutSummary) $("aboutSummaryText").textContent = state.appSettings.aboutSummary;
         $("settingBreakingTicker").checked = state.appSettings.breakingTickerEnabled;
         $("settingCommentsEnabled").checked = state.appSettings.commentsEnabled;
+        if ($("ownerLiveActiveCheck")) $("ownerLiveActiveCheck").checked = state.appSettings.ownerLiveActive;
+        if ($("ownerLiveTitleInput") && state.appSettings.ownerLiveTitle) $("ownerLiveTitleInput").value = state.appSettings.ownerLiveTitle;
+        if ($("ownerLiveUrlInput") && state.appSettings.ownerLiveUrl) $("ownerLiveUrlInput").value = state.appSettings.ownerLiveUrl;
+        if (state.appSettings.ownerLiveActive && !prevOwnerLive) {
+          state.activeChannelId = "owner_live";
+        }
         renderBreakingTicker();
+        renderLiveChannels();
+        evaluateAppUpdate(true);
       }
     },
     () => {}
@@ -2105,6 +2383,7 @@ async function handleAuthChange(user) {
     $("authAvatar").classList.add("hidden");
     $("authDefaultIcon").classList.remove("hidden");
     $("ownerTabBtn").classList.add("hidden");
+    $("drawerOwnerTabBtn")?.classList.add("hidden");
     $("makeVideoReelPosterBtn")?.classList.add("hidden");
     if (state.activeTab === "owner") switchTab("home");
     loadGuestBookmarks();
@@ -2158,11 +2437,13 @@ async function handleAuthChange(user) {
   if (emailLower === OWNER_EMAIL && user.emailVerified) {
     state.isPrimaryOwner = true;
     $("ownerTabBtn").classList.remove("hidden");
+    $("drawerOwnerTabBtn")?.classList.remove("hidden");
     $("moderatorsAdminCard").classList.remove("hidden");
     $("makeVideoReelPosterBtn")?.classList.toggle("hidden", !state.activeVideoId);
     startAdminListeners();
   } else {
     $("ownerTabBtn").classList.add("hidden");
+    $("drawerOwnerTabBtn")?.classList.add("hidden");
     $("makeVideoReelPosterBtn")?.classList.add("hidden");
     if (state.activeTab === "owner") switchTab("home");
   }
@@ -2360,8 +2641,63 @@ function switchTab(tabName, syncUrl = true) {
   if (syncUrl) syncBrowserUrl();
 }
 
+function toggleNavDrawer(forceOpen) {
+  const drawer = $("navDrawer");
+  const backdrop = $("navDrawerBackdrop");
+  const btn = $("navMenuBtn");
+  if (!drawer || !backdrop) return;
+  const open = typeof forceOpen === "boolean" ? forceOpen : drawer.classList.contains("hidden");
+  drawer.classList.toggle("hidden", !open);
+  backdrop.classList.toggle("hidden", !open);
+  drawer.setAttribute("aria-hidden", open ? "false" : "true");
+  btn?.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function shareArticlePayload(art) {
+  if (!art) return;
+  const shareUrl = buildArticleUrl(art.id);
+  const fullDesc = buildFullShareDescription(art, 1600);
+  const shareText = `📰 ${art.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}${shareUrl}`;
+  if (navigator.share) {
+    navigator.share({ title: art.title, text: shareText, url: shareUrl }).catch(() => {});
+  } else {
+    copyTextWithFeedback(shareText, "تم نسخ الخبر والشرح الكامل والرابط للمشاركة.", "Headline, summary & link copied.");
+  }
+}
+
 // --- EVENTS ---
 function initEvents() {
+  $("navMenuBtn")?.addEventListener("click", () => toggleNavDrawer(true));
+  $("navDrawerCloseBtn")?.addEventListener("click", () => toggleNavDrawer(false));
+  $("navDrawerBackdrop")?.addEventListener("click", () => toggleNavDrawer(false));
+  $("drawerInstallAppBtn")?.addEventListener("click", () => {
+    toggleNavDrawer(false);
+    triggerAppInstallFlow();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") toggleNavDrawer(false);
+  });
+
+  $("downloadUpdateBtn")?.addEventListener("click", () => {
+    const s = state.appSettings || {};
+    const dlUrl = (s.latestAppDownloadUrl || "").trim();
+    if (dlUrl) {
+      window.open(dlUrl, "_blank", "noopener,noreferrer");
+    } else if (state.swUpdateWaiting && state.swRegistration?.waiting) {
+      state.swRegistration.waiting.postMessage({ type: "SKIP_WAITING" });
+      window.location.reload();
+    } else {
+      window.location.reload();
+    }
+  });
+  $("dismissUpdateBtn")?.addEventListener("click", () => {
+    const code = Number(state.appSettings?.latestAppVersionCode || WEB_APP_VERSION_CODE);
+    state.dismissedUpdateCode = code;
+    state.swUpdateWaiting = false;
+    localStorage.setItem("negm_dismissed_update_code", String(code));
+    $("appUpdateBanner")?.classList.add("hidden");
+  });
+
   // HTTPS notice bar when opened on plain http://
   if (window.location.protocol === "http:" && window.location.hostname === "negmnews.duckdns.org") {
     $("httpsNoticeBar").classList.remove("hidden");
@@ -2386,6 +2722,7 @@ function initEvents() {
   $("pushEnableBtn").addEventListener("click", requestWebPushPermission);
 
   $("webSettingsBtn")?.addEventListener("click", () => {
+    toggleNavDrawer(false);
     updateInstallBannerVisibility();
     applyFontScale();
     $("settingsModal").classList.remove("hidden");
@@ -2516,6 +2853,7 @@ function initEvents() {
     btn.addEventListener("click", (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
       e.preventDefault();
+      toggleNavDrawer(false);
       switchTab(btn.getAttribute("data-tab"));
     });
   });
@@ -2682,6 +3020,16 @@ function initEvents() {
       return;
     }
 
+    const shareNewsBtn = e.target.closest("[data-share-news-id]");
+    if (shareNewsBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = shareNewsBtn.getAttribute("data-share-news-id");
+      const art = id ? findArticleById(id) : null;
+      if (art) shareArticlePayload(art);
+      return;
+    }
+
     const copyNewsBtn = e.target.closest("[data-copy-news-id]");
     if (copyNewsBtn) {
       e.preventDefault();
@@ -2842,16 +3190,8 @@ function initEvents() {
     copyTextWithFeedback(buildArticleUrl(state.openArticle.id), "تم نسخ رابط الخبر.", "Article link copied.");
   });
 
-  $("modalShareBtn").addEventListener("click", async () => {
-    if (!state.openArticle) return;
-    const shareUrl = buildArticleUrl(state.openArticle.id);
-    const fullDesc = buildFullShareDescription(state.openArticle, 1600);
-    const shareText = `${state.openArticle.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}${shareUrl}`;
-    if (navigator.share) {
-      navigator.share({ title: state.openArticle.title, text: shareText, url: shareUrl }).catch(() => {});
-    } else {
-      await copyTextWithFeedback(shareText, "تم نسخ الخبر والوصف الكامل للمشاركة.", "Full article & description copied.");
-    }
+  $("modalShareBtn").addEventListener("click", () => {
+    if (state.openArticle) shareArticlePayload(state.openArticle);
   });
 
   $("modalFbShareBtn").addEventListener("click", () => {
@@ -3112,8 +3452,42 @@ function initEvents() {
       aboutSummary: $("aboutSummaryText").textContent.trim().slice(0, 2000),
       contactEmail: OWNER_EMAIL,
       updatedAt: serverTimestamp()
-    });
+    }, { merge: true });
     showToast("تم حفظ إعدادات المنصة.");
+  });
+
+  $("ownerLiveSaveBtn")?.addEventListener("click", async () => {
+    if (!state.user || !state.isPrimaryOwner) return;
+    const active = Boolean($("ownerLiveActiveCheck")?.checked);
+    const title = ($("ownerLiveTitleInput")?.value || "").trim() || "بث مباشر خاص • المالك | نجم نيوز";
+    const url = ($("ownerLiveUrlInput")?.value || "").trim();
+    await setDoc(doc(db, "app_settings", "public"), {
+      commentsEnabled: state.appSettings.commentsEnabled !== false,
+      breakingTickerEnabled: state.appSettings.breakingTickerEnabled !== false,
+      ownerLiveActive: active,
+      ownerLiveTitle: title.slice(0, 200),
+      ownerLiveUrl: url.slice(0, 1500),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    showToast(active ? "تم تشغيل بث المالك المباشر للجميع!" : "تم إيقاف بث المالك المباشر.");
+  });
+
+  $("ownerUpdatePublishBtn")?.addEventListener("click", async () => {
+    if (!state.user || !state.isPrimaryOwner) return;
+    const vCode = Math.max(1, parseInt($("updVerCodeInput")?.value || "2", 10) || 2);
+    const vName = ($("updVerNameInput")?.value || "").trim() || `${vCode}.0`;
+    const notes = ($("updNotesInput")?.value || "").trim() || "تحديث جديد لتحسين البث المباشر والأداء العام.";
+    const dlUrl = ($("updUrlInput")?.value || "").trim() || "https://negmnews.duckdns.org/docs/";
+    await setDoc(doc(db, "app_settings", "public"), {
+      commentsEnabled: state.appSettings.commentsEnabled !== false,
+      breakingTickerEnabled: state.appSettings.breakingTickerEnabled !== false,
+      latestAppVersionCode: vCode,
+      latestAppVersionName: vName.slice(0, 40),
+      latestAppUpdateNotes: notes.slice(0, 500),
+      latestAppDownloadUrl: dlUrl.slice(0, 1500),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    showToast("تم نشر التحديث وإرسال الإشعار باللوجو لجميع المستخدمين!");
   });
 
   $("moderatorForm").addEventListener("submit", async (e) => {

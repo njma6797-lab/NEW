@@ -355,8 +355,18 @@ data class AppSettings(
     val breakingTickerEnabled: Boolean = true,
     val aboutSummary: String = "نجم نيوز (NEGM NEWS) منصة إخبارية عربية رقمية متكاملة تنقل الخبر الموثوق والتحليل العميق من مصادر عالمية ومحلية لحظة بلحظة.",
     val contactEmail: String = OWNER_EMAIL,
+    val latestAppVersionCode: Int = 1,
+    val latestAppVersionName: String = "1.0",
+    val latestAppUpdateNotes: String = "",
+    val latestAppDownloadUrl: String = "",
+    val ownerLiveActive: Boolean = false,
+    val ownerLiveTitle: String = "",
+    val ownerLiveUrl: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun AppSettings.hasNewerUpdate(currentVersionCode: Int = 1): Boolean =
+    latestAppVersionCode > currentVersionCode && latestAppDownloadUrl.isNotBlank()
 
 @Keep
 @IgnoreExtraProperties

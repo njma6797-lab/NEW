@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -616,8 +619,8 @@ fun BreakingNewsTicker(
 ) {
     AnimatedVisibility(
         visible = enabled && items.isNotEmpty(),
-        enter = fadeIn(),
-        exit = fadeOut()
+        enter = fadeIn(animationSpec = tween(360)),
+        exit = fadeOut(animationSpec = tween(240))
     ) {
         val pulseTransition = rememberInfiniteTransition(label = "pulse")
         val dotAlpha by pulseTransition.animateFloat(
@@ -684,36 +687,169 @@ fun BreakingNewsTicker(
                             .background(NegmGoldAccent.copy(alpha = 0.7f))
                     )
                     Spacer(Modifier.width(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                velocity = 48.dp
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        items.forEachIndexed { index, item ->
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .clickable { onItemClick(item) }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp)
-                                    .testTag("breaking_ticker_item_$index")
-                            )
-                            if (index < items.lastIndex) {
+                    val tickerSignature = remember(items) { items.take(5).joinToString("|") { it.title } }
+                    AnimatedContent(
+                        targetState = tickerSignature,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(420)) togetherWith fadeOut(animationSpec = tween(200))
+                        },
+                        label = "ticker_fade",
+                        modifier = Modifier.weight(1f)
+                    ) { _ ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    velocity = 48.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items.forEachIndexed { index, item ->
                                 Text(
-                                    text = "  ◆  ",
+                                    text = item.title,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = NegmCrimson
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clickable { onItemClick(item) }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                                        .testTag("breaking_ticker_item_$index")
                                 )
+                                if (index < items.lastIndex) {
+                                    Text(
+                                        text = "  ◆  ",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = NegmCrimson
+                                    )
+                                }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NegmAppUpdateBanner(
+    versionName: String,
+    updateNotes: String,
+    onDownloadClick: () -> Unit,
+    onDismissClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalNegmStrings.current
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.2.dp, NegmGoldAccent.copy(alpha = 0.85f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("app_update_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(NegmCrimson.copy(alpha = 0.14f), NegmGoldAccent.copy(alpha = 0.08f))
+                    )
+                )
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF0A0C10))
+                    .border(1.2.dp, NegmGoldAccent, RoundedCornerShape(12.dp))
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_negm_official_logo),
+                    contentDescription = "NEGM NEWS Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (strings.isEnglish) "New Update Ready" else "تحديث جديد متاح",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        color = NegmCrimson,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "v$versionName",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = NegmWhite,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = updateNotes.ifBlank {
+                        if (strings.isEnglish) "Improved live broadcast, quality frames & speed."
+                        else "تحسينات جديدة للبث المباشر والإطارات وسرعة الأداء."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Button(
+                    onClick = onDownloadClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmLiveEmerald),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("app_update_download_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Download,
+                        contentDescription = null,
+                        tint = NegmWhite,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (strings.isEnglish) "Download" else "تنزيل",
+                        color = NegmWhite,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                if (onDismissClick != null) {
+                    Text(
+                        text = if (strings.isEnglish) "Later" else "لاحقاً",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clickable(onClick = onDismissClick)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("app_update_dismiss_btn")
+                    )
                 }
             }
         }
@@ -2250,6 +2386,9 @@ fun FacebookPostStudioDialog(
                             PosterStylePreset.BROADCAST_CLASSIC -> NegmCyanAccent
                             PosterStylePreset.BREAKING_CRIMSON -> NegmCrimson
                             PosterStylePreset.ROYAL_GOLD -> NegmGoldAccent
+                            PosterStylePreset.SPLIT_EDITORIAL -> NegmGoldAccent
+                            PosterStylePreset.MAGAZINE_COVER -> NegmWhite
+                            PosterStylePreset.DARK_STUDIO_GLASS -> NegmCyanAccent
                         }
                         Surface(
                             color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,

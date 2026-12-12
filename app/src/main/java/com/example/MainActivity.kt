@@ -328,8 +328,7 @@ fun NegmNewsAppRoot(
 
     val shareArticle: (NewsArticle) -> Unit = { article ->
         viewModel.recordArticleShare(article)
-        viewModel.postStatusMessage("جاري تجهيز الصورة بالعلامة المائية للمشاركة...")
-        ShareHelper.shareArticleWithWatermarkedImage(context, article, scope)
+        ShareHelper.shareArticleLink(context, article, strings.isEnglish)
     }
 
     val openFacebookPostStudio: (NewsArticle) -> Unit = { article ->
@@ -469,7 +468,16 @@ fun NegmNewsAppRoot(
                         onOpenArticle = openArticle,
                         onToggleBookmark = { viewModel.toggleBookmark(it) },
                         onShareArticle = shareArticle,
-                        onFacebookPost = openFacebookPostStudio
+                        onFacebookPost = openFacebookPostStudio,
+                        appSettings = publicSettings,
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                        dismissedUpdateVersionCode = preferences.dismissedUpdateVersionCode,
+                        onDownloadAppUpdate = { url ->
+                            if (!ShareHelper.openDownloadUrl(context, url)) {
+                                ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
+                            }
+                        },
+                        onDismissUpdateBanner = viewModel::dismissUpdateBanner
                     )
                 }
 
@@ -490,7 +498,10 @@ fun NegmNewsAppRoot(
                         val stub = video.toArticleStub()
                         viewModel.recordArticleShare(stub)
                         ShareHelper.shareVideoLink(context, video, strings.isEnglish)
-                    }
+                    },
+                    ownerLiveActive = publicSettings.ownerLiveActive,
+                    ownerLiveTitle = publicSettings.ownerLiveTitle,
+                    ownerLiveUrl = publicSettings.ownerLiveUrl
                 )
             }
 
@@ -729,7 +740,13 @@ fun NegmNewsAppRoot(
                     onToggleFavoriteCategory = viewModel::toggleFavoriteCategory,
                     onSignOut = { viewModel.signOut(context) },
                     onAuthFeedback = viewModel::postStatusMessage,
-                    onNavigate = navigateSingleTop
+                    onNavigate = navigateSingleTop,
+                    appSettings = publicSettings,
+                    onDownloadAppUpdate = { url ->
+                        if (!ShareHelper.openDownloadUrl(context, url)) {
+                            ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
+                        }
+                    }
                 )
             }
 
@@ -778,7 +795,9 @@ fun NegmNewsAppRoot(
                     onDeleteModerator = viewModel::deleteModerator,
                     onDeleteContactMessage = viewModel::deleteContactMessage,
                     onSaveAppSettings = viewModel::updateAppSettings,
-                    onExportPublishedCsv = { viewModel.exportPublishedArticlesCsv(context) }
+                    onExportPublishedCsv = { viewModel.exportPublishedArticlesCsv(context) },
+                    onPublishAppUpdate = viewModel::publishAppUpdateRelease,
+                    onUpdateOwnerLiveBroadcast = viewModel::updateOwnerLiveBroadcast
                 )
             }
 

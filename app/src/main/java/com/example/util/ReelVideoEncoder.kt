@@ -269,12 +269,22 @@ object ReelVideoEncoder {
 
         val crimson = Color.rgb(200, 16, 46)
         val brass = Color.rgb(198, 147, 58)
-        val studioNavy = Color.rgb(10, 12, 16)
+        val cyanGlow = Color.rgb(56, 189, 248)
+        val studioNavy = when (stylePreset) {
+            PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(18, 8, 12)
+            PosterStylePreset.SPLIT_EDITORIAL -> Color.rgb(11, 16, 26)
+            PosterStylePreset.MAGAZINE_COVER -> Color.rgb(15, 17, 22)
+            PosterStylePreset.DARK_STUDIO_GLASS -> Color.rgb(9, 15, 28)
+            else -> Color.rgb(10, 12, 16)
+        }
         val deskSlate = Color.rgb(17, 21, 30)
         val accent = when (stylePreset) {
             PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(74, 144, 217)
             PosterStylePreset.BREAKING_CRIMSON -> crimson
             PosterStylePreset.ROYAL_GOLD -> brass
+            PosterStylePreset.SPLIT_EDITORIAL -> brass
+            PosterStylePreset.MAGAZINE_COVER -> Color.rgb(248, 250, 252)
+            PosterStylePreset.DARK_STUDIO_GLASS -> cyanGlow
         }
 
         canvas.drawColor(studioNavy)
@@ -282,66 +292,188 @@ object ReelVideoEncoder {
         // 1. Slow Ken Burns cinematic zoom on background news photo
         val progress = (frameIndex.toFloat() / totalFrames.coerceAtLeast(1)).coerceIn(0f, 1f)
         val zoom = 1.0f + (0.065f * progress)
-        val baseScale = maxOf(
-            widthPx.toFloat() / sourceBitmap.width.coerceAtLeast(1),
-            heightPx.toFloat() / sourceBitmap.height.coerceAtLeast(1)
-        ) * zoom
-        val dw = sourceBitmap.width * baseScale
-        val dh = sourceBitmap.height * baseScale
-        val panShift = (progress - 0.5f) * (widthPx * 0.025f)
-        val left = (widthPx - dw) / 2f + panShift
-        val top = (heightPx - dh) / 2f
         val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(sourceBitmap, null, RectF(left, top, left + dw, top + dh), photoPaint)
-
-        // 2. Editorial Studio Scrims (Clean gradient, zero neon curves over subject)
-        val topScrimH = heightPx * 0.24f
-        canvas.drawRect(
-            0f,
-            0f,
-            widthPx.toFloat(),
-            topScrimH,
-            Paint().apply {
-                shader = LinearGradient(
-                    0f, 0f, 0f, topScrimH,
-                    Color.argb(232, 10, 12, 16),
-                    Color.TRANSPARENT,
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-
-        val botScrimTop = heightPx * if (isVertical) 0.44f else 0.36f
-        canvas.drawRect(
-            0f,
-            botScrimTop,
-            widthPx.toFloat(),
-            heightPx.toFloat(),
-            Paint().apply {
-                shader = LinearGradient(
-                    0f, botScrimTop, 0f, heightPx.toFloat(),
-                    intArrayOf(
-                        Color.TRANSPARENT,
-                        Color.argb(215, 10, 12, 16),
-                        Color.argb(252, 10, 12, 16)
-                    ),
-                    floatArrayOf(0f, 0.38f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-
-        // 3. Top Broadcast Network Hairline Rules
         val s = widthPx / 1080f
-        canvas.drawRect(0f, 0f, widthPx.toFloat(), (10f * s).coerceAtLeast(5f), Paint().apply { color = crimson })
-        canvas.drawRect(0f, (10f * s).coerceAtLeast(5f), widthPx.toFloat(), (13f * s).coerceAtLeast(7f), Paint().apply { color = brass })
+
+        when (stylePreset) {
+            PosterStylePreset.SPLIT_EDITORIAL -> {
+                val splitY = heightPx * (if (isVertical) 0.48f else 0.52f)
+                val topPhotoRect = RectF(0f, 0f, widthPx.toFloat(), splitY)
+                val baseScale = maxOf(
+                    topPhotoRect.width() / sourceBitmap.width.coerceAtLeast(1),
+                    topPhotoRect.height() / sourceBitmap.height.coerceAtLeast(1)
+                ) * zoom
+                val dw = sourceBitmap.width * baseScale
+                val dh = sourceBitmap.height * baseScale
+                val panShift = (progress - 0.5f) * (widthPx * 0.025f)
+                val left = (topPhotoRect.width() - dw) / 2f + panShift
+                val top = (topPhotoRect.height() - dh) / 2f
+                canvas.save()
+                canvas.clipRect(topPhotoRect)
+                canvas.drawBitmap(sourceBitmap, null, RectF(left, top, left + dw, top + dh), photoPaint)
+                canvas.drawRect(
+                    0f, 0f, widthPx.toFloat(), 160f * s,
+                    Paint().apply {
+                        shader = LinearGradient(
+                            0f, 0f, 0f, 160f * s,
+                            Color.argb(215, 8, 12, 20), Color.TRANSPARENT, Shader.TileMode.CLAMP
+                        )
+                    }
+                )
+                canvas.restore()
+                canvas.drawRect(0f, splitY, widthPx.toFloat(), heightPx.toFloat(), Paint().apply { color = Color.rgb(12, 17, 28) })
+                canvas.drawRect(0f, splitY - 4f * s, widthPx.toFloat(), splitY + 3f * s, Paint().apply { color = brass })
+                canvas.drawRect(0f, splitY + 3f * s, widthPx * 0.36f, splitY + 8f * s, Paint().apply { color = crimson })
+            }
+
+            PosterStylePreset.MAGAZINE_COVER -> {
+                val outerPad = 34f * s
+                val frameRect = RectF(outerPad, 120f * s, widthPx - outerPad, heightPx - 140f * s)
+                val baseScale = maxOf(
+                    frameRect.width() / sourceBitmap.width.coerceAtLeast(1),
+                    frameRect.height() / sourceBitmap.height.coerceAtLeast(1)
+                ) * zoom
+                val dw = sourceBitmap.width * baseScale
+                val dh = sourceBitmap.height * baseScale
+                val panShift = (progress - 0.5f) * (widthPx * 0.02f)
+                val left = frameRect.left + (frameRect.width() - dw) / 2f + panShift
+                val top = frameRect.top + (frameRect.height() - dh) / 2f
+                canvas.save()
+                canvas.clipRect(frameRect)
+                canvas.drawBitmap(sourceBitmap, null, RectF(left, top, left + dw, top + dh), photoPaint)
+                val gradStart = frameRect.top + frameRect.height() * 0.42f
+                canvas.drawRect(
+                    frameRect.left, gradStart, frameRect.right, frameRect.bottom,
+                    Paint().apply {
+                        shader = LinearGradient(
+                            0f, gradStart, 0f, frameRect.bottom,
+                            intArrayOf(Color.TRANSPARENT, Color.argb(215, 10, 12, 18), Color.argb(252, 10, 12, 18)),
+                            floatArrayOf(0f, 0.45f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                )
+                canvas.restore()
+                canvas.drawRect(
+                    frameRect,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 3.5f * s
+                        color = Color.argb(235, 248, 250, 252)
+                    }
+                )
+            }
+
+            else -> {
+                val baseScale = maxOf(
+                    widthPx.toFloat() / sourceBitmap.width.coerceAtLeast(1),
+                    heightPx.toFloat() / sourceBitmap.height.coerceAtLeast(1)
+                ) * zoom
+                val dw = sourceBitmap.width * baseScale
+                val dh = sourceBitmap.height * baseScale
+                val panShift = (progress - 0.5f) * (widthPx * 0.025f)
+                val left = (widthPx - dw) / 2f + panShift
+                val top = (heightPx - dh) / 2f
+                canvas.drawBitmap(sourceBitmap, null, RectF(left, top, left + dw, top + dh), photoPaint)
+
+                val topScrimH = heightPx * 0.24f
+                canvas.drawRect(
+                    0f,
+                    0f,
+                    widthPx.toFloat(),
+                    topScrimH,
+                    Paint().apply {
+                        shader = LinearGradient(
+                            0f, 0f, 0f, topScrimH,
+                            Color.argb(232, Color.red(studioNavy), Color.green(studioNavy), Color.blue(studioNavy)),
+                            Color.TRANSPARENT,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                )
+
+                val botScrimTop = heightPx * if (isVertical) 0.42f else 0.35f
+                canvas.drawRect(
+                    0f,
+                    botScrimTop,
+                    widthPx.toFloat(),
+                    heightPx.toFloat(),
+                    Paint().apply {
+                        shader = LinearGradient(
+                            0f, botScrimTop, 0f, heightPx.toFloat(),
+                            intArrayOf(
+                                Color.TRANSPARENT,
+                                Color.argb(220, Color.red(studioNavy), Color.green(studioNavy), Color.blue(studioNavy)),
+                                Color.argb(252, Color.red(studioNavy), Color.green(studioNavy), Color.blue(studioNavy))
+                            ),
+                            floatArrayOf(0f, 0.38f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                )
+            }
+        }
+
+        // 3. Top Broadcast Network Hairline Rules per Style
+        when (stylePreset) {
+            PosterStylePreset.BREAKING_CRIMSON -> {
+                canvas.drawRect(0f, 0f, widthPx.toFloat(), (18f * s).coerceAtLeast(8f), Paint().apply { color = crimson })
+                canvas.drawRect(
+                    12f * s, 12f * s, widthPx - 12f * s, heightPx - 12f * s,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = (4f * s).coerceAtLeast(2f)
+                        color = crimson
+                    }
+                )
+            }
+            PosterStylePreset.ROYAL_GOLD -> {
+                val cPad = 18f * s
+                val cLen = 50f * s
+                val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(250, 204, 21)
+                    strokeWidth = (6f * s).coerceAtLeast(3f)
+                    style = Paint.Style.STROKE
+                }
+                canvas.drawRect(
+                    cPad, cPad, widthPx - cPad, heightPx - cPad,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = (2f * s).coerceAtLeast(1f)
+                        color = brass
+                    }
+                )
+                canvas.drawLine(cPad, cPad, cPad + cLen, cPad, cornerPaint)
+                canvas.drawLine(cPad, cPad, cPad, cPad + cLen, cornerPaint)
+                canvas.drawLine(widthPx - cPad - cLen, cPad, widthPx - cPad, cPad, cornerPaint)
+                canvas.drawLine(widthPx - cPad, cPad, widthPx - cPad, cPad + cLen, cornerPaint)
+            }
+            PosterStylePreset.DARK_STUDIO_GLASS -> {
+                canvas.drawRect(
+                    0f, 0f, (10f * s).coerceAtLeast(5f), heightPx.toFloat(),
+                    Paint().apply {
+                        shader = LinearGradient(0f, 0f, 0f, heightPx.toFloat(), cyanGlow, brass, Shader.TileMode.CLAMP)
+                    }
+                )
+            }
+            else -> {
+                canvas.drawRect(0f, 0f, widthPx.toFloat(), (10f * s).coerceAtLeast(5f), Paint().apply { color = crimson })
+                canvas.drawRect(0f, (10f * s).coerceAtLeast(5f), widthPx.toFloat(), (13f * s).coerceAtLeast(7f), Paint().apply { color = brass })
+            }
+        }
 
         val amiriOrCairo = try {
             ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT_BOLD
         } catch (_: Exception) {
             Typeface.DEFAULT_BOLD
         }
+        val amiriFont = try {
+            ResourcesCompat.getFont(context, R.font.amiri) ?: amiriOrCairo
+        } catch (_: Exception) {
+            amiriOrCairo
+        }
         val boldTypeface = Typeface.create(amiriOrCairo, Typeface.BOLD)
+        val serifBoldTypeface = Typeface.create(amiriFont, Typeface.BOLD)
 
         // 4. Top-Left Network Bug + Blinking ON AIR Lamp
         val pad = 44f * s
@@ -459,53 +591,96 @@ object ReelVideoEncoder {
             else -> 46f
         }) * s
 
+        val useSerif = stylePreset == PosterStylePreset.ROYAL_GOLD || stylePreset == PosterStylePreset.MAGAZINE_COVER
         val headPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = if (stylePreset == PosterStylePreset.ROYAL_GOLD) Color.rgb(254, 249, 224) else Color.WHITE
             textSize = headSize
-            typeface = boldTypeface
+            typeface = if (useSerif) serifBoldTypeface else boldTypeface
             setShadowLayer(6f * s, 0f, 2f * s, Color.argb(180, 0, 0, 0))
         }
         val headLayout = StaticLayout.Builder
             .obtain(headline, 0, headline.length, headPaint, textMaxW)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setAlignment(if (useSerif) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(4f * s, 1.08f)
             .setMaxLines(if (isVertical) 5 else 4)
             .build()
 
         val headlineTop = (chyronBottom - cardPadV - headLayout.height)
-            .coerceAtLeast(heightPx * 0.36f)
+            .coerceAtLeast(if (stylePreset == PosterStylePreset.SPLIT_EDITORIAL) heightPx * 0.54f else heightPx * 0.36f)
         val chyronRect = RectF(
             pad,
             headlineTop - cardPadV,
             widthPx - pad,
             chyronBottom
         )
-        canvas.drawRoundRect(
-            chyronRect,
-            12f * s,
-            12f * s,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(226, Color.red(deskSlate), Color.green(deskSlate), Color.blue(deskSlate))
+        when (stylePreset) {
+            PosterStylePreset.MAGAZINE_COVER -> {
+                canvas.drawLine(
+                    pad + 16f * s, chyronRect.top, widthPx - pad - 16f * s, chyronRect.top,
+                    Paint().apply { color = brass; strokeWidth = 3f * s }
+                )
             }
-        )
-        canvas.drawRoundRect(
-            chyronRect,
-            12f * s,
-            12f * s,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.6f * s
-                color = Color.argb(95, 198, 147, 58)
+            PosterStylePreset.DARK_STUDIO_GLASS -> {
+                canvas.drawRoundRect(
+                    chyronRect, 18f * s, 18f * s,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(198, 16, 26, 44) }
+                )
+                canvas.drawRoundRect(
+                    chyronRect, 18f * s, 18f * s,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1.8f * s
+                        color = Color.argb(135, 56, 189, 248)
+                    }
+                )
+                canvas.drawRect(
+                    chyronRect.left + 8f * s, chyronRect.top + 14f * s,
+                    chyronRect.left + 15f * s, chyronRect.bottom - 14f * s,
+                    Paint().apply { color = cyanGlow }
+                )
             }
-        )
-        // Sharp Broadcast Crimson Anchor Spine
-        canvas.drawRect(
-            chyronRect.right - 10f * s,
-            chyronRect.top + 12f * s,
-            chyronRect.right - 2f * s,
-            chyronRect.bottom - 12f * s,
-            Paint().apply { color = crimson }
-        )
+            PosterStylePreset.BREAKING_CRIMSON -> {
+                canvas.drawRoundRect(
+                    chyronRect, 10f * s, 10f * s,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(236, 28, 10, 14) }
+                )
+                canvas.drawRoundRect(
+                    chyronRect, 10f * s, 10f * s,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 2.2f * s
+                        color = crimson
+                    }
+                )
+            }
+            else -> {
+                canvas.drawRoundRect(
+                    chyronRect,
+                    12f * s,
+                    12f * s,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(226, Color.red(deskSlate), Color.green(deskSlate), Color.blue(deskSlate))
+                    }
+                )
+                canvas.drawRoundRect(
+                    chyronRect,
+                    12f * s,
+                    12f * s,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1.6f * s
+                        color = Color.argb(95, 198, 147, 58)
+                    }
+                )
+                canvas.drawRect(
+                    chyronRect.right - 10f * s,
+                    chyronRect.top + 12f * s,
+                    chyronRect.right - 2f * s,
+                    chyronRect.bottom - 12f * s,
+                    Paint().apply { color = crimson }
+                )
+            }
+        }
 
         canvas.save()
         canvas.translate(chyronRect.left + cardPadH, headlineTop)

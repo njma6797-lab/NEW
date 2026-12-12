@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 
 object NewsNotificationHelper {
     const val CHANNEL_ID_LATEST_15MIN = "negm_latest_15min_channel"
+    const val CHANNEL_ID_APP_UPDATES = "negm_app_updates_channel"
     const val GROUP_KEY_BREAKING = "negm_breaking_group"
     const val EXTRA_OPEN_MINI_BUBBLE = "open_mini_bubble"
 
@@ -66,6 +67,94 @@ object NewsNotificationHelper {
             manager.createNotificationChannel(channel)
         }
         return manager
+    }
+
+    fun ensureUpdateChannel(context: Context): NotificationManager {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID_APP_UPDATES,
+                "تحديثات تطبيق NEGM NEWS",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعارات الإصدارات الجديدة وزر التحميل المباشر للتطبيق"
+                enableVibration(true)
+                setShowBadge(true)
+            }
+            manager.createNotificationChannel(channel)
+        }
+        return manager
+    }
+
+    fun showAppUpdateNotification(
+        context: Context,
+        versionName: String,
+        updateNotes: String,
+        downloadUrl: String,
+        language: AppLanguage = AppLanguage.AR
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        val safeUrl = downloadUrl.trim().ifBlank { "https://negmnews.duckdns.org/docs/" }
+        val parsedUri = runCatching { Uri.parse(safeUrl) }.getOrNull() ?: return false
+        val manager = ensureUpdateChannel(context)
+
+        val downloadIntent = Intent(Intent.ACTION_VIEW, parsedUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val downloadPendingIntent = PendingIntent.getActivity(
+            context,
+            902026,
+            downloadIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val isEn = language == AppLanguage.EN
+        val title = if (isEn) {
+            "NEGM NEWS Update v$versionName Ready"
+        } else {
+            "تحديث جديد لتطبيق نجم نيوز v$versionName"
+        }
+        val body = updateNotes.trim().ifBlank {
+            if (isEn) {
+                "New broadcast quality, live streams, and speed upgrades. Tap Download to install."
+            } else {
+                "إصدار جديد يتضمن تحسينات الجودة والبث المباشر والسرعة — اضغط لتنزيل التحديث الآن."
+            }
+        }
+        val logoBitmap = runCatching {
+            BitmapFactory.decodeResource(context.resources, R.drawable.img_negm_official_logo)
+        }.getOrNull()
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_APP_UPDATES)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSubText("NEGM NEWS • Update")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setAutoCancel(true)
+            .setContentIntent(downloadPendingIntent)
+            .addAction(
+                R.mipmap.ic_launcher,
+                if (isEn) "Download Update" else "تنزيل التحديث",
+                downloadPendingIntent
+            )
+
+        if (logoBitmap != null) {
+            builder.setLargeIcon(logoBitmap)
+            builder.setStyle(
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(logoBitmap)
+                    .bigLargeIcon(logoBitmap)
+                    .setBigContentTitle(title)
+                    .setSummaryText(body)
+            )
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        }
+
+        manager.notify(902026, builder.build())
+        return true
     }
 
     suspend fun showLatestNewsNotification(

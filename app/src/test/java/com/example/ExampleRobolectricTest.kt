@@ -45,6 +45,7 @@ import com.example.data.model.PublishPlatform
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.ArticleStatus
 import com.example.data.model.canPublishAsOwner
+import com.example.data.model.hasNewerUpdate
 import com.example.data.model.sortedByEditorialStrength
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
@@ -53,6 +54,7 @@ import com.example.data.remote.RssWireClient
 import com.example.data.remote.YouTubeVideoFeedSource
 import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.FacebookPostStudioDialog
+import com.example.ui.components.NegmAppUpdateBanner
 import com.example.ui.components.NegmCenteredMiniAppPopup
 import com.example.ui.components.NegmFloatingNotificationBubble
 import com.example.ui.components.NegmTopAppBar
@@ -920,6 +922,30 @@ class ExampleRobolectricTest {
         assertEquals(1280, wideBmp.width)
         assertEquals(720, wideBmp.height)
         wideBmp.recycle()
+
+        // Verify all 6 distinct frame geometries generate clean branded posters
+        PosterStylePreset.entries.forEach { preset ->
+            val styledResult = ImageWatermarkProcessor.generateBrandedFacebookPoster(
+                context = context,
+                article = article,
+                language = AppLanguage.AR,
+                aspectMode = PosterAspectMode.FACEBOOK_SQUARE,
+                stylePreset = preset,
+                targetPlatform = PublishPlatform.FACEBOOK
+            )
+            assertTrue(
+                "Poster preset ${preset.name} failed: ${styledResult.exceptionOrNull()?.stackTraceToString()}",
+                styledResult.isSuccess
+            )
+            val styledPoster = styledResult.getOrThrow()
+            assertTrue(styledPoster.file.exists() && styledPoster.file.length() > 1000L)
+            assertNotNull(styledPoster.uri)
+            val styledBmp = BitmapFactory.decodeFile(styledPoster.file.absolutePath)
+            assertNotNull(styledBmp)
+            assertEquals(1080, styledBmp.width)
+            assertEquals(1080, styledBmp.height)
+            styledBmp.recycle()
+        }
     }
 
     @Test
@@ -1691,7 +1717,194 @@ class ExampleRobolectricTest {
         assertTrue(fbClicked)
         assertTrue(tkClicked)
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `rich article link share, app update banner, and 6 video frame presets work`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val article = NewsArticle(
+            id = "share_rich_1",
+            title = "انطلاق تغطية نجم نيوز المباشرة للقمة الاقتصادية",
+            summary = "ملخص تحليلي شامل لأبرز القرارات الاقتصادية والاستثمارية الصادرة عن القمة.",
+            content = "نص الخبر الكامل يشرح محاور الاتفاقيات الجديدة ومؤشرات النمو المتوقعة خلال العام الجاري.",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            sourceName = "نجم نيوز",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+
+        val shareText = ShareHelper.buildArticleShareText(article, isEnglish = false)
+        assertTrue(shareText.contains(article.title))
+        assertTrue(shareText.contains("ملخص تحليلي شامل"))
+        assertTrue(shareText.contains("محاور الاتفاقيات الجديدة"))
+        assertTrue(shareText.contains(article.permanentLink()))
+
+        val shareIntent = ShareHelper.shareArticleLink(
+            context = context,
+            article = article,
+            isEnglish = false,
+            launchChooser = false
+        )
+        assertEquals(Intent.ACTION_SEND, shareIntent.action)
+        assertEquals("text/plain", shareIntent.type)
+        val extraText = shareIntent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        assertTrue(extraText.contains(article.title))
+        assertTrue(extraText.contains("ملخص تحليلي شامل"))
+        assertTrue(extraText.contains(article.permanentLink()))
+        assertFalse(shareIntent.hasExtra(Intent.EXTRA_STREAM))
+
+        // AppSettings update check + Banner callbacks
+        val noUpdateSettings = AppSettings(latestAppVersionCode = 1, latestAppDownloadUrl = "https://negmnews.duckdns.org/docs/")
+        assertFalse(noUpdateSettings.hasNewerUpdate(currentVersionCode = 1))
+        val updateSettings = AppSettings(
+            latestAppVersionCode = 2,
+            latestAppVersionName = "2.1",
+            latestAppUpdateNotes = "دعم البث المباشر للمالك والإطارات الجديدة",
+            latestAppDownloadUrl = "https://negmnews.duckdns.org/docs/#download"
+        )
+        assertTrue(updateSettings.hasNewerUpdate(currentVersionCode = 1))
+
+        var downloadClicked = false
+        var dismissClicked = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NegmAppUpdateBanner(
+                    versionName = updateSettings.latestAppVersionName,
+                    updateNotes = updateSettings.latestAppUpdateNotes,
+                    onDownloadClick = { downloadClicked = true },
+                    onDismissClick = { dismissClicked = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_update_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithText("v2.1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("app_update_download_btn").assertIsDisplayed().performClick()
+        assertTrue(downloadClicked)
+        composeTestRule.onNodeWithTag("app_update_dismiss_btn").assertIsDisplayed().performClick()
+        assertTrue(dismissClicked)
+
+        // Render new editorial MP4 frame presets without crashes
+        val srcBmp = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(18, 28, 44))
+        }
+        listOf(
+            PosterStylePreset.SPLIT_EDITORIAL,
+            PosterStylePreset.MAGAZINE_COVER,
+            PosterStylePreset.DARK_STUDIO_GLASS
+        ).forEach { preset ->
+            val bmp = ReelVideoEncoder.renderVideoFrameBitmap(
+                context = context,
+                sourceBitmap = srcBmp,
+                article = article,
+                widthPx = 720,
+                heightPx = 1280,
+                stylePreset = preset,
+                targetPlatform = PublishPlatform.FACEBOOK,
+                frameIndex = 24,
+                totalFrames = 96
+            )
+            assertEquals(720, bmp.width)
+            assertEquals(1280, bmp.height)
+            bmp.recycle()
+        }
+        srcBmp.recycle()
+    }
+
+    @Test
+    fun `live streams screen highlights owner live broadcast and hls video html builder`() {
+        val hlsHtml = buildInAppStreamHtml("https://cdn.example.com/live/stream.m3u8")
+        assertNotNull(hlsHtml)
+        assertTrue(hlsHtml!!.contains("<video"))
+        assertTrue(hlsHtml.contains("https://cdn.example.com/live/stream.m3u8"))
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                LiveStreamsScreen(
+                    liveVideos = emptyList(),
+                    isLoadingVideos = false,
+                    onRefreshVideos = {},
+                    isOwnerStaff = false,
+                    ownerLiveActive = true,
+                    ownerLiveTitle = "بث مبثوث خاص من غرفة أخبار نجم نيوز",
+                    ownerLiveUrl = "https://www.youtube.com/watch?v=liveTest99"
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("owner_live_featured_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("live_channel_card_owner_live").assertIsDisplayed()
+    }
+
+    @Test
+    fun `admin dashboard settings tab exposes owner live broadcast and app update controls`() {
+        val updateSettings = AppSettings(
+            latestAppVersionCode = 2,
+            latestAppVersionName = "2.1",
+            latestAppUpdateNotes = "دعم البث المباشر للمالك والإطارات الجديدة",
+            latestAppDownloadUrl = "https://negmnews.duckdns.org/docs/#download"
+        )
+        val ownerSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true,
+            isPrimaryOwner = true,
+            staffRole = "owner"
+        )
+        var liveSaved = false
+        var updatePublished = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                AdminDashboardScreen(
+                    session = ownerSession,
+                    allNews = emptyList(),
+                    breakingItems = emptyList(),
+                    categories = DefaultCategories.canonical,
+                    contactMessages = emptyList(),
+                    appSettings = updateSettings,
+                    isSyncingToCloud = false,
+                    onSyncWireToCloud = {},
+                    onAddNews = {},
+                    onEditNews = {},
+                    onDeleteNews = {},
+                    onChangeStatus = { _, _ -> },
+                    onTogglePinned = {},
+                    onToggleBreaking = {},
+                    onSaveBreakingItem = { _, _, _, _, _ -> },
+                    onDeleteBreakingItem = {},
+                    onSaveCategory = { _, _, _, _ -> },
+                    onDeleteCategory = {},
+                    onSendNotification = { _, _, _, _, _ -> },
+                    onDeleteContactMessage = {},
+                    onSaveAppSettings = { _, _, _ -> },
+                    onPublishAppUpdate = { _, _, _, _ -> updatePublished = true },
+                    onUpdateOwnerLiveBroadcast = { _, _, _ -> liveSaved = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasTestTag("admin_tabs_row"))
+        composeTestRule.onNodeWithTag("admin_tabs_row")
+            .performScrollToNode(hasTestTag("admin_tab_7"))
+        composeTestRule.onNodeWithTag("admin_tab_7").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasTestTag("admin_owner_live_card"))
+        composeTestRule.onNodeWithTag("owner_live_save_btn").performScrollTo().assertIsDisplayed().performClick()
+        assertTrue(liveSaved)
+
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasTestTag("admin_app_update_card"))
+        composeTestRule.onNodeWithTag("publish_app_update_btn").performScrollTo().assertIsDisplayed().performClick()
+        assertTrue(updatePublished)
+    }
 }
+
 
 
 

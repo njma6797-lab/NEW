@@ -456,4 +456,58 @@ test("Moderators directory: only primary owner manages moderators; active verifi
   await assertSucceeds(ownerDb.collection("moderators").doc(modEmail).delete());
 });
 
+test("App settings: public can read settings; only verified owner/admin can publish update release & owner live broadcast", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const ownerDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 2000);
+  const initialSettings = {
+    commentsEnabled: true,
+    breakingTickerEnabled: true,
+    aboutSummary: "نجم نيوز",
+    contactEmail: ADMIN_EMAIL,
+    latestAppVersionCode: 2,
+    latestAppVersionName: "2.0",
+    latestAppUpdateNotes: "تحديث جديد مع إشعار اللوجو وبث المالك المباشر",
+    latestAppDownloadUrl: "https://negmnews.duckdns.org/docs/#download",
+    ownerLiveActive: true,
+    ownerLiveTitle: "بث مبثوث خاص",
+    ownerLiveUrl: "https://www.youtube.com/watch?v=live123",
+    updatedAt: ts,
+  };
+
+  await assertFails(unauthDb.collection("app_settings").doc("public").set(initialSettings));
+  await assertFails(aliceDb.collection("app_settings").doc("public").set(initialSettings));
+  await assertSucceeds(ownerDb.collection("app_settings").doc("public").set(initialSettings));
+
+  // Unauthenticated readers can read app_settings/public for live & update banners
+  await assertSucceeds(unauthDb.collection("app_settings").doc("public").get());
+
+  // Verified owner can partially update ownerLiveActive / latestAppVersionCode
+  await assertSucceeds(
+    ownerDb.collection("app_settings").doc("public").update({
+      ownerLiveActive: false,
+      latestAppVersionCode: 3,
+      latestAppVersionName: "2.1",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Disallowed extra fields must fail
+  await assertFails(
+    ownerDb.collection("app_settings").doc("public").update({
+      unauthorizedExtraFlag: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+
 

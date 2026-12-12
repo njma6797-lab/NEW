@@ -132,13 +132,20 @@
     },
     "AppSettings": {
       "title": "AppSettings",
-      "description": "Global platform configuration",
+      "description": "Global platform configuration, app update metadata, and owner live broadcast state",
       "type": "object",
       "properties": {
         "commentsEnabled": { "type": "boolean", "description": "Enable comments on articles" },
         "breakingTickerEnabled": { "type": "boolean", "description": "Show live breaking ticker" },
         "aboutSummary": { "type": "string", "description": "About NEGM NEWS summary" },
         "contactEmail": { "type": "string", "description": "Editorial contact email" },
+        "latestAppVersionCode": { "type": "integer", "description": "Latest published APK version code" },
+        "latestAppVersionName": { "type": "string", "description": "Latest published version label" },
+        "latestAppUpdateNotes": { "type": "string", "description": "Release changelog summary" },
+        "latestAppDownloadUrl": { "type": "string", "description": "Direct APK or store update URL" },
+        "ownerLiveActive": { "type": "boolean", "description": "Whether the owner's custom live broadcast is currently on air" },
+        "ownerLiveTitle": { "type": "string", "description": "Owner live broadcast title" },
+        "ownerLiveUrl": { "type": "string", "description": "Owner live stream URL (YouTube Live, HLS .m3u8, MP4, or Web)" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["commentsEnabled", "breakingTickerEnabled", "updatedAt"]

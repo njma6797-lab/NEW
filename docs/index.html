@@ -27,82 +27,39 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Top Broadcast Utility Strip -->
-  <div class="utility-strip">
-    <div class="container utility-inner">
-      <div class="utility-left">
-        <span class="live-status-tag" id="openBubbleFromLiveBtn" role="button" tabindex="0" title="عرض نافذة الأخبار العاجلة السريعة">
-          <span class="pulse-dot"></span>
-          <span data-i18n="on_air">بث مباشر 24/7</span>
-        </span>
-        <div id="weatherForecastCard" class="weather-pill" title="توقعات الطقس المباشرة">
-          <span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
-          <span id="weatherTemp" class="weather-temp">--°C</span>
-          <select id="weatherCitySelect" class="weather-city-select" aria-label="اختر المدينة للطقس">
-            <option value="cairo">القاهرة</option>
-            <option value="riyadh">الرياض</option>
-            <option value="dubai">دبي</option>
-            <option value="amman">عمّان</option>
-            <option value="beirut">بيروت</option>
-            <option value="doha">الدوحة</option>
-            <option value="casablanca">الدار البيضاء</option>
-            <option value="london">لندن</option>
-          </select>
-        </div>
-        <span id="liveDateDisplay" class="utility-date"></span>
-      </div>
-      <div class="utility-right">
-        <button id="pushEnableBtn" class="push-pill" type="button" title="تفعيل إشعارات الأخبار العاجلة">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span id="pushBtnLabel" data-i18n="enable_push">تفعيل الإشعارات</span>
-        </button>
-        <button id="webSettingsBtn" class="util-btn" type="button" title="إعدادات التصفح والتطبيق" aria-label="الإعدادات">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span class="hide-xs" data-i18n="settings_btn">الإعدادات</span>
-        </button>
-        <button id="langToggleBtn" class="util-btn" type="button" title="Switch Language">EN</button>
-        <button id="themeToggleBtn" class="util-btn" type="button" title="تبديل المظهر" aria-label="تبديل المظهر">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Main Sticky Editorial Header -->
+  <!-- Clean Compact Sticky Header (Controls & Sections organized inside 3-bar Drawer) -->
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#home" class="brand-lockup" data-tab="home" aria-label="NEGM NEWS">
-        <img src="./assets/logo.png" alt="NEGM NEWS" class="brand-logo" />
-        <div class="brand-text">
-          <div class="brand-title">
-            <span class="brand-white">NEGM</span>
-            <span class="brand-crimson">NEWS</span>
+      <div class="header-start">
+        <button id="navMenuBtn" class="hamburger-btn" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="navDrawer">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+
+        <a href="#home" class="brand-lockup" data-tab="home" aria-label="NEGM NEWS">
+          <img src="./assets/logo.png" alt="NEGM NEWS" class="brand-logo" />
+          <div class="brand-text">
+            <div class="brand-title">
+              <span class="brand-white">NEGM</span>
+              <span class="brand-crimson">NEWS</span>
+            </div>
+            <span class="brand-sub" data-i18n="brand_tagline">شبكة نجم نيوز الإخبارية</span>
           </div>
-          <span class="brand-sub" data-i18n="brand_tagline">شبكة نجم نيوز الإخبارية</span>
-        </div>
-      </a>
+        </a>
+      </div>
 
       <div class="header-actions">
-        <div class="font-size-control" role="group" aria-label="حجم خط المقالات">
-          <button id="fontDecreaseBtn" class="font-step-btn" type="button" title="تصغير حجم النص" aria-label="تصغير حجم النص">A-</button>
-          <span id="fontScaleLabel" class="font-scale-badge" aria-live="polite">100%</span>
-          <button id="fontIncreaseBtn" class="font-step-btn" type="button" title="تكبير حجم النص" aria-label="تكبير حجم النص">A+</button>
-        </div>
+        <button id="openBubbleFromLiveBtn" class="live-status-tag compact-live-pill" type="button" title="عرض نافذة الأخبار العاجلة السريعة">
+          <span class="pulse-dot"></span>
+          <span data-i18n="on_air_short">مباشر</span>
+        </button>
 
         <button id="searchToggleBtn" class="icon-circle-btn" type="button" aria-label="بحث في الأخبار" title="بحث">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         </button>
-
-        <a
-          href="https://www.facebook.com/N3gmNews"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="fb-pill-btn"
-          title="صفحة فيسبوك الرسمية @N3gmNews"
-        >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
-          <span class="hide-sm">@N3gmNews</span>
-        </a>
 
         <button id="authActionBtn" class="auth-btn" type="button">
           <span id="authAvatar" class="auth-avatar hidden"></span>
@@ -126,7 +83,7 @@
       </div>
     </div>
 
-    <!-- Primary News Desk Nav -->
+    <!-- Primary Editorial Navigation Bar -->
     <nav class="main-nav container" aria-label="أقسام البوابة">
       <a class="nav-tab active" href="./" data-tab="home" data-i18n="tab_home">الرئيسية</a>
       <a class="nav-tab" href="?tab=live" data-tab="live">
@@ -142,6 +99,104 @@
       <a id="ownerTabBtn" class="nav-tab owner-tab hidden" href="?tab=owner" data-tab="owner" data-i18n="tab_owner">لوحة المالك</a>
     </nav>
   </header>
+
+  <!-- Slide-out 3-Bar Navigation & Control Drawer -->
+  <div id="navDrawerBackdrop" class="nav-drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside id="navDrawer" class="nav-drawer hidden" aria-label="قائمة التحكم والأقسام" aria-hidden="true">
+    <div class="drawer-head">
+      <div class="drawer-brand">
+        <img src="./assets/logo.png" alt="NEGM NEWS" class="drawer-logo" />
+        <div>
+          <strong>NEGM NEWS | نجم نيوز</strong>
+          <span id="liveDateDisplay" class="drawer-date"></span>
+        </div>
+      </div>
+      <button id="navDrawerCloseBtn" class="close-btn" type="button" aria-label="إغلاق القائمة">✕</button>
+    </div>
+
+    <div class="drawer-scroll">
+      <div class="drawer-section">
+        <div class="drawer-section-title" data-i18n="drawer_sections">أقسام البوابة</div>
+        <div class="drawer-nav-list">
+          <a class="drawer-nav-item nav-tab active" href="./" data-tab="home" data-i18n="tab_home">الرئيسية</a>
+          <a class="drawer-nav-item nav-tab" href="?tab=live" data-tab="live">
+            <span class="live-dot-sm"></span>
+            <span data-i18n="tab_live">البث المباشر 24/7</span>
+          </a>
+          <a class="drawer-nav-item nav-tab" href="?tab=videos" data-tab="videos" data-i18n="tab_videos">فيديو وتقارير</a>
+          <a class="drawer-nav-item nav-tab" href="?tab=bookmarks" data-tab="bookmarks" data-i18n="tab_bookmarks">المحفوظات</a>
+          <a class="drawer-nav-item nav-tab" href="?tab=about" data-tab="about" data-i18n="tab_about">عن نجم نيوز</a>
+          <a id="drawerOwnerTabBtn" class="drawer-nav-item nav-tab owner-tab hidden" href="?tab=owner" data-tab="owner" data-i18n="tab_owner">لوحة المالك</a>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title" data-i18n="drawer_tools">أدوات القراءة والطقس</div>
+        <div class="drawer-control-row">
+          <span data-i18n="settings_font_title">حجم خط المقالات</span>
+          <div class="font-size-control" role="group" aria-label="حجم خط المقالات">
+            <button id="fontDecreaseBtn" class="font-step-btn" type="button" title="تصغير حجم النص" aria-label="تصغير حجم النص">A-</button>
+            <span id="fontScaleLabel" class="font-scale-badge" aria-live="polite">100%</span>
+            <button id="fontIncreaseBtn" class="font-step-btn" type="button" title="تكبير حجم النص" aria-label="تكبير حجم النص">A+</button>
+          </div>
+        </div>
+
+        <div class="drawer-control-row">
+          <span data-i18n="weather_label">حالة الطقس</span>
+          <div id="weatherForecastCard" class="weather-pill" title="توقعات الطقس المباشرة">
+            <span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
+            <span id="weatherTemp" class="weather-temp">--°C</span>
+            <select id="weatherCitySelect" class="weather-city-select" aria-label="اختر المدينة للطقس">
+              <option value="cairo">القاهرة</option>
+              <option value="riyadh">الرياض</option>
+              <option value="dubai">دبي</option>
+              <option value="amman">عمّان</option>
+              <option value="beirut">بيروت</option>
+              <option value="doha">الدوحة</option>
+              <option value="casablanca">الدار البيضاء</option>
+              <option value="london">لندن</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title" data-i18n="drawer_preferences">التفضيلات والإشعارات</div>
+        <div class="drawer-actions-grid">
+          <button id="pushEnableBtn" class="push-pill drawer-pill-btn" type="button" title="تفعيل إشعارات الأخبار العاجلة">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span id="pushBtnLabel" data-i18n="enable_push">تفعيل الإشعارات</span>
+          </button>
+          <button id="langToggleBtn" class="util-btn drawer-pill-btn" type="button" title="Switch Language">EN</button>
+          <button id="themeToggleBtn" class="util-btn drawer-pill-btn" type="button" title="تبديل المظهر" aria-label="تبديل المظهر">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <span data-i18n="toggle_theme_btn">المظهر</span>
+          </button>
+          <button id="webSettingsBtn" class="util-btn drawer-pill-btn" type="button" title="إعدادات التصفح والتطبيق" aria-label="الإعدادات">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span data-i18n="settings_btn">الإعدادات</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title" data-i18n="drawer_follow">التطبيق والحساب الرسمي</div>
+        <div class="drawer-cta-col">
+          <button id="drawerInstallAppBtn" type="button" class="btn-coral" data-i18n="install_app_cta">تثبيت التطبيق</button>
+          <a
+            href="https://www.facebook.com/N3gmNews"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-fb"
+            title="صفحة فيسبوك الرسمية @N3gmNews"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
+            <span>Facebook (@N3gmNews)</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </aside>
 
   <!-- Breaking News Broadcast Ticker -->
   <div id="breakingTickerBar" class="ticker-bar" aria-live="polite">
@@ -166,6 +221,24 @@
 
   <!-- Main Content -->
   <main class="container main-shell">
+    <!-- New App Update Alert Banner with Brand Logo & Download Button -->
+    <section id="appUpdateBanner" class="app-update-banner hidden" aria-label="تحديث جديد لتطبيق نجم نيوز">
+      <div class="install-banner-brand">
+        <img src="./assets/logo.png" alt="NEGM NEWS" class="install-banner-logo" />
+        <div class="install-banner-copy">
+          <div class="install-banner-title-row">
+            <strong id="updateBannerTitle">تحديث جديد متاح لتطبيق NEGM NEWS</strong>
+            <span id="updateBannerVersionBadge" class="update-version-badge">v1.1</span>
+          </div>
+          <p id="updateBannerNotes">تحسينات جديدة للبث المباشر وسرعة الأداء وجودة استوديو النشر.</p>
+        </div>
+      </div>
+      <div class="install-banner-actions">
+        <button id="downloadUpdateBtn" type="button" class="btn-update-emerald">تنزيل التحديث</button>
+        <button id="dismissUpdateBtn" type="button" class="close-btn" aria-label="إغلاق" title="إخفاء">✕</button>
+      </div>
+    </section>
+
     <!-- Optional First-Visit App Install & Open Banner -->
     <section id="appInstallBanner" class="app-install-banner" aria-label="تثبيت تطبيق نجم نيوز">
       <div class="install-banner-brand">
@@ -245,6 +318,7 @@
             allowfullscreen
             referrerpolicy="strict-origin-when-cross-origin"
           ></iframe>
+          <video id="liveTvVideo" class="live-video-el hidden" controls autoplay playsinline></video>
           <div id="liveFallbackBox" class="live-fallback hidden">
             <img src="./assets/logo.png" alt="NEGM NEWS" class="fallback-logo" />
             <h3 id="liveFallbackTitle">البث المباشر</h3>
@@ -456,6 +530,34 @@
             <div id="breakingAdminList" class="mini-list"></div>
           </div>
 
+          <div id="ownerLiveCard" class="owner-card">
+            <h3>بث المالك المباشر (بث مبثوث)</h3>
+            <div class="checkbox-row vertical">
+              <label class="chk"><input id="ownerLiveActiveCheck" type="checkbox" /> تفعيل بث المالك الآن (ON AIR)</label>
+            </div>
+            <div class="stack-form">
+              <input id="ownerLiveTitleInput" type="text" maxlength="200" placeholder="عنوان البث المباشر..." />
+              <input id="ownerLiveUrlInput" type="url" maxlength="1500" placeholder="رابط YouTube Live أو .m3u8 أو .mp4" />
+              <div class="form-actions-row">
+                <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer" class="btn-outline-sm">استوديو يوتيوب ↗</a>
+                <button id="ownerLiveSaveBtn" type="button" class="btn-coral">حفظ وتفعيل البث</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="ownerUpdateCard" class="owner-card">
+            <h3>نشر تحديث جديد مع اللوجو وزر التنزيل</h3>
+            <div class="stack-form">
+              <div class="form-row-2">
+                <input id="updVerCodeInput" type="text" inputmode="numeric" value="2" placeholder="رقم الإصدار (مثال 2)" />
+                <input id="updVerNameInput" type="text" value="1.1" placeholder="اسم النسخة (مثال 1.1)" />
+              </div>
+              <input id="updNotesInput" type="text" maxlength="500" placeholder="ملاحظات التحديث للمستخدمين..." />
+              <input id="updUrlInput" type="url" maxlength="1500" value="https://negmnews.duckdns.org/docs/" placeholder="رابط تنزيل التحديث (APK / صفحة التحميل)" />
+              <button id="ownerUpdatePublishBtn" type="button" class="btn-update-emerald">نشر وإرسال إشعار التحديث</button>
+            </div>
+          </div>
+
           <div class="owner-card">
             <h3>إعدادات المنصة العامة</h3>
             <div class="checkbox-row vertical">
@@ -582,6 +684,9 @@
             <button type="button" class="filter-chip active" data-poster-style="classic">استوديو نجم</button>
             <button type="button" class="filter-chip" data-poster-style="crimson">بث عاجل</button>
             <button type="button" class="filter-chip" data-poster-style="gold">إطار نحاسي</button>
+            <button type="button" class="filter-chip" data-poster-style="split">إطار مقسّم</button>
+            <button type="button" class="filter-chip" data-poster-style="magazine">غلاف مجلة</button>
+            <button type="button" class="filter-chip" data-poster-style="glass">زجاجي حديث</button>
           </div>
         </div>
 

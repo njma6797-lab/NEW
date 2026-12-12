@@ -28,11 +28,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
@@ -61,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,7 +124,9 @@ fun AdminDashboardScreen(
     onDeleteModerator: (String) -> Unit = {},
     onDeleteContactMessage: (String) -> Unit,
     onSaveAppSettings: (Boolean, Boolean, String) -> Unit,
-    onExportPublishedCsv: () -> Unit = {}
+    onExportPublishedCsv: () -> Unit = {},
+    onPublishAppUpdate: (Int, String, String, String) -> Unit = { _, _, _, _ -> },
+    onUpdateOwnerLiveBroadcast: (Boolean, String, String) -> Unit = { _, _, _ -> }
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -275,7 +281,10 @@ fun AdminDashboardScreen(
 
             // Section Switcher
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("admin_tabs_row")
+                ) {
                     items(tabs.size) { index ->
                         FilterChip(
                             selected = selectedTab == index,
@@ -535,7 +544,9 @@ fun AdminDashboardScreen(
                         PlatformSettingsAdminSection(
                             appSettings = appSettings,
                             allNews = allNews,
-                            onSaveSettings = onSaveAppSettings
+                            onSaveSettings = onSaveAppSettings,
+                            onPublishAppUpdate = onPublishAppUpdate,
+                            onUpdateOwnerLiveBroadcast = onUpdateOwnerLiveBroadcast
                         )
                     }
                 }
@@ -1186,13 +1197,205 @@ private fun NotificationsBroadcastSection(
 private fun PlatformSettingsAdminSection(
     appSettings: AppSettings,
     allNews: List<NewsArticle>,
-    onSaveSettings: (Boolean, Boolean, String) -> Unit
+    onSaveSettings: (Boolean, Boolean, String) -> Unit,
+    onPublishAppUpdate: (Int, String, String, String) -> Unit,
+    onUpdateOwnerLiveBroadcast: (Boolean, String, String) -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     var commentsEnabled by remember(appSettings) { mutableStateOf(appSettings.commentsEnabled) }
     var tickerEnabled by remember(appSettings) { mutableStateOf(appSettings.breakingTickerEnabled) }
     var aboutSummary by remember(appSettings) { mutableStateOf(appSettings.aboutSummary) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var liveActive by remember(appSettings) { mutableStateOf(appSettings.ownerLiveActive) }
+    var liveTitle by remember(appSettings) {
+        mutableStateOf(appSettings.ownerLiveTitle.ifBlank { "بث مباشر خاص • المالك | نجم نيوز" })
+    }
+    var liveUrl by remember(appSettings) { mutableStateOf(appSettings.ownerLiveUrl) }
+
+    var updateVersionCode by remember(appSettings) {
+        mutableStateOf((appSettings.latestAppVersionCode.coerceAtLeast(1) + 1).toString())
+    }
+    var updateVersionName by remember(appSettings) {
+        mutableStateOf(
+            if (appSettings.latestAppVersionName.isNotBlank() && appSettings.latestAppVersionName != "1.0")
+                appSettings.latestAppVersionName else "1.1"
+        )
+    }
+    var updateNotes by remember(appSettings) {
+        mutableStateOf(
+            appSettings.latestAppUpdateNotes.ifBlank {
+                "تحديث جديد لتحسين البث المباشر وجودة استوديو النشر والأداء العام."
+            }
+        )
+    }
+    var updateDownloadUrl by remember(appSettings) {
+        mutableStateOf(
+            appSettings.latestAppDownloadUrl.ifBlank { "https://negmnews.duckdns.org/docs/" }
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionHeaderRow(title = "بث المالك المباشر (بث مبثوث)")
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (liveActive) NegmCrimson.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+            ),
+            border = BorderStroke(1.dp, if (liveActive) NegmCrimson else MaterialTheme.colorScheme.outline),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.testTag("admin_owner_live_card")
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            Icons.Default.LiveTv,
+                            contentDescription = null,
+                            tint = if (liveActive) NegmCrimson else NegmGold
+                        )
+                        Column {
+                            Text(
+                                text = if (liveActive) "البث المباشر نشط الآن (ON AIR)" else "تجهيز بث مباشر للمالك",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "يظهر في صدارة شاشة البث المباشر 24/7 وعلى الموقع",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = liveActive,
+                        onCheckedChange = { liveActive = it },
+                        modifier = Modifier.testTag("owner_live_active_switch")
+                    )
+                }
+
+                OutlinedTextField(
+                    value = liveTitle,
+                    onValueChange = { liveTitle = it },
+                    label = { Text("عنوان البث المباشر") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = liveUrl,
+                    onValueChange = { liveUrl = it },
+                    label = { Text("رابط البث (YouTube Live / HLS .m3u8 / MP4 / صفحة البث)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { runCatching { uriHandler.openUri("https://studio.youtube.com/") } },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("استوديو يوتيوب", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(
+                        onClick = {
+                            onUpdateOwnerLiveBroadcast(liveActive, liveTitle, liveUrl)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (liveActive) NegmCrimson else NegmLiveEmerald
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("owner_live_save_btn")
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (liveActive) "نشر البث الآن" else "حفظ الحالة",
+                            color = NegmWhite,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        SectionHeaderRow(title = "إصدار تحديث جديد وإشعار المستخدمين باللوجو")
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, NegmLiveEmerald.copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.testTag("admin_app_update_card")
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = NegmLiveEmerald)
+                    Text(
+                        text = "إرسال إشعار تحديث التطبيق مع شعار NEGM NEWS وزر التنزيل",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = updateVersionCode,
+                        onValueChange = { updateVersionCode = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("رقم الإصدار (Code)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = updateVersionName,
+                        onValueChange = { updateVersionName = it },
+                        label = { Text("اسم النسخة (مثال 1.2)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = updateNotes,
+                    onValueChange = { updateNotes = it },
+                    label = { Text("ملاحظات التحديث للمستخدمين") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = updateDownloadUrl,
+                    onValueChange = { updateDownloadUrl = it },
+                    label = { Text("رابط تنزيل التحديث (APK / صفحة التحميل)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        val code = updateVersionCode.toIntOrNull()?.coerceAtLeast(1) ?: 2
+                        onPublishAppUpdate(code, updateVersionName, updateNotes, updateDownloadUrl)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmLiveEmerald),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("publish_app_update_btn")
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, tint = NegmWhite)
+                    Spacer(Modifier.width(8.dp))
+                    Text("نشر وإرسال إشعار التحديث للجميع", color = NegmWhite, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         SectionHeaderRow(title = "إحصائيات المنصة والتحكم العام")
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1233,3 +1436,4 @@ private fun PlatformSettingsAdminSection(
         }
     }
 }
+
