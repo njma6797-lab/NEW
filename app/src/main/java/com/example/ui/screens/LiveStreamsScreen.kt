@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Build
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -27,19 +29,26 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Refresh
@@ -96,6 +105,7 @@ import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
+import java.util.Locale
 
 private val ALLOWED_LIVE_HOSTS = setOf(
     "youtube.com",
@@ -534,6 +544,33 @@ fun LiveStreamsScreen(
                 }
             }
         }
+    }
+
+    if (isReelsMode && filteredVideos.isNotEmpty()) {
+        BackHandler { isReelsMode = false }
+        VerticalSnapReelsOverlay(
+            videos = filteredVideos,
+            isOwnerStaff = isOwnerStaff,
+            lang = lang,
+            onClose = { isReelsMode = false },
+            onCopyVideoLink = { vid ->
+                if (onCopyVideoLink != null) onCopyVideoLink(vid)
+                else ShareHelper.copyPlainText(context, vid.title, vid.watchUrl)
+            },
+            onShareVideo = { vid ->
+                if (onShareVideo != null) onShareVideo(vid)
+                else ShareHelper.shareVideoLink(context, vid, lang == AppLanguage.EN)
+            },
+            onCreateReelPoster = onCreateReelPoster,
+            onShowFullscreen = { view, cb ->
+                customFullscreenView = view
+                customViewCallback = cb
+            },
+            onHideFullscreen = {
+                customFullscreenView = null
+                customViewCallback = null
+            }
+        )
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -1318,3 +1355,315 @@ private fun loadTargetIntoWebView(
         )
     }
 }
+
+@Composable
+private fun VerticalSnapReelsOverlay(
+    videos: List<NewsVideoItem>,
+    isOwnerStaff: Boolean,
+    lang: AppLanguage,
+    onClose: () -> Unit,
+    onCopyVideoLink: (NewsVideoItem) -> Unit,
+    onShareVideo: (NewsVideoItem) -> Unit,
+    onCreateReelPoster: ((NewsVideoItem) -> Unit)?,
+    onShowFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
+    onHideFullscreen: () -> Unit
+) {
+    val context = LocalContext.current
+    val pagerState = rememberPagerState(pageCount = { videos.size })
+    var playingVideoId by remember { mutableStateOf<String?>(null) }
+    var speakingVideoId by remember { mutableStateOf<String?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    DisposableEffect(context) {
+        var localTts: TextToSpeech? = null
+        runCatching {
+            localTts = TextToSpeech(context) { status ->
+                ttsReady = (status == TextToSpeech.SUCCESS)
+            }.apply {
+                setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        speakingVideoId = null
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        speakingVideoId = null
+                    }
+                })
+            }
+            ttsInstance = localTts
+        }
+        onDispose {
+            runCatching {
+                localTts?.stop()
+                localTts?.shutdown()
+            }
+            ttsInstance = null
+            speakingVideoId = null
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .testTag("vertical_snap_reels_overlay")
+        ) {
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val video = videos[page]
+                val isPlayingHere = playingVideoId == video.id
+                val isSpeakingHere = speakingVideoId == video.id
+                val isPromo = video.isPromoOrSpotlight()
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (isPlayingHere) {
+                        LiveStreamWebView(
+                            url = video.embedUrl.ifBlank { resolveMobileWatchUrl(video.watchUrl) },
+                            reloadNonce = page + 100,
+                            preferEmbedWrapper = true,
+                            onShowCustomView = onShowFullscreen,
+                            onHideCustomView = onHideFullscreen,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth()
+                                .aspectRatio(9f / 16f)
+                        )
+                    } else {
+                        NegmNewsImage(
+                            imageUrl = video.thumbnailUrl,
+                            contentDescription = video.title,
+                            showWatermarkChip = false,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color(0xAA070C17),
+                                    0.35f to Color.Transparent,
+                                    0.65f to Color.Transparent,
+                                    1.0f to Color(0xEE070C17)
+                                )
+                            )
+                    )
+
+                    if (!isPlayingHere) {
+                        Surface(
+                            color = NegmCrimson.copy(alpha = 0.92f),
+                            shape = CircleShape,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(72.dp)
+                                .clickable { playingVideoId = video.id }
+                                .testTag("reel_play_btn_${video.videoId}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = if (lang == AppLanguage.EN) "Play Reel" else "تشغيل الريل",
+                                    tint = NegmWhite,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom Metadata Scrim
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(start = 16.dp, end = 86.dp, bottom = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(color = NegmCrimson, shape = RoundedCornerShape(8.dp)) {
+                                Text(
+                                    text = if (isPromo) "PROMO • 9:16" else "REELS 9:16",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NegmWhite,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Surface(color = Color(0xCC0F172A), shape = RoundedCornerShape(8.dp)) {
+                                Text(
+                                    text = video.channelName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmGoldAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = video.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = NegmWhite,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = video.resolvedDescription(lang == AppLanguage.EN),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NegmWhite.copy(alpha = 0.85f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = DateFormatters.formatRelative(video.publishedEpochMs, lang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NegmCyanAccent
+                        )
+                    }
+
+                    // Right-side Reels Action Rail
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 12.dp, bottom = 26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        ReelRailActionButton(
+                            icon = if (isSpeakingHere) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            label = if (lang == AppLanguage.EN) "Voice" else "استمع",
+                            tint = if (isSpeakingHere) NegmCrimson else NegmWhite,
+                            enabled = ttsReady || isSpeakingHere,
+                            testTag = "reel_tts_btn_${video.videoId}",
+                            onClick = {
+                                val tts = ttsInstance ?: return@ReelRailActionButton
+                                if (isSpeakingHere) {
+                                    runCatching { tts.stop() }
+                                    speakingVideoId = null
+                                } else {
+                                    runCatching {
+                                        tts.language = if (video.languageCode == "en") Locale.US else Locale("ar")
+                                        val script = "${video.channelName}. ${video.title}. ${video.resolvedDescription(video.languageCode == "en")}"
+                                        tts.speak(script.take(1500), TextToSpeech.QUEUE_FLUSH, null, "reel_${video.id}")
+                                        speakingVideoId = video.id
+                                    }
+                                }
+                            }
+                        )
+                        ReelRailActionButton(
+                            icon = Icons.Default.ContentCopy,
+                            label = if (lang == AppLanguage.EN) "Copy" else "نسخ",
+                            testTag = "reel_copy_btn_${video.videoId}",
+                            onClick = { onCopyVideoLink(video) }
+                        )
+                        ReelRailActionButton(
+                            icon = Icons.Default.Share,
+                            label = if (lang == AppLanguage.EN) "Share" else "مشاركة",
+                            testTag = "reel_share_btn_${video.videoId}",
+                            onClick = { onShareVideo(video) }
+                        )
+                        if (isOwnerStaff && onCreateReelPoster != null) {
+                            ReelRailActionButton(
+                                icon = Icons.Default.MovieCreation,
+                                label = if (lang == AppLanguage.EN) "Studio" else "نشر MP4",
+                                tint = NegmGoldAccent,
+                                testTag = "reel_studio_btn_${video.videoId}",
+                                onClick = {
+                                    onClose()
+                                    onCreateReelPoster(video)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Floating Top Header over Pager
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = Color(0xCC0F172A),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.6f))
+                ) {
+                    Text(
+                        text = "NEGM REELS • ${pagerState.currentPage + 1}/${videos.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = NegmWhite,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Color(0xCC0F172A), CircleShape)
+                        .testTag("close_vertical_reels_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = if (lang == AppLanguage.EN) "Close Reels" else "إغلاق الريلز",
+                        tint = NegmWhite
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReelRailActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color = NegmWhite,
+    enabled: Boolean = true,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Surface(
+            color = Color(0xB30F172A),
+            shape = CircleShape,
+            border = BorderStroke(1.dp, NegmWhite.copy(alpha = 0.25f)),
+            modifier = Modifier.size(48.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = NegmWhite,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+

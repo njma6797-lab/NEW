@@ -27,11 +27,15 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.PublishPlatform
+import com.example.data.model.UpgradeRequest
+import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
+import com.example.data.remote.NegmAiRepository
+import com.example.data.remote.NegmAiUiState
 import com.example.data.repository.NewsRepository
 import com.example.data.repository.UserRepository
 import com.example.ui.theme.ArabicFontOption
@@ -49,6 +53,7 @@ import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -160,7 +165,8 @@ class NegmMainViewModel @JvmOverloads constructor(
     application: Application,
     private val newsRepository: NewsRepository = NewsRepository(application),
     private val userRepository: UserRepository = UserRepository(application),
-    private val preferencesStore: PreferencesStore = PreferencesStore(application)
+    private val preferencesStore: PreferencesStore = PreferencesStore(application),
+    private val negmAiRepository: NegmAiRepository = NegmAiRepository()
 ) : AndroidViewModel(application) {
 
     private val _session = MutableStateFlow<AuthUserSession?>(null)
@@ -190,6 +196,20 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     private val _floatingBubbleState = MutableStateFlow(FloatingBubbleState())
     val floatingBubbleState: StateFlow<FloatingBubbleState> = _floatingBubbleState.asStateFlow()
+
+    private val _showAiSheet = MutableStateFlow(false)
+    val showAiSheet: StateFlow<Boolean> = _showAiSheet.asStateFlow()
+
+    private val _aiAttachedArticle = MutableStateFlow<NewsArticle?>(null)
+    val aiAttachedArticle: StateFlow<NewsArticle?> = _aiAttachedArticle.asStateFlow()
+
+    private val _aiUiState = MutableStateFlow<NegmAiUiState>(NegmAiUiState.Idle)
+    val aiUiState: StateFlow<NegmAiUiState> = _aiUiState.asStateFlow()
+
+    private val _autoListenArticleId = MutableStateFlow<String?>(null)
+    val autoListenArticleId: StateFlow<String?> = _autoListenArticleId.asStateFlow()
+
+    private var aiStreamJob: Job? = null
 
     private val weatherHttpClient by lazy {
         OkHttpClient.Builder()
@@ -242,6 +262,14 @@ class NegmMainViewModel @JvmOverloads constructor(
         .flatMapLatest { s -> userRepository.observeBookmarks(s?.uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val userProfile: StateFlow<UserProfile?> = _session
+        .flatMapLatest { s -> userRepository.observeUserProfile(s?.uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
+    val myUpgradeRequest: StateFlow<UpgradeRequest?> = _session
+        .flatMapLatest { s -> userRepository.observeMyUpgradeRequest(s?.uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
     // Owner-only real-time streams (strictly gated behind verified owner account)
     val adminAllNews: StateFlow<List<NewsArticle>> = _session
         .flatMapLatest { s ->
@@ -274,6 +302,13 @@ class NegmMainViewModel @JvmOverloads constructor(
     val adminModerators: StateFlow<List<ModeratorAccess>> = _session
         .flatMapLatest { s ->
             if (s.canPublishAsOwner()) newsRepository.observeModerators()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val adminUpgradeRequests: StateFlow<List<UpgradeRequest>> = _session
+        .flatMapLatest { s ->
+            if (s?.isPrimaryOwner == true) userRepository.observeAllUpgradeRequestsForOwner()
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -498,14 +533,24 @@ class NegmMainViewModel @JvmOverloads constructor(
         res.onSuccess { count ->
             preferencesStore.setLastSyncEpochMs(System.currentTimeMillis())
             if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
-                val unseen = newsRepository.getRecentPublishedArticlesOnce(lang, limit = 20)
-                    .filter { !prefs.hasAlreadyNotified(it.id) }
-                    .sortedByDescending { it.breaking || it.pinned }
-                    .take(2)
+                val unseen = newsRepository.getRecentPublishedArticlesOnce(lang, limit = 25)
+                    .filter { !prefs.hasAlreadyNotified(it.id) && prefs.matchesNotificationFilter(it) }
+                    .sortedWith(
+                        compareByDescending<NewsArticle> { it.breaking || it.pinned }
+                            .thenByDescending { it.effectivePublishedMs() }
+                    )
+                    .take(5)
                 if (unseen.isNotEmpty()) {
                     triggerFloatingBubbleForArticle(unseen.first())
                     for (art in unseen) {
-                        if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), art, lang)) {
+                        if (NewsNotificationHelper.showLatestNewsNotification(
+                                context = getApplication(),
+                                article = art,
+                                language = lang,
+                                soundEnabled = prefs.notificationSoundEnabled,
+                                vibrationEnabled = prefs.notificationVibrationEnabled
+                            )
+                        ) {
                             preferencesStore.setLastNotifiedArticleId(art.id)
                         }
                     }
@@ -777,11 +822,14 @@ class NegmMainViewModel @JvmOverloads constructor(
                 )
             val alertArticle = article.copy(breaking = true)
             triggerFloatingBubbleForArticle(alertArticle)
+            val prefs = preferences.value
             val shown = NewsNotificationHelper.showLatestNewsNotification(
                 context = app,
                 article = alertArticle,
                 language = lang,
-                forceBreakingLabel = true
+                forceBreakingLabel = true,
+                soundEnabled = prefs.notificationSoundEnabled,
+                vibrationEnabled = prefs.notificationVibrationEnabled
             )
             _statusMessage.value = if (shown) {
                 if (lang == AppLanguage.EN) "Breaking notification & floating bubble active" else "تم إرسال الإشعار وتنشيط دائرة الخبر العائمة"
@@ -883,18 +931,75 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             preferencesStore.setNotificationsEnabled(enabled)
             userRepository.updateTopicSubscription("breaking_news", enabled)
+            syncNotificationPreferencesToCloud()
             if (enabled) {
-                val lang = preferences.value.appLanguage
+                val prefs = preferences.value
+                val lang = prefs.appLanguage
                 NewsNotificationHelper.ensureLatestChannel(getApplication())
                 NewsSyncScheduler.schedulePeriodicSync(getApplication())
-                val latest = publishedNews.value.firstOrNull() ?: newsRepository.getLatestPublishedArticleOnce(lang)
+                val latest = publishedNews.value.firstOrNull { prefs.matchesNotificationFilter(it) }
+                    ?: publishedNews.value.firstOrNull()
+                    ?: newsRepository.getLatestPublishedArticleOnce(lang)
                 if (latest != null && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
-                    if (NewsNotificationHelper.showLatestNewsNotification(getApplication(), latest, lang)) {
+                    if (NewsNotificationHelper.showLatestNewsNotification(
+                            context = getApplication(),
+                            article = latest,
+                            language = lang,
+                            soundEnabled = prefs.notificationSoundEnabled,
+                            vibrationEnabled = prefs.notificationVibrationEnabled
+                        )
+                    ) {
                         preferencesStore.setLastNotifiedArticleId(latest.id)
                     }
                 }
             }
         }
+    }
+
+    fun toggleNotificationCategory(categoryId: String) {
+        viewModelScope.launch {
+            preferencesStore.toggleNotificationCategory(categoryId)
+            syncNotificationPreferencesToCloud()
+        }
+    }
+
+    fun clearNotificationCategoryFilters() {
+        viewModelScope.launch {
+            preferencesStore.setNotificationCategories(emptySet())
+            syncNotificationPreferencesToCloud()
+        }
+    }
+
+    fun setNotificationBreakingOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setNotificationBreakingOnly(enabled)
+            syncNotificationPreferencesToCloud()
+        }
+    }
+
+    fun setNotificationSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setNotificationSoundEnabled(enabled)
+            syncNotificationPreferencesToCloud()
+        }
+    }
+
+    fun setNotificationVibrationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setNotificationVibrationEnabled(enabled)
+            syncNotificationPreferencesToCloud()
+        }
+    }
+
+    private suspend fun syncNotificationPreferencesToCloud() {
+        val prefs = preferencesStore.preferences.first()
+        userRepository.saveNotificationPreferences(
+            notificationCategories = prefs.notificationCategories,
+            breakingOnly = prefs.notificationBreakingOnly,
+            soundEnabled = prefs.notificationSoundEnabled,
+            vibrationEnabled = prefs.notificationVibrationEnabled,
+            notificationsEnabled = prefs.notificationsEnabled
+        )
     }
 
     fun markNotificationPermissionPrompted() {
@@ -908,6 +1013,148 @@ class NegmMainViewModel @JvmOverloads constructor(
             val currentlyOn = preferences.value.subscribedTopics.contains(topic)
             preferencesStore.toggleTopicSubscription(topic)
             userRepository.updateTopicSubscription(topic, !currentlyOn)
+        }
+    }
+
+    // --- NEGM NEWS AI ASSISTANT ---
+    fun openAiAssistant(article: NewsArticle? = null) {
+        _aiAttachedArticle.value = article
+        if (_aiUiState.value is NegmAiUiState.Error) {
+            _aiUiState.value = NegmAiUiState.Idle
+        }
+        _showAiSheet.value = true
+    }
+
+    fun detachAiArticle() {
+        _aiAttachedArticle.value = null
+    }
+
+    fun closeAiAssistant() {
+        _showAiSheet.value = false
+    }
+
+    fun askNegmAi(prompt: String) {
+        aiStreamJob?.cancel()
+        aiStreamJob = viewModelScope.launch {
+            negmAiRepository.streamEditorialAnswer(
+                userPrompt = prompt,
+                attachedArticle = _aiAttachedArticle.value,
+                headlineDigest = publishedNews.value.take(8),
+                language = preferences.value.appLanguage
+            ) { nextState ->
+                _aiUiState.value = nextState
+            }
+        }
+    }
+
+    // --- NOTIFICATION INTERACTIVE ACTIONS (LISTEN / SAVE / SHARE) ---
+    fun consumeAutoListenArticleId() {
+        _autoListenArticleId.value = null
+    }
+
+    fun handleNotificationAction(
+        actionType: String?,
+        newsId: String?,
+        context: android.content.Context,
+        onNavigateToArticle: (String) -> Unit
+    ) {
+        if (actionType.isNullOrBlank() || newsId.isNullOrBlank()) return
+        viewModelScope.launch {
+            val article = (publishedNews.value + adminAllNews.value).firstOrNull { it.id == newsId }
+                ?: newsRepository.getArticleById(newsId)
+            when (actionType) {
+                NewsNotificationHelper.ACTION_LISTEN -> {
+                    _autoListenArticleId.value = newsId
+                    onNavigateToArticle(newsId)
+                }
+                NewsNotificationHelper.ACTION_SAVE -> {
+                    if (article != null) {
+                        val exists = bookmarks.value.any { it.newsId == article.id }
+                        if (!exists) {
+                            toggleBookmark(article)
+                        } else {
+                            _statusMessage.value = if (preferences.value.appLanguage == AppLanguage.EN) {
+                                "Story already saved"
+                            } else {
+                                "الخبر محفوظ بالفعل في قائمتك"
+                            }
+                        }
+                    }
+                    onNavigateToArticle(newsId)
+                }
+                NewsNotificationHelper.ACTION_SHARE -> {
+                    if (article != null) {
+                        recordArticleShare(article)
+                        ShareHelper.shareArticleWithWatermarkedImage(context, article, viewModelScope)
+                    }
+                }
+            }
+        }
+    }
+
+    // --- USER PROFILE LOGO CUSTOMIZATION & UPGRADE APPROVALS ---
+    fun saveUserProfileCustomization(
+        displayName: String,
+        bio: String,
+        customAvatarDataUrl: String?
+    ) {
+        viewModelScope.launch {
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            userRepository.saveUserProfileCustomization(displayName, bio, customAvatarDataUrl)
+                .onSuccess {
+                    _statusMessage.value = if (isEn) "Profile and logo saved" else "تم حفظ الملف الشخصي والشعار بنجاح"
+                }
+                .onFailure { err ->
+                    _statusMessage.value = err.localizedMessage ?: if (isEn) "Failed to save profile" else "تعذر حفظ الملف الشخصي"
+                }
+        }
+    }
+
+    fun submitUpgradeRequest(
+        requestedRole: String,
+        reason: String,
+        portfolioUrl: String,
+        displayNameOverride: String,
+        avatarDataUrl: String
+    ) {
+        viewModelScope.launch {
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            userRepository.submitUpgradeRequest(
+                requestedRole = requestedRole,
+                reason = reason,
+                portfolioUrl = portfolioUrl,
+                displayNameOverride = displayNameOverride,
+                avatarDataUrl = avatarDataUrl
+            ).onSuccess {
+                _statusMessage.value = if (isEn) {
+                    "Upgrade request submitted for Owner review"
+                } else {
+                    "تم إرسال طلب الترقية بنجاح وبانتظار موافقة المالك"
+                }
+            }.onFailure { err ->
+                _statusMessage.value = err.localizedMessage ?: if (isEn) "Request failed" else "تعذر إرسال طلب الترقية"
+            }
+        }
+    }
+
+    fun reviewUpgradeRequest(
+        request: UpgradeRequest,
+        approve: Boolean,
+        reviewNote: String
+    ) {
+        viewModelScope.launch {
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            userRepository.reviewUpgradeRequest(request, approve, reviewNote)
+                .onSuccess {
+                    _statusMessage.value = if (approve) {
+                        if (isEn) "Upgrade approved for ${request.displayName}" else "تمت الموافقة على ترقية ${request.displayName}"
+                    } else {
+                        if (isEn) "Upgrade request rejected" else "تم رفض طلب الترقية"
+                    }
+                }
+                .onFailure { err ->
+                    _statusMessage.value = err.localizedMessage ?: "تعذر تنفيذ المراجعة"
+                }
         }
     }
 
@@ -1367,12 +1614,15 @@ class NegmMainViewModel @JvmOverloads constructor(
                         targetTopic = "breaking_news"
                     )
                     val app = getApplication<Application>()
+                    val prefs = preferences.value
                     if (NewsNotificationHelper.hasNotificationPermission(app)) {
                         if (NewsNotificationHelper.showLatestNewsNotification(
                                 context = app,
                                 article = alertArticle,
-                                language = preferences.value.appLanguage,
-                                forceBreakingLabel = true
+                                language = prefs.appLanguage,
+                                forceBreakingLabel = true,
+                                soundEnabled = prefs.notificationSoundEnabled,
+                                vibrationEnabled = prefs.notificationVibrationEnabled
                             )
                         ) {
                             preferencesStore.setLastNotifiedArticleId(savedId)

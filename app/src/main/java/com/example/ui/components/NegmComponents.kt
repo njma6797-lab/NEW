@@ -49,6 +49,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Category
@@ -84,10 +85,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
@@ -96,6 +101,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -117,6 +123,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -144,10 +154,12 @@ import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
 import com.example.data.model.OFFICIAL_FACEBOOK_URL
 import com.example.data.model.OFFICIAL_TIKTOK_URL
 import com.example.data.model.PublishPlatform
+import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
+import com.example.data.remote.NegmAiUiState
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
@@ -293,9 +305,11 @@ fun NegmTopAppBar(
     pageTitle: String? = null,
     showBack: Boolean = false,
     session: AuthUserSession? = null,
+    userProfile: UserProfile? = null,
     onMenuClick: (() -> Unit)? = null,
     onBackClick: () -> Unit = {},
     onLogoClick: () -> Unit = {},
+    onAiAssistantClick: (() -> Unit)? = null,
     onSearchClick: () -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
@@ -462,6 +476,29 @@ fun NegmTopAppBar(
                         }
                     }
 
+                    if (onAiAssistantClick != null) {
+                        Surface(
+                            color = NegmGold.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.9.dp, NegmGoldAccent.copy(alpha = 0.7f))
+                        ) {
+                            IconButton(
+                                onClick = onAiAssistantClick,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_ai_assistant_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = if (strings.isEnglish) "NEGM NEWS AI" else "مساعد نجم نيوز الذكي",
+                                    tint = NegmGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         shape = RoundedCornerShape(8.dp),
@@ -551,6 +588,7 @@ fun NegmTopAppBar(
                             }
                         }
                     } else {
+                        val effectiveAvatarName = userProfile?.displayName?.takeIf { it.isNotBlank() } ?: session.displayName
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -559,43 +597,22 @@ fun NegmTopAppBar(
                                 .testTag("top_account_button"),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (session.photoUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = session.photoUrl,
-                                    contentDescription = "حسابي: ${session.displayName}",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(
-                                            1.4.dp,
-                                            if (session.canPublishAsOwner()) NegmLiveEmerald else NegmGoldAccent,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                )
-                            } else {
-                                Surface(
-                                    color = if (session.canPublishAsOwner()) NegmLiveEmerald else NegmSapphire,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Person,
-                                            contentDescription = "الملف الشخصي",
-                                            tint = NegmWhite,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            if (session.canPublishAsOwner()) {
+                            NegmUserAvatar(
+                                photoUrl = userProfile?.photoUrl?.takeIf { it.isNotBlank() } ?: session.photoUrl,
+                                customAvatarDataUrl = userProfile?.customAvatarDataUrl.orEmpty(),
+                                displayName = effectiveAvatarName,
+                                size = 34.dp,
+                                cornerRadius = 8.dp,
+                                borderColor = if (session.canPublishAsOwner()) NegmLiveEmerald else NegmGoldAccent,
+                                isOwnerHighlight = session.canPublishAsOwner()
+                            )
+                            if (session.canPublishAsOwner() || !userProfile?.verifiedRoleBadge.isNullOrBlank()) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .size(10.dp)
                                         .clip(CircleShape)
-                                        .background(NegmLiveEmerald)
+                                        .background(if (session.canPublishAsOwner()) NegmLiveEmerald else NegmGold)
                                         .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
                                 )
                             }
@@ -1856,7 +1873,9 @@ fun NegmEditorialDrawerSheet(
     articleCountsByCategory: Map<String, Int>,
     todayCount: Int,
     onNavigateRoute: (String) -> Unit,
-    onOpenAccount: () -> Unit
+    onOpenAccount: () -> Unit,
+    userProfile: UserProfile? = null,
+    onOpenAiAssistant: () -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -1904,24 +1923,67 @@ fun NegmEditorialDrawerSheet(
                     .clickable(onClick = onOpenAccount)
                     .padding(bottom = 4.dp)
             ) {
-                Column(
+                Row(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = session?.displayName ?: strings.signInWithGoogle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = session?.email ?: (if (strings.isEnglish) "Tap for optional sign-in & cloud sync" else "اضغط للدخول الاختياري ومزامنة المحفوظات"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    VerifiedJournalistBadge(journalistName = VERIFIED_JOURNALIST_NAME, compact = true)
+                    if (session != null) {
+                        NegmUserAvatar(
+                            photoUrl = userProfile?.photoUrl?.takeIf { it.isNotBlank() } ?: session.photoUrl,
+                            customAvatarDataUrl = userProfile?.customAvatarDataUrl.orEmpty(),
+                            displayName = userProfile?.displayName?.takeIf { it.isNotBlank() } ?: session.displayName,
+                            size = 44.dp,
+                            cornerRadius = 12.dp,
+                            borderColor = if (session.canPublishAsOwner()) NegmLiveEmerald else NegmGoldAccent,
+                            isOwnerHighlight = session.canPublishAsOwner()
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = userProfile?.displayName?.takeIf { it.isNotBlank() }
+                                ?: session?.displayName
+                                ?: strings.signInWithGoogle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = session?.email ?: (if (strings.isEnglish) "Tap for optional sign-in & cloud sync" else "اضغط للدخول الاختياري ومزامنة المحفوظات"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val badge = userProfile?.verifiedRoleBadge.orEmpty()
+                        if (badge.isNotBlank()) {
+                            val badgeText = when (badge.lowercase()) {
+                                "editor" -> if (strings.isEnglish) "Verified Editor ✓" else "محرر معتمد ✓"
+                                "moderator" -> if (strings.isEnglish) "Verified Moderator ✓" else "مشرف معتمد ✓"
+                                "reporter" -> if (strings.isEnglish) "Verified Reporter ✓" else "مراسل معتمد ✓"
+                                else -> badge
+                            }
+                            Surface(
+                                color = NegmGold.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NegmGold,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            VerifiedJournalistBadge(journalistName = VERIFIED_JOURNALIST_NAME, compact = true)
+                        }
+                    }
                 }
             }
 
@@ -1934,6 +1996,26 @@ fun NegmEditorialDrawerSheet(
                 unselectedContainerColor = Color.Transparent,
                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 unselectedTextColor = MaterialTheme.colorScheme.onSurface
+            )
+
+            NavigationDrawerItem(
+                label = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "NEGM NEWS AI Assistant" else "مساعد نجم نيوز الذكي (AI)",
+                            fontWeight = FontWeight.Bold,
+                            color = NegmGold
+                        )
+                    }
+                },
+                selected = false,
+                onClick = onOpenAiAssistant,
+                icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmGold) },
+                colors = drawerItemColors,
+                modifier = Modifier.testTag("drawer_ai_assistant_item")
             )
 
             NavigationDrawerItem(
@@ -2981,6 +3063,337 @@ fun NegmCenteredMiniAppPopup(
     }
 }
 
+@Composable
+fun NegmUserAvatar(
+    photoUrl: String,
+    customAvatarDataUrl: String,
+    displayName: String,
+    size: Dp = 44.dp,
+    cornerRadius: Dp = 12.dp,
+    borderColor: Color = NegmGoldAccent,
+    isOwnerHighlight: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val decodedBitmap: ImageBitmap? = remember(customAvatarDataUrl) {
+        if (!customAvatarDataUrl.startsWith("data:image", ignoreCase = true)) {
+            null
+        } else {
+            runCatching {
+                val base64Part = customAvatarDataUrl.substringAfter(",", "")
+                if (base64Part.isBlank()) null
+                else {
+                    val bytes = Base64.decode(base64Part, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
 
+    val shape = RoundedCornerShape(cornerRadius)
+    if (decodedBitmap != null) {
+        Image(
+            bitmap = decodedBitmap,
+            contentDescription = displayName.ifBlank { "صورة الملف الشخصي" },
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .border(1.5.dp, borderColor, shape)
+        )
+    } else if (photoUrl.isNotBlank()) {
+        AsyncImage(
+            model = photoUrl,
+            contentDescription = displayName.ifBlank { "صورة الملف الشخصي" },
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .border(1.5.dp, borderColor, shape)
+        )
+    } else {
+        Surface(
+            color = if (isOwnerHighlight) NegmLiveEmerald else NegmSapphire,
+            shape = shape,
+            border = BorderStroke(1.2.dp, borderColor),
+            modifier = modifier.size(size)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = displayName.ifBlank { "الملف الشخصي" },
+                    tint = NegmWhite,
+                    modifier = Modifier.size(size * 0.56f)
+                )
+            }
+        }
+    }
+}
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NegmAiAssistantSheet(
+    uiState: NegmAiUiState,
+    attachedArticle: NewsArticle?,
+    onAskPrompt: (String) -> Unit,
+    onDetachArticle: () -> Unit,
+    onCopyResponse: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalNegmStrings.current
+    var promptInput by remember { mutableStateOf("") }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val quickPrompts = if (attachedArticle != null) {
+        if (strings.isEnglish) {
+            listOf(
+                "Summarize this story in 3 crisp bullet points",
+                "Why does this news matter to readers right now?",
+                "Provide background context & key questions to watch next"
+            )
+        } else {
+            listOf(
+                "لخّص هذا الخبر في 3 نقاط سريعة وواضحة",
+                "لماذا يهم القارئ هذا الخبر وما تأثيره المباشر؟",
+                "اشرح الخلفية والسياق وما المتوقع في الخطوة التالية"
+            )
+        }
+    } else {
+        if (strings.isEnglish) {
+            listOf(
+                "Give me an executive briefing of today's top live headlines",
+                "Highlight the most urgent breaking developments right now",
+                "Summarize the key economic & regional trends from the feed"
+            )
+        } else {
+            listOf(
+                "أعطني موجزاً تحريرياً لأهم أخبار اليوم العاجلة",
+                "ما أبرز التطورات المتسارعة الآن في الأخبار المنشورة؟",
+                "حلّل أهم العناوين الاقتصادية والسياسية في النشرة"
+            )
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.testTag("negm_ai_assistant_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = NegmGold.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.6f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = NegmGold,
+                            modifier = Modifier.padding(8.dp).size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = if (strings.isEnglish) "NEGM NEWS Smart Desk" else "مساعد نجم نيوز الذكي",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (strings.isEnglish) "Instant news briefing, fact context & impact" else "تلخيص فوري وتحليل خلفيات الأخبار والأهمية",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = if (strings.isEnglish) "Close" else "إغلاق"
+                    )
+                }
+            }
+
+            if (attachedArticle != null) {
+                Surface(
+                    color = NegmCrimson.copy(alpha = 0.08f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isEnglish) "Analyzing Story:" else "الخبر قيد التحليل:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NegmCrimson,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = attachedArticle.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = onDetachArticle) {
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                quickPrompts.forEachIndexed { idx, suggestion ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = uiState !is NegmAiUiState.Loading) {
+                                promptInput = suggestion
+                                onAskPrompt(suggestion)
+                            }
+                            .testTag("ai_quick_prompt_$idx")
+                    ) {
+                        Text(
+                            text = suggestion,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = promptInput,
+                onValueChange = { promptInput = it },
+                label = {
+                    Text(
+                        if (strings.isEnglish) "Ask NEGM NEWS Desk anything..." else "اسأل مساعد نجم نيوز عن أي خبر أو موضوع..."
+                    )
+                },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_assistant_input")
+            )
+
+            Button(
+                onClick = { onAskPrompt(promptInput) },
+                enabled = promptInput.trim().isNotEmpty() && uiState !is NegmAiUiState.Loading,
+                colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_assistant_send_btn")
+            ) {
+                if (uiState is NegmAiUiState.Loading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = NegmWhite, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (strings.isEnglish) "Analyzing..." else "جاري التحليل...",
+                        color = NegmWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (strings.isEnglish) "Analyze & Answer" else "تحليل وإجابة فورية",
+                        color = NegmWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            when (uiState) {
+                is NegmAiUiState.Streaming, is NegmAiUiState.Success -> {
+                    val responseText = when (uiState) {
+                        is NegmAiUiState.Streaming -> uiState.text
+                        is NegmAiUiState.Success -> uiState.text
+                        else -> ""
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ai_assistant_response_box")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "NEGM Editorial Analysis" else "التحليل الذكي من نجم نيوز",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NegmGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                IconButton(
+                                    onClick = { onCopyResponse(responseText) },
+                                    modifier = Modifier.testTag("ai_assistant_copy_btn")
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLink, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                            Text(
+                                text = responseText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                is NegmAiUiState.Error -> {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = uiState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+                else -> Unit
+            }
+
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
 

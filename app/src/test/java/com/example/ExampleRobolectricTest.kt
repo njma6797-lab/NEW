@@ -42,6 +42,8 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.PublishPlatform
+import com.example.data.model.UpgradeRequest
+import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.ArticleStatus
 import com.example.data.model.canPublishAsOwner
@@ -1902,6 +1904,139 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("admin_app_update_card"))
         composeTestRule.onNodeWithTag("publish_app_update_btn").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(updatePublished)
+    }
+
+    @Test
+    fun `notification category breaking sound and vibration filters resolve channels accurately`() {
+        val economyOnlyPrefs = UserPreferences(
+            notificationCategories = setOf("economy"),
+            notificationBreakingOnly = false,
+            notificationSoundEnabled = false,
+            notificationVibrationEnabled = true
+        )
+        val econArticle = NewsArticle(
+            id = "e1",
+            title = "تحديثات السوق المصري",
+            categoryId = "economy",
+            breaking = false
+        )
+        val sportsArticle = NewsArticle(
+            id = "s1",
+            title = "نتائج دوري أبطال أفريقيا",
+            categoryId = "sports",
+            breaking = false
+        )
+        assertTrue(economyOnlyPrefs.matchesNotificationFilter(econArticle))
+        assertFalse(economyOnlyPrefs.matchesNotificationFilter(sportsArticle))
+        assertTrue(economyOnlyPrefs.matchesPushPayloadFilter("economy", isBreaking = false))
+        assertFalse(economyOnlyPrefs.matchesPushPayloadFilter("sports", isBreaking = false))
+
+        val breakingOnlyPrefs = UserPreferences(
+            notificationCategories = emptySet(),
+            notificationBreakingOnly = true,
+            notificationSoundEnabled = false,
+            notificationVibrationEnabled = false
+        )
+        assertFalse(breakingOnlyPrefs.matchesNotificationFilter(econArticle))
+        assertTrue(
+            breakingOnlyPrefs.matchesNotificationFilter(
+                econArticle.copy(breaking = true)
+            )
+        )
+        assertTrue(breakingOnlyPrefs.matchesPushPayloadFilter("politics", isBreaking = true))
+        assertFalse(breakingOnlyPrefs.matchesPushPayloadFilter("politics", isBreaking = false))
+
+        assertEquals(
+            NewsNotificationHelper.CHANNEL_ID_LATEST_15MIN,
+            NewsNotificationHelper.resolveLatestChannelId(soundEnabled = true, vibrationEnabled = true)
+        )
+        assertEquals(
+            NewsNotificationHelper.CHANNEL_ID_LATEST_VIBRATE_ONLY,
+            NewsNotificationHelper.resolveLatestChannelId(soundEnabled = false, vibrationEnabled = true)
+        )
+        assertEquals(
+            NewsNotificationHelper.CHANNEL_ID_LATEST_SOUND_ONLY,
+            NewsNotificationHelper.resolveLatestChannelId(soundEnabled = true, vibrationEnabled = false)
+        )
+        assertEquals(
+            NewsNotificationHelper.CHANNEL_ID_LATEST_SILENT,
+            NewsNotificationHelper.resolveLatestChannelId(soundEnabled = false, vibrationEnabled = false)
+        )
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = NewsNotificationHelper.ensureLatestChannel(context)
+        assertNotNull(manager.getNotificationChannel(NewsNotificationHelper.CHANNEL_ID_LATEST_15MIN))
+        assertNotNull(manager.getNotificationChannel(NewsNotificationHelper.CHANNEL_ID_LATEST_VIBRATE_ONLY))
+        assertNotNull(manager.getNotificationChannel(NewsNotificationHelper.CHANNEL_ID_LATEST_SOUND_ONLY))
+        assertNotNull(manager.getNotificationChannel(NewsNotificationHelper.CHANNEL_ID_LATEST_SILENT))
+    }
+
+    @Test
+    fun `user profile and upgrade request models enforce safe defaults and role labels`() {
+        val profile = UserProfile(
+            id = "u_100",
+            userId = "u_100",
+            displayName = "أحمد منصور",
+            email = "ahmed@example.com",
+            customAvatarDataUrl = "data:image/jpeg;base64,/9j/4AAQ",
+            verifiedRoleBadge = "editor"
+        )
+        assertEquals("u_100", profile.userId)
+        assertTrue(profile.notificationsEnabled)
+        assertTrue(profile.notificationSoundEnabled)
+        assertTrue(profile.notificationVibrationEnabled)
+        assertFalse(profile.notificationBreakingOnly)
+
+        val request = UpgradeRequest(
+            id = "u_100",
+            userId = "u_100",
+            userEmail = "ahmed@example.com",
+            displayName = "أحمد منصور",
+            requestedRole = "editor",
+            status = "pending"
+        )
+        assertEquals("محرر أخبار", request.roleLabel(isEnglish = false))
+        assertEquals("News Editor", request.roleLabel(isEnglish = true))
+        assertEquals("قيد مراجعة المالك", request.statusLabel(isEnglish = false))
+        assertEquals("Pending Owner Review", request.statusLabel(isEnglish = true))
+        assertEquals("Approved", request.copy(status = "approved").statusLabel(isEnglish = true))
+        assertEquals("مرفوض", request.copy(status = "rejected").statusLabel(isEnglish = false))
+    }
+
+    @Test
+    fun `site brand share text and poster generator produce valid localized output and jpeg`() = runBlocking {
+        val arText = ShareHelper.buildSiteShareText(isEnglish = false)
+        val enText = ShareHelper.buildSiteShareText(isEnglish = true)
+        assertTrue(arText.contains("https://negmnews.duckdns.org/"))
+        assertTrue(arText.contains("facebook.com/N3gmNews"))
+        assertTrue(enText.contains("NEGM NEWS"))
+        assertTrue(enText.contains("https://negmnews.duckdns.org/"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val posterUri = ShareHelper.prepareSiteBrandPosterUri(context)
+        assertNotNull(posterUri)
+        val stream = context.contentResolver.openInputStream(posterUri!!)
+        val decoded = BitmapFactory.decodeStream(stream)
+        stream?.close()
+        assertNotNull(decoded)
+        assertEquals(1200, decoded!!.width)
+        assertEquals(630, decoded.height)
+
+        val videoItem = NewsVideoItem(
+            id = "vid_1",
+            videoId = "abc123",
+            title = "نشرة الأخبار العاجلة الآن",
+            channelName = "الجزيرة",
+            channelId = "ch1",
+            publishedEpochMs = 1_700_000_000_000L,
+            thumbnailUrl = "",
+            watchUrl = "https://youtube.com/watch?v=abc123",
+            embedUrl = "https://youtube.com/embed/abc123",
+            languageCode = "ar",
+            description = ""
+        )
+        assertTrue(videoItem.isPromoOrSpotlight())
+        assertTrue(videoItem.resolvedDescription(isEnglish = false).contains("الجزيرة"))
     }
 }
 

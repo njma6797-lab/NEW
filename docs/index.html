@@ -4,21 +4,73 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية</title>
-  <meta name="description" content="نجم نيوز (NEGM NEWS) بوابة إخبارية متكاملة: أخبار عاجلة، سياسة، اقتصاد، رياضة، تكنولوجيا، أكلتي، وبث تلفزيوني مباشر 24/7." />
+  <meta name="description" content="نجم نيوز (NEGM NEWS) بوابة إخبارية عربية وعالمية متكاملة: أخبار عاجلة لحظة بلحظة، سياسة، اقتصاد، رياضة، تكنولوجيا، أكلتي، ريلز إخبارية، وبث تلفزيوني مباشر 24/7." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="thumbnail" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
   <meta name="theme-color" content="#0a0c10" />
-  <link rel="canonical" href="https://negmnews.duckdns.org/" />
+  <link rel="canonical" href="https://negmnews.duckdns.org/docs/" />
   <link rel="manifest" href="./manifest.webmanifest" />
 
-  <!-- Open Graph / Facebook Rich Preview -->
+  <!-- Open Graph / Facebook / WhatsApp Rich Preview -->
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://negmnews.duckdns.org/" />
+  <meta property="og:locale" content="ar_AR" />
+  <meta property="og:url" content="https://negmnews.duckdns.org/docs/" />
   <meta property="og:site_name" content="NEGM NEWS | نجم نيوز" />
   <meta property="og:title" content="NEGM NEWS | نجم نيوز — تغطية إخبارية حية على مدار الساعة" />
-  <meta property="og:description" content="تابع أحدث الأخبار العاجلة، البث التلفزيوني المباشر 24/7، ونشرات الفيديو الحصرية لحظة بلحظة." />
-  <meta property="og:image" content="https://negmnews.duckdns.org/assets/logo.png" />
+  <meta property="og:description" content="تابع أحدث الأخبار العاجلة، البث التلفزيوني المباشر 24/7، ونشرات الفيديو الحصرية لحظة بلحظة عبر نجم نيوز." />
+  <meta property="og:image" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
+  <meta property="og:image:secure_url" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="NEGM NEWS | نجم نيوز" />
 
-  <link rel="icon" type="image/png" href="./assets/n-icon.png" />
-  <link rel="apple-touch-icon" href="./assets/logo.png" />
+  <!-- Twitter / X Large Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="NEGM NEWS | نجم نيوز — تغطية إخبارية حية 24/7" />
+  <meta name="twitter:description" content="أخبار عاجلة، بث مباشر 24/7، ريلز إخبارية، وتقارير موثقة." />
+  <meta name="twitter:image" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
+
+  <link rel="icon" type="image/png" sizes="192x192" href="https://negmnews.duckdns.org/docs/assets/n-icon.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="https://negmnews.duckdns.org/docs/assets/logo.png" />
+  <link rel="shortcut icon" href="./assets/n-icon.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./assets/logo.png" />
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "NewsMediaOrganization",
+          "@id": "https://negmnews.duckdns.org/#organization",
+          "name": "NEGM NEWS | نجم نيوز",
+          "alternateName": ["نجم نيوز", "NEGM NEWS", "N3gmNews"],
+          "url": "https://negmnews.duckdns.org/docs/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://negmnews.duckdns.org/docs/assets/logo.png",
+            "width": 512,
+            "height": 512
+          },
+          "image": "https://negmnews.duckdns.org/docs/assets/og-banner.jpg",
+          "sameAs": ["https://www.facebook.com/N3gmNews"]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://negmnews.duckdns.org/#website",
+          "url": "https://negmnews.duckdns.org/docs/",
+          "name": "NEGM NEWS | نجم نيوز",
+          "publisher": { "@id": "https://negmnews.duckdns.org/#organization" },
+          "inLanguage": ["ar", "en"],
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://negmnews.duckdns.org/docs/?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        }
+      ]
+    }
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -182,6 +234,8 @@
       <div class="drawer-section">
         <div class="drawer-section-title" data-i18n="drawer_follow">التطبيق والحساب الرسمي</div>
         <div class="drawer-cta-col">
+          <button id="drawerProfileBtn" type="button" class="btn-outline-sm" data-i18n="drawer_profile_cta">الملف الشخصي والترقية</button>
+          <button id="drawerSharePortalBtn" type="button" class="btn-outline-sm" data-i18n="share_portal_cta">مشاركة موقع وتطبيق نجم نيوز</button>
           <button id="drawerInstallAppBtn" type="button" class="btn-coral" data-i18n="install_app_cta">تثبيت التطبيق</button>
           <a
             href="https://www.facebook.com/N3gmNews"
@@ -417,6 +471,9 @@
             <a href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer" class="btn-fb">
               صفحة فيسبوك الرسمية (@N3gmNews)
             </a>
+            <button id="aboutShareSiteBtn" type="button" class="btn-outline-sm" data-i18n="share_portal_cta">
+              مشاركة البوابة والصورة
+            </button>
             <button id="aboutInstallAppBtn" type="button" class="btn-coral" data-i18n="install_app_cta">
               تثبيت التطبيق على الجهاز
             </button>
@@ -568,8 +625,12 @@
           </div>
 
           <div id="moderatorsAdminCard" class="owner-card hidden">
-            <h3>إدارة المشرفين (للمالك فقط)</h3>
-            <form id="moderatorForm" class="stack-form">
+            <h3>إدارة المشرفين وطلبات الترقية (للمالك فقط)</h3>
+            <div class="upgrade-queue-block">
+              <div class="drawer-section-title" style="margin-bottom:6px;">طلبات الترقية المرسلة من القراء</div>
+              <div id="ownerUpgradeRequestsList" class="mini-list"></div>
+            </div>
+            <form id="moderatorForm" class="stack-form" style="margin-top:12px;">
               <input id="modEmailInput" type="email" required placeholder="بريد المشرف (Gmail)" />
               <div class="form-row-2">
                 <input id="modNameInput" type="text" required placeholder="اسم المشرف" />
@@ -580,7 +641,7 @@
               </div>
               <button type="submit" class="btn-coral">إضافة / تفعيل مشرف</button>
             </form>
-            <div id="moderatorsList" class="mini-list"></div>
+            <div id="moderatorsList" class="mini-list" style="margin-top:10px;"></div>
           </div>
 
           <div class="owner-card">
@@ -638,6 +699,31 @@
         <div class="modal-permalink-bar">
           <a id="modalPermalinkAnchor" href="#" class="permalink-url" dir="ltr"></a>
           <button id="modalCopyLinkBtn" type="button" class="btn-outline-sm">نسخ الرابط</button>
+        </div>
+
+        <!-- Anchor Voice Studio (Broadcast Newsreader TTS) -->
+        <div class="anchor-audio-card">
+          <div class="anchor-audio-main">
+            <button id="modalListenBtn" type="button" class="btn-coral">
+              <span id="modalListenIcon">🔊</span>
+              <span id="modalListenLabel">استمع للخبر بصوت المذيع</span>
+            </button>
+            <span id="modalAudioStatus" class="muted-note">نشرة صوتية فورية بالتشكيل الصحفي</span>
+          </div>
+          <div class="anchor-speed-group" role="group" aria-label="سرعة القراءة">
+            <button type="button" class="filter-chip active" data-tts-rate="1">1.0x</button>
+            <button type="button" class="filter-chip" data-tts-rate="1.25">1.25x</button>
+            <button type="button" class="filter-chip" data-tts-rate="1.5">1.5x</button>
+          </div>
+        </div>
+
+        <!-- Editorial Context Box ("Why This News Matters") -->
+        <div id="modalWhyMattersBox" class="why-matters-card hidden">
+          <div class="why-matters-head">
+            <span class="crimson-bar"></span>
+            <strong id="modalWhyMattersTitle">لماذا يهمك هذا الخبر؟</strong>
+          </div>
+          <ul id="modalWhyMattersList" class="why-matters-list"></ul>
         </div>
 
         <p id="modalSummary" class="modal-summary"></p>
@@ -809,7 +895,78 @@
             <button id="settingsLangBtn" type="button" class="btn-outline-sm">AR / EN</button>
             <button id="settingsThemeBtn" type="button" class="btn-outline-sm" data-i18n="toggle_theme_btn">المظهر</button>
             <button id="settingsPushBtn" type="button" class="btn-outline-sm" data-i18n="enable_push">الإشعارات</button>
+            <button id="settingsShareSiteBtn" type="button" class="btn-outline-sm" data-i18n="share_portal_cta">مشاركة البوابة</button>
           </div>
+        </div>
+
+        <div class="setting-row-card" style="flex-direction:column;align-items:stretch;">
+          <div class="setting-row-info" style="flex:none;">
+            <strong data-i18n="notif_prefs_title">تخصيص أقسام وصوت الإشعارات الفورية</strong>
+            <p class="muted-note" data-i18n="notif_prefs_desc">اختر الأقسام التي ترغب باستلام تنبيهات لها (أو اترك «كل الأقسام» مفعّلاً) وتحكم في الصوت والعاجل فقط.</p>
+          </div>
+          <div id="notifCategoryChips" class="notif-chips-wrap"></div>
+          <div class="notif-toggles-stack">
+            <label class="chk"><input id="settingNotifBreakingOnly" type="checkbox" /> <span>الأخبار العاجلة والمثبتة فقط</span></label>
+            <label class="chk"><input id="settingNotifSound" type="checkbox" checked /> <span>تفعيل صوت الإشعار والتنبيه</span></label>
+            <label class="chk"><input id="settingNotifVibration" type="checkbox" checked /> <span>الاهتزاز في التطبيق</span></label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Profile & Owner-Approved Role Upgrade Modal -->
+  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-topbar">
+        <h3 id="profileModalTitle">الملف الشخصي وتوثيق الحساب</h3>
+        <button id="closeProfileModalBtn" class="close-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-scroll settings-stack">
+        <div class="profile-hero-card">
+          <img id="profileAvatarPreview" src="./assets/logo.png" alt="صورة الحساب" class="profile-avatar-lg" />
+          <div class="profile-hero-meta">
+            <strong id="profileDisplayNameTitle">زائر نجم نيوز</strong>
+            <div id="profileEmailLabel" class="muted-note"></div>
+            <span id="profileRoleBadge" class="role-badge-pill">عضو / قارئ</span>
+          </div>
+          <label class="upload-pill" style="cursor:pointer;">
+            تغيير الشعار / الصورة
+            <input id="profileAvatarFile" type="file" accept="image/*" hidden />
+          </label>
+        </div>
+
+        <form id="profileForm" class="stack-form">
+          <label class="field-label">الاسم الظاهر في التعليقات والملف الشخصي</label>
+          <input id="profileNameInput" type="text" maxlength="100" required placeholder="الاسم..." />
+          <label class="field-label">نبذة تعريفية قصيرة</label>
+          <textarea id="profileBioInput" rows="2" maxlength="300" placeholder="صحفي، متابع للأخبار الاقتصادية، أو قارئ نشط..."></textarea>
+          <div class="form-actions-row">
+            <button id="saveProfileBtn" type="submit" class="btn-coral">حفظ بيانات الملف الشخصي</button>
+            <button id="profileSignOutBtn" type="button" class="btn-outline-sm">تسجيل الخروج</button>
+          </div>
+        </form>
+
+        <div class="upgrade-box-card">
+          <div class="why-matters-head" style="margin-bottom:8px;">
+            <span class="crimson-bar"></span>
+            <strong>طلب ترقية صلاحيات الحساب (بموافقة المالك)</strong>
+          </div>
+          <p class="muted-note" style="margin-top:0;">اطلب الترقية إلى مراسل أو محرر أو مشرف؛ تصبح الترقية فعّالة فور مراجعة المالك وموافقته.</p>
+          <div id="upgradeStatusCard" class="upgrade-status-pill hidden"></div>
+          <form id="upgradeRequestForm" class="stack-form">
+            <label class="field-label">الصلاحية المطلوبة</label>
+            <select id="upgradeRoleSelect">
+              <option value="reporter">مراسل ميداني (Reporter)</option>
+              <option value="editor">محرر أخبار (Editor)</option>
+              <option value="moderator">مشرف (Moderator)</option>
+            </select>
+            <label class="field-label">سبب طلب الترقية والخبرة</label>
+            <textarea id="upgradeReasonInput" rows="3" minlength="4" maxlength="1000" required placeholder="اشرح خبرتك الصحفية أو سبب طلب الترقية..."></textarea>
+            <label class="field-label">رابط أعمال أو صفحة (اختياري)</label>
+            <input id="upgradePortfolioInput" type="url" maxlength="500" placeholder="https://..." />
+            <button id="submitUpgradeReqBtn" type="submit" class="btn-update-emerald">إرسال طلب الترقية للمالك</button>
+          </form>
         </div>
       </div>
     </div>

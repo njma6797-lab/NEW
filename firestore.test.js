@@ -509,5 +509,89 @@ test("App settings: public can read settings; only verified owner/admin can publ
   );
 });
 
+test("Profile logo, notification category prefs, and owner-only upgrade request approval", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const ownerDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 5000);
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "سارة نجم",
+      email: "alice@example.com",
+      customAvatarDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      bio: "مراسلة الشأن التقني والاقتصادي",
+      notificationCategories: ["tech", "economy", "breaking"],
+      notificationBreakingOnly: false,
+      notificationSoundEnabled: true,
+      notificationVibrationEnabled: true,
+      notificationsEnabled: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Regular user cannot self-assign verifiedRoleBadge
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      verifiedRoleBadge: "editor",
+      updatedAt: new Date(Date.now() - 3000),
+    })
+  );
+
+  // Alice submits upgrade request with pending status
+  await assertSucceeds(
+    aliceDb.collection("upgrade_requests").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      userEmail: "alice@example.com",
+      displayName: "سارة نجم",
+      avatarDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      requestedRole: "reporter",
+      reason: "تغطية أخبار التكنولوجيا والذكاء الاصطناعي بشكل يومي",
+      portfolioUrl: "https://negmnews.duckdns.org/docs/",
+      status: "pending",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob cannot list or approve Alice's upgrade request, nor can Alice self-approve
+  await assertFails(bobDb.collection("upgrade_requests").get());
+  await assertFails(
+    aliceDb.collection("upgrade_requests").doc(ALICE_UID).update({
+      status: "approved",
+      reviewedByUid: ALICE_UID,
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Primary owner lists and approves Alice's upgrade request + sets verifiedRoleBadge
+  await assertSucceeds(ownerDb.collection("upgrade_requests").get());
+  await assertSucceeds(
+    ownerDb.collection("upgrade_requests").doc(ALICE_UID).update({
+      status: "approved",
+      reviewNote: "مرحباً بك في فريق التحرير",
+      reviewedByUid: ADMIN_UID,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    ownerDb.collection("users").doc(ALICE_UID).update({
+      verifiedRoleBadge: "reporter",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
 
 

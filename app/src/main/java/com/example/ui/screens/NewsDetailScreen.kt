@@ -2,6 +2,11 @@ package com.example.ui.screens
 
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -40,6 +46,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Button
@@ -105,6 +112,9 @@ fun NewsDetailScreen(
     session: AuthUserSession?,
     isEnrichingFullContent: Boolean = false,
     isOwnerStaff: Boolean = false,
+    autoListenRequested: Boolean = false,
+    onConsumeAutoListen: () -> Unit = {},
+    onOpenAiAssistant: ((NewsArticle) -> Unit)? = null,
     onFacebookPost: ((NewsArticle) -> Unit)? = null,
     onRecordView: (String) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
@@ -128,9 +138,24 @@ fun NewsDetailScreen(
     var editingCommentId by remember { mutableStateOf<String?>(null) }
     var editingText by remember { mutableStateOf("") }
     var fontMultiplier by remember { mutableFloatStateOf(1.0f) }
+    var speechSpeed by remember { mutableFloatStateOf(1.0f) }
     var ttsReady by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    val startAnchorSpeech: (NewsArticle, Float) -> Unit = { targetArticle, rate ->
+        val tts = ttsInstance
+        if (tts != null) {
+            runCatching {
+                val isEnglishStory = targetArticle.languageCode == "en"
+                tts.language = if (isEnglishStory) Locale.US else Locale("ar")
+                tts.setSpeechRate(rate)
+                val script = buildAnchorBriefingScript(targetArticle, isEnglishStory)
+                tts.speak(script, TextToSpeech.QUEUE_FLUSH, null, "negm_${targetArticle.id}")
+                isSpeaking = true
+            }
+        }
+    }
 
     DisposableEffect(context) {
         var localTts: TextToSpeech? = null
@@ -166,6 +191,13 @@ fun NewsDetailScreen(
     LaunchedEffect(article?.id) {
         if (article != null) {
             onRecordView(article.id)
+        }
+    }
+
+    LaunchedEffect(ttsReady, autoListenRequested, article?.id) {
+        if (ttsReady && autoListenRequested && article != null) {
+            startAnchorSpeech(article, speechSpeed)
+            onConsumeAutoListen()
         }
     }
 
@@ -496,6 +528,7 @@ fun NewsDetailScreen(
                             }
                         }
 
+                        // Broadcast Anchor Audio Studio (Speed + Equalizer)
                         OutlinedButton(
                             onClick = {
                                 val tts = ttsInstance ?: return@OutlinedButton
@@ -503,13 +536,7 @@ fun NewsDetailScreen(
                                     runCatching { tts.stop() }
                                     isSpeaking = false
                                 } else {
-                                    runCatching {
-                                        val targetLocale = if (article.languageCode == "en") Locale.US else Locale("ar")
-                                        tts.language = targetLocale
-                                        val fullSpeech = "${article.title}. ${article.summary}. ${article.content}".take(3800)
-                                        tts.speak(fullSpeech, TextToSpeech.QUEUE_FLUSH, null, "negm_${article.id}")
-                                        isSpeaking = true
-                                    }
+                                    startAnchorSpeech(article, speechSpeed)
                                 }
                             },
                             enabled = ttsReady || isSpeaking,
@@ -528,13 +555,75 @@ fun NewsDetailScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = if (isSpeaking) {
-                                    if (strings.isEnglish) "Stop Audio Briefing" else "إيقاف القراءة الصوتية للخبر"
+                                    if (strings.isEnglish) "Stop Anchor Broadcast" else "إيقاف النشرة الصوتية للمذيع"
                                 } else {
-                                    if (strings.isEnglish) "Listen to Story (Audio Briefing)" else "استمع للخبر بصوت واضح"
+                                    if (strings.isEnglish) "Listen • Anchor Audio Briefing" else "استمع للنشرة الصوتية • أسلوب المذيع"
                                 },
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.onSurface
                             )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf(1.0f to "1.0x", 1.25f to "1.25x", 1.5f to "1.5x").forEach { (rate, label) ->
+                                    val selected = speechSpeed == rate
+                                    Surface(
+                                        color = if (selected) NegmCrimson else MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, if (selected) NegmCrimson else MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier
+                                            .clickable {
+                                                speechSpeed = rate
+                                                if (isSpeaking) {
+                                                    startAnchorSpeech(article, rate)
+                                                }
+                                            }
+                                            .testTag("tts_speed_$label")
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) NegmWhite else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (isSpeaking) {
+                                AnchorEqualizerBars()
+                            }
+                        }
+
+                        if (onOpenAiAssistant != null) {
+                            Button(
+                                onClick = { onOpenAiAssistant(article) },
+                                colors = ButtonDefaults.buttonColors(containerColor = NegmSapphire),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("detail_ai_analyze_btn")
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmGoldAccent, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (strings.isEnglish) {
+                                        "NEGM AI: Instant Summary & Deep Analysis"
+                                    } else {
+                                        "تحليل وتلخيص نجم AI ✨ (أهم النقاط)"
+                                    },
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -551,6 +640,51 @@ fun NewsDetailScreen(
                             text = if (strings.isEnglish) "Fetching full story paragraphs from source..." else "جاري جلب النص الكامل والفقرات من المصدر...",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Editorial Takeaway ("Why This Story Matters")
+            item {
+                val isEnStory = strings.isEnglish || article.languageCode == "en"
+                val takeawayText = remember(article.id, article.summary, article.content, isEnStory) {
+                    buildWhyStoryMatters(article, isEnStory)
+                }
+                Surface(
+                    color = NegmGoldAccent.copy(alpha = 0.11f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_why_matters_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.TipsAndUpdates,
+                                contentDescription = null,
+                                tint = NegmGoldAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = if (isEnStory) "Why This Story Matters" else "لماذا يهمك هذا الخبر؟",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NegmGoldAccent
+                            )
+                        }
+                        Text(
+                            text = takeawayText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -1059,5 +1193,87 @@ private fun InteractiveCommentCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AnchorEqualizerBars() {
+    val transition = rememberInfiniteTransition(label = "anchor_eq")
+    val bar1 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(340), RepeatMode.Reverse),
+        label = "eq1"
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 0.3f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "eq2"
+    )
+    val bar3 by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(290), RepeatMode.Reverse),
+        label = "eq3"
+    )
+    val bar4 by transition.animateFloat(
+        initialValue = 0.8f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(390), RepeatMode.Reverse),
+        label = "eq4"
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier
+            .height(20.dp)
+            .testTag("anchor_equalizer_bars")
+    ) {
+        listOf(bar1, bar2, bar3, bar4).forEach { ratio ->
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height((18f * ratio).coerceAtLeast(4f).dp)
+                    .background(NegmCrimson, RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
+
+internal fun buildAnchorBriefingScript(article: NewsArticle, isEnglish: Boolean): String {
+    val cleanTitle = article.title.trim()
+    val cleanSummary = article.summary.trim()
+    val cleanContent = article.content.trim()
+    val bodyPart = buildString {
+        if (cleanSummary.isNotBlank() && cleanSummary != cleanTitle) {
+            append(cleanSummary)
+            append(". ")
+        }
+        if (cleanContent.isNotBlank() && cleanContent != cleanSummary) {
+            append(cleanContent)
+        }
+    }.trim()
+    return if (isEnglish) {
+        "NEGM NEWS Anchor Desk. Story in ${article.categoryName.ifBlank { "World" }}. $cleanTitle. $bodyPart"
+    } else {
+        "نشرة نجم نيوز الصوتية. من قسم ${article.categoryName.ifBlank { "الأخبار" }}. $cleanTitle. $bodyPart"
+    }.take(3900)
+}
+
+internal fun buildWhyStoryMatters(article: NewsArticle, isEnglish: Boolean): String {
+    val baseSentence = article.summary.trim()
+        .takeIf { it.length >= 35 && it != article.title.trim() }
+        ?: article.content.trim()
+            .split(Regex("[.\n؟!]"))
+            .map { it.trim() }
+            .firstOrNull { it.length >= 35 && it != article.title.trim() }
+        ?: article.title.trim()
+    val catName = article.categoryName.ifBlank { if (isEnglish) "Global Affairs" else "الشأن العام" }
+    val source = article.sourceName.ifBlank { "NEGM NEWS" }
+    return if (isEnglish) {
+        "In $catName ($source): $baseSentence"
+    } else {
+        "في $catName عبر $source: $baseSentence"
     }
 }

@@ -397,13 +397,19 @@ fun BookmarksScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsScreen(
     notifications: List<AppNotification>,
     categories: List<NewsCategory>,
     preferences: UserPreferences,
     onToggleTopic: (String) -> Unit,
-    onOpenNews: (String) -> Unit
+    onOpenNews: (String) -> Unit,
+    onToggleNotificationCategory: (String) -> Unit = {},
+    onClearNotificationCategoryFilters: () -> Unit = {},
+    onToggleNotificationBreakingOnly: (Boolean) -> Unit = {},
+    onToggleNotificationSound: (Boolean) -> Unit = {},
+    onToggleNotificationVibration: (Boolean) -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -418,6 +424,115 @@ fun NotificationsScreen(
         ) {
             item {
                 SectionHeaderRow(title = strings.notificationsTitle, badge = "${notifications.size}")
+            }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("notifications_preferences_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) {
+                                "Push Alert Preferences by News Section"
+                            } else {
+                                "تخصيص إشعارات الأقسام ونوع التنبيه"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (strings.isEnglish) {
+                                "Choose specific sections or leave 'All Sections' active (empty selection sends all matching news alerts)."
+                            } else {
+                                "اختر الأقسام التي تهمك لتصلك تنبيهاتها، أو اترك «كل الأقسام» مفعلاً لاستقبال كافة الأخبار."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            androidx.compose.material3.FilterChip(
+                                selected = preferences.notificationCategories.isEmpty(),
+                                onClick = onClearNotificationCategoryFilters,
+                                label = { Text(if (strings.isEnglish) "All Sections" else "كل الأقسام") },
+                                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = com.example.ui.theme.NegmWhite
+                                ),
+                                modifier = Modifier.testTag("notif_cat_chip_all")
+                            )
+                            categories.forEach { cat ->
+                                val selected = cat.id in preferences.notificationCategories
+                                androidx.compose.material3.FilterChip(
+                                    selected = selected,
+                                    onClick = { onToggleNotificationCategory(cat.id) },
+                                    label = { Text(cat.localizedName(lang)) },
+                                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = NegmCrimson,
+                                        selectedLabelColor = com.example.ui.theme.NegmWhite
+                                    ),
+                                    modifier = Modifier.testTag("notif_cat_chip_${cat.id}")
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Breaking & Pinned Only" else "الأخبار العاجلة والمثبتة فقط",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = preferences.notificationBreakingOnly,
+                                onCheckedChange = onToggleNotificationBreakingOnly,
+                                modifier = Modifier.testTag("notif_breaking_only_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Alert Sound" else "صوت التنبيهات",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = preferences.notificationSoundEnabled,
+                                onCheckedChange = onToggleNotificationSound,
+                                modifier = Modifier.testTag("notif_sound_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Vibration" else "الاهتزاز مع الإشعار",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = preferences.notificationVibrationEnabled,
+                                onCheckedChange = onToggleNotificationVibration,
+                                modifier = Modifier.testTag("notif_vibration_switch")
+                            )
+                        }
+                    }
+                }
             }
 
             if (notifications.isEmpty()) {
@@ -475,7 +590,7 @@ fun NotificationsScreen(
 
             item {
                 SectionHeaderRow(
-                    title = if (strings.isEnglish) "Section Notification Topics" else "تنبيهات الأقسام المخصصة"
+                    title = if (strings.isEnglish) "Section Notification Topics" else "تنبيهات الأقسام السحابية (FCM)"
                 )
             }
 

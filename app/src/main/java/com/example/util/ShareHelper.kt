@@ -5,16 +5,30 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.data.model.ArticleStatus
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -110,6 +124,147 @@ object ShareHelper {
 
             onPrepared()
             val chooser = Intent.createChooser(shareIntent, "مشاركة الخبر عبر NEGM NEWS")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        }
+    }
+
+    fun buildSiteShareText(isEnglish: Boolean): String {
+        return if (isEnglish) {
+            """
+            📡 NEGM NEWS | نجم نيوز
+            24/7 Live Breaking News, Exclusive Video Reels & Verified Reports
+
+            Follow live Arabic and global coverage, broadcast alerts, and verified journalism anytime:
+            https://negmnews.duckdns.org/
+            📲 Official Page: https://www.facebook.com/N3gmNews
+            """.trimIndent()
+        } else {
+            """
+            📡 NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية
+            تغطية إخبارية حية على مدار 24 ساعة • بث مباشر • ريلز • تقارير موثقة
+
+            تابع أحدث الأخبار العاجلة لحظة بلحظة عبر الموقع الرسمي وتطبيق الأندرويد:
+            https://negmnews.duckdns.org/
+            📲 صفحة فيسبوك الرسمية: https://www.facebook.com/N3gmNews
+            """.trimIndent()
+        }
+    }
+
+    suspend fun prepareSiteBrandPosterUri(context: Context): Uri? = withContext(Dispatchers.IO) {
+        runCatching {
+            val w = 1200
+            val h = 630
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, w.toFloat(), h.toFloat(),
+                    intArrayOf(Color.rgb(8, 12, 20), Color.rgb(16, 26, 48), Color.rgb(10, 12, 16)),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+
+            val crimsonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(200, 16, 46) }
+            val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(198, 147, 58) }
+            canvas.drawRect(0f, 0f, w.toFloat(), 14f, crimsonPaint)
+            canvas.drawRect(0f, h - 14f, w.toFloat(), h.toFloat(), goldPaint)
+
+            val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.img_negm_official_logo)
+            if (logoBitmap != null) {
+                val logoSize = 270f
+                val logoLeft = w - logoSize - 76f
+                val logoTop = (h - logoSize) / 2f
+                val logoRect = RectF(logoLeft, logoTop, logoLeft + logoSize, logoTop + logoSize)
+                canvas.save()
+                val path = Path().apply { addRoundRect(logoRect, 24f, 24f, Path.Direction.CW) }
+                canvas.clipPath(path)
+                canvas.drawBitmap(logoBitmap, null, logoRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                canvas.restore()
+
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 4f
+                    color = Color.rgb(198, 147, 58)
+                }
+                canvas.drawRoundRect(logoRect, 24f, 24f, borderPaint)
+                logoBitmap.recycle()
+            }
+
+            val badgeRect = RectF(72f, 118f, 368f, 168f)
+            canvas.drawRoundRect(badgeRect, 12f, 12f, crimsonPaint)
+            val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 24f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText("24/7 LIVE BREAKING", 94f, 151f, badgeTextPaint)
+
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 72f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText("NEGM NEWS", 72f, 260f, titlePaint)
+
+            val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(229, 185, 99)
+                textSize = 36f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText("نجم نيوز • بوابة الأخبار العربية والعالمية", 72f, 330f, subPaint)
+
+            val descPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(218, 224, 236)
+                textSize = 24f
+            }
+            canvas.drawText("Live TV 24/7  •  Reels  •  Verified Reports", 72f, 392f, descPaint)
+
+            val urlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(96, 165, 250)
+                textSize = 25f
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText("https://negmnews.duckdns.org  •  @N3gmNews", 72f, 456f, urlPaint)
+
+            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val outFile = File(sharedDir, "negm_site_brand_card.jpg")
+            FileOutputStream(outFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            bitmap.recycle()
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+        }.getOrNull()
+    }
+
+    fun shareSiteWithBrandPoster(
+        context: Context,
+        isEnglish: Boolean,
+        scope: CoroutineScope,
+        onPrepared: () -> Unit = {}
+    ) {
+        scope.launch {
+            val shareText = buildSiteShareText(isEnglish)
+            val posterUri = prepareSiteBrandPosterUri(context)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                if (posterUri != null) {
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_STREAM, posterUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } else {
+                    type = "text/plain"
+                }
+                putExtra(Intent.EXTRA_SUBJECT, "NEGM NEWS | نجم نيوز")
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            onPrepared()
+            val chooser = Intent.createChooser(
+                shareIntent,
+                if (isEnglish) "Share NEGM NEWS" else "مشاركة موقع وتطبيق نجم نيوز"
+            )
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
         }

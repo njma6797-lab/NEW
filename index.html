@@ -2,18 +2,107 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية</title>
+  <meta name="description" content="نجم نيوز (NEGM NEWS) منصة إخبارية عربية وعالمية متكاملة: أخبار عاجلة لحظة بلحظة، بث تلفزيوني مباشر 24/7، ريلز إخبارية، وتقارير موثقة." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="thumbnail" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
+  <meta name="theme-color" content="#0a0c10" />
+  <link rel="canonical" href="https://negmnews.duckdns.org/docs/" />
+
+  <!-- Icons for Google Search & Browsers -->
+  <link rel="icon" type="image/png" sizes="192x192" href="https://negmnews.duckdns.org/docs/assets/n-icon.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="https://negmnews.duckdns.org/docs/assets/logo.png" />
+  <link rel="shortcut icon" href="/docs/assets/n-icon.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="/docs/assets/logo.png" />
+
+  <!-- Open Graph / WhatsApp / Facebook / Telegram Rich Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ar_AR" />
+  <meta property="og:url" content="https://negmnews.duckdns.org/docs/" />
+  <meta property="og:site_name" content="NEGM NEWS | نجم نيوز" />
+  <meta property="og:title" content="NEGM NEWS | نجم نيوز — تغطية إخبارية حية على مدار الساعة" />
+  <meta property="og:description" content="تابع أحدث الأخبار العاجلة، البث التلفزيوني المباشر 24/7، ونشرات الفيديو الحصرية لحظة بلحظة عبر نجم نيوز." />
+  <meta property="og:image" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
+  <meta property="og:image:secure_url" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="NEGM NEWS | نجم نيوز" />
+
+  <!-- Twitter / X Large Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية" />
+  <meta name="twitter:description" content="أخبار عاجلة، بث مباشر 24/7، ريلز إخبارية وتقارير موثقة." />
+  <meta name="twitter:image" content="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" />
+
+  <!-- Google Structured Data (NewsMediaOrganization + WebSite SearchAction) -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "NewsMediaOrganization",
+          "@id": "https://negmnews.duckdns.org/#organization",
+          "name": "NEGM NEWS | نجم نيوز",
+          "alternateName": ["نجم نيوز", "NEGM NEWS", "N3gmNews"],
+          "url": "https://negmnews.duckdns.org/docs/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://negmnews.duckdns.org/docs/assets/logo.png",
+            "width": 512,
+            "height": 512
+          },
+          "image": "https://negmnews.duckdns.org/docs/assets/og-banner.jpg",
+          "sameAs": [
+            "https://www.facebook.com/N3gmNews"
+          ]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://negmnews.duckdns.org/#website",
+          "url": "https://negmnews.duckdns.org/docs/",
+          "name": "NEGM NEWS | نجم نيوز",
+          "publisher": { "@id": "https://negmnews.duckdns.org/#organization" },
+          "inLanguage": ["ar", "en"],
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://negmnews.duckdns.org/docs/?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        }
+      ]
+    }
+  </script>
+
   <script>
     (function () {
-      var target = "./docs/" + (window.location.search || "") + (window.location.hash || "");
-      window.location.replace(target);
+      var ua = (navigator.userAgent || "").toLowerCase();
+      var isBot = /googlebot|bingbot|yandex|baiduspider|facebookexternalhit|twitterbot|whatsapp|telegrambot|slackbot|linkedinbot/.test(ua);
+      if (!isBot) {
+        var target = "./docs/" + (window.location.search || "") + (window.location.hash || "");
+        window.location.replace(target);
+      }
     })();
   </script>
-  <meta http-equiv="refresh" content="0; url=./docs/" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NEGM NEWS | نجم نيوز</title>
+  <noscript>
+    <meta http-equiv="refresh" content="0; url=./docs/" />
+  </noscript>
 </head>
-<body style="background:#070c17;color:#fff;font-family:sans-serif;text-align:center;padding:48px;">
-  <p>جاري فتح موقع <strong>NEGM NEWS | نجم نيوز</strong>...</p>
-  <p><a href="./docs/" style="color:#06b6d4;">اضغط هنا إذا لم يتم التحويل تلقائياً</a></p>
+<body style="background:#0a0c10;color:#f3f1ec;font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:40px 20px;">
+  <main style="max-width:680px;margin:0 auto;">
+    <img src="https://negmnews.duckdns.org/docs/assets/og-banner.jpg" alt="NEGM NEWS | نجم نيوز" style="width:100%;max-width:600px;border-radius:14px;border:1px solid #c6933a;margin-bottom:20px;" />
+    <h1 style="margin:0 0 10px;">NEGM NEWS | نجم نيوز</h1>
+    <p style="color:#cbd5e1;line-height:1.7;">بوابة إخبارية عربية وعالمية متكاملة: أخبار عاجلة لحظة بلحظة، بث تلفزيوني مباشر 24/7، وريلز وتقارير موثقة.</p>
+    <p style="margin-top:20px;">
+      <a href="./docs/" style="display:inline-block;background:#c8102e;color:#fff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:bold;">دخول بوابة نجم نيوز ←</a>
+    </p>
+    <nav style="margin-top:24px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:14px;">
+      <a href="./docs/?cat=breaking" style="color:#e5b963;">الأخبار العاجلة</a>
+      <a href="./docs/?tab=live" style="color:#e5b963;">البث المباشر 24/7</a>
+      <a href="./docs/?tab=videos" style="color:#e5b963;">ريلز وفيديو</a>
+      <a href="./docs/?cat=world" style="color:#e5b963;">الأخبار العالمية</a>
+    </nav>
+  </main>
 </body>
 </html>

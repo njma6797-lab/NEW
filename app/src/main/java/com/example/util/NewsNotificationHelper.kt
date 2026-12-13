@@ -27,9 +27,17 @@ import java.util.concurrent.TimeUnit
 
 object NewsNotificationHelper {
     const val CHANNEL_ID_LATEST_15MIN = "negm_latest_15min_channel"
+    const val CHANNEL_ID_LATEST_VIBRATE_ONLY = "negm_latest_vibrate_only"
+    const val CHANNEL_ID_LATEST_SOUND_ONLY = "negm_latest_sound_only"
+    const val CHANNEL_ID_LATEST_SILENT = "negm_latest_silent"
     const val CHANNEL_ID_APP_UPDATES = "negm_app_updates_channel"
     const val GROUP_KEY_BREAKING = "negm_breaking_group"
     const val EXTRA_OPEN_MINI_BUBBLE = "open_mini_bubble"
+    const val EXTRA_NOTIF_ACTION = "negm_notif_action"
+    const val EXTRA_NOTIF_NEWS_ID = "negm_notif_news_id"
+    const val ACTION_LISTEN = "listen"
+    const val ACTION_SAVE = "save"
+    const val ACTION_SHARE = "share"
 
     private val imageFetchClient by lazy {
         OkHttpClient.Builder()
@@ -52,10 +60,17 @@ object NewsNotificationHelper {
         }
     }
 
+    fun resolveLatestChannelId(soundEnabled: Boolean, vibrationEnabled: Boolean): String = when {
+        soundEnabled && vibrationEnabled -> CHANNEL_ID_LATEST_15MIN
+        !soundEnabled && vibrationEnabled -> CHANNEL_ID_LATEST_VIBRATE_ONLY
+        soundEnabled && !vibrationEnabled -> CHANNEL_ID_LATEST_SOUND_ONLY
+        else -> CHANNEL_ID_LATEST_SILENT
+    }
+
     fun ensureLatestChannel(context: Context): NotificationManager {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val defaultChannel = NotificationChannel(
                 CHANNEL_ID_LATEST_15MIN,
                 "تحديثات آخر الأخبار كل 15 دقيقة",
                 NotificationManager.IMPORTANCE_HIGH
@@ -64,7 +79,39 @@ object NewsNotificationHelper {
                 enableVibration(true)
                 setShowBadge(true)
             }
-            manager.createNotificationChannel(channel)
+            val vibrateOnlyChannel = NotificationChannel(
+                CHANNEL_ID_LATEST_VIBRATE_ONLY,
+                "أخبار نجم نيوز (اهتزاز فقط)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "تنبيهات الأخبار بالاهتزاز دون صوت"
+                setSound(null, null)
+                enableVibration(true)
+                setShowBadge(true)
+            }
+            val soundOnlyChannel = NotificationChannel(
+                CHANNEL_ID_LATEST_SOUND_ONLY,
+                "أخبار نجم نيوز (صوت فقط)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "تنبيهات الأخبار بالصوت دون اهتزاز"
+                enableVibration(false)
+                setShowBadge(true)
+            }
+            val silentChannel = NotificationChannel(
+                CHANNEL_ID_LATEST_SILENT,
+                "أخبار نجم نيوز (صامت)",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "إشعارات الأخبار الصامتة في شريط التنبيهات"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(true)
+            }
+            manager.createNotificationChannel(defaultChannel)
+            manager.createNotificationChannel(vibrateOnlyChannel)
+            manager.createNotificationChannel(soundOnlyChannel)
+            manager.createNotificationChannel(silentChannel)
         }
         return manager
     }
@@ -157,16 +204,41 @@ object NewsNotificationHelper {
         return true
     }
 
+    fun buildActionPendingIntent(
+        context: Context,
+        newsId: String,
+        actionType: String,
+        requestCode: Int
+    ): PendingIntent {
+        val deepLink = "$DEEP_LINK_HOST/news/$newsId"
+        val actionIntent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse(deepLink)
+            putExtra(EXTRA_NOTIF_ACTION, actionType)
+            putExtra(EXTRA_NOTIF_NEWS_ID, newsId)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            actionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     suspend fun showLatestNewsNotification(
         context: Context,
         article: NewsArticle,
         language: AppLanguage = AppLanguage.AR,
-        forceBreakingLabel: Boolean = false
+        forceBreakingLabel: Boolean = false,
+        soundEnabled: Boolean = true,
+        vibrationEnabled: Boolean = true
     ): Boolean {
         if (!hasNotificationPermission(context)) return false
         val manager = ensureLatestChannel(context)
+        val channelId = resolveLatestChannelId(soundEnabled, vibrationEnabled)
         val deepLink = "$DEEP_LINK_HOST/news/${article.id}"
-        val notifId = (article.id.hashCode() and 0x7FFFFFFF).coerceAtLeast(101)
+        val notifId = (article.id.hashCode() and 0x0FFFFFFF).coerceAtLeast(101)
         val intent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse(deepLink)
@@ -195,8 +267,11 @@ object NewsNotificationHelper {
         }
 
         val pictureBitmap = loadArticleBitmapOrFallback(context, article.imageUrl)
+        val listenPi = buildActionPendingIntent(context, article.id, ACTION_LISTEN, notifId * 10 + 1)
+        val savePi = buildActionPendingIntent(context, article.id, ACTION_SAVE, notifId * 10 + 2)
+        val sharePi = buildActionPendingIntent(context, article.id, ACTION_SHARE, notifId * 10 + 3)
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID_LATEST_15MIN)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(headerPrefix)
             .setContentText(article.title)
@@ -206,9 +281,13 @@ object NewsNotificationHelper {
             .setGroup(GROUP_KEY_BREAKING)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(!soundEnabled && !vibrationEnabled)
+            .setPriority(if (!soundEnabled && !vibrationEnabled) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setContentIntent(pendingIntent)
+            .addAction(0, if (isEn) "Listen" else "استماع", listenPi)
+            .addAction(0, if (isEn) "Save" else "حفظ", savePi)
+            .addAction(0, if (isEn) "Share" else "مشاركة", sharePi)
 
         if (pictureBitmap != null) {
             val summaryText = buildString {

@@ -1,4 +1,4 @@
-const CACHE_NAME = "negm-news-v3";
+const CACHE_NAME = "negm-news-v4";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -8,15 +8,23 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-// Handle standard Web Push payloads when delivered by push server
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+// Handle standard Web Push payloads when delivered by push servers
 self.addEventListener("push", (event) => {
   let payload = {
     title: "عاجل • NEGM NEWS | نجم نيوز",
     body: "تم نشر خبر عاجل جديد — اضغط لقراءة التفاصيل.",
     newsId: "",
     downloadUrl: "",
-    image: "./assets/logo.png"
+    image: "./assets/og-banner.jpg",
+    silent: false
   };
+
   try {
     if (event.data) {
       const parsed = event.data.json();
@@ -25,7 +33,8 @@ self.addEventListener("push", (event) => {
         body: parsed.body || parsed.notification?.body || payload.body,
         newsId: parsed.newsId || parsed.data?.newsId || "",
         downloadUrl: parsed.downloadUrl || parsed.data?.downloadUrl || "",
-        image: parsed.image || parsed.notification?.image || payload.image
+        image: parsed.image || parsed.notification?.image || payload.image,
+        silent: Boolean(parsed.silent)
       };
     }
   } catch (_) {
@@ -36,6 +45,12 @@ self.addEventListener("push", (event) => {
 
   const actions = payload.downloadUrl
     ? [{ action: "download", title: "تنزيل التحديث" }]
+    : payload.newsId
+    ? [
+        { action: "listen", title: "🔊 استمع" },
+        { action: "save", title: "🔖 حفظ" },
+        { action: "share", title: "↗ مشاركة" }
+      ]
     : [];
 
   event.waitUntil(
@@ -46,6 +61,7 @@ self.addEventListener("push", (event) => {
       image: payload.image || undefined,
       dir: "rtl",
       lang: "ar",
+      silent: payload.silent,
       tag: payload.downloadUrl
         ? "negm-app-update"
         : payload.newsId
@@ -58,9 +74,10 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// Open matching news article or update download URL when user taps notification
+// Open matching news article or trigger Listen/Save/Share action when user taps notification
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const action = event.action || "";
   const downloadUrl = event.notification.data?.downloadUrl || "";
   const newsId = event.notification.data?.newsId || "";
 
@@ -71,15 +88,20 @@ self.addEventListener("notificationclick", (event) => {
     return;
   }
 
-  const targetUrl = newsId
-    ? new URL(`./?news=${encodeURIComponent(newsId)}`, self.registration.scope).href
+  let queryStr = newsId ? `?news=${encodeURIComponent(newsId)}` : "";
+  if (newsId && (action === "listen" || action === "save" || action === "share")) {
+    queryStr += `&notif_action=${encodeURIComponent(action)}`;
+  }
+
+  const targetUrl = queryStr
+    ? new URL(`./${queryStr}`, self.registration.scope).href
     : self.registration.scope;
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ("focus" in client) {
-          client.postMessage({ type: "OPEN_NEWS", newsId });
+          client.postMessage({ type: "OPEN_NEWS", newsId, action });
           return client.focus();
         }
       }

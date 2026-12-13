@@ -72,9 +72,11 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
+import com.example.data.remote.configureAppCheck
 import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.FacebookPostStudioDialog
+import com.example.ui.components.NegmAiAssistantSheet
 import com.example.ui.components.NegmBottomBar
 import com.example.ui.components.NegmBrandLogo
 import com.example.ui.components.NegmCenteredMiniAppPopup
@@ -111,12 +113,19 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val pendingDeepLinkRoute = mutableStateOf<String?>(null)
     private val pendingBubbleArticleId = mutableStateOf<String?>(null)
+    private val pendingNotifAction = mutableStateOf<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         pendingDeepLinkRoute.value = NegmRoutes.resolveDeepLinkRoute(intent?.data)
         pendingBubbleArticleId.value = intent?.getStringExtra(NewsNotificationHelper.EXTRA_OPEN_MINI_BUBBLE)
+        val act = intent?.getStringExtra(NewsNotificationHelper.EXTRA_NOTIF_ACTION)
+        val actNewsId = intent?.getStringExtra(NewsNotificationHelper.EXTRA_NOTIF_NEWS_ID)
+        if (!act.isNullOrBlank() && !actNewsId.isNullOrBlank()) {
+            pendingNotifAction.value = act to actNewsId
+        }
 
         setContent {
             val viewModel: NegmMainViewModel = viewModel()
@@ -137,7 +146,9 @@ class MainActivity : ComponentActivity() {
                     pendingDeepLinkRoute = pendingDeepLinkRoute.value,
                     onConsumeDeepLink = { pendingDeepLinkRoute.value = null },
                     pendingBubbleArticleId = pendingBubbleArticleId.value,
-                    onConsumeBubbleArticleId = { pendingBubbleArticleId.value = null }
+                    onConsumeBubbleArticleId = { pendingBubbleArticleId.value = null },
+                    pendingNotifAction = pendingNotifAction.value,
+                    onConsumeNotifAction = { pendingNotifAction.value = null }
                 )
             }
         }
@@ -148,6 +159,11 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         pendingDeepLinkRoute.value = NegmRoutes.resolveDeepLinkRoute(intent.data)
         pendingBubbleArticleId.value = intent.getStringExtra(NewsNotificationHelper.EXTRA_OPEN_MINI_BUBBLE)
+        val act = intent.getStringExtra(NewsNotificationHelper.EXTRA_NOTIF_ACTION)
+        val actNewsId = intent.getStringExtra(NewsNotificationHelper.EXTRA_NOTIF_NEWS_ID)
+        if (!act.isNullOrBlank() && !actNewsId.isNullOrBlank()) {
+            pendingNotifAction.value = act to actNewsId
+        }
     }
 }
 
@@ -158,7 +174,9 @@ fun NegmNewsAppRoot(
     pendingDeepLinkRoute: String? = null,
     onConsumeDeepLink: () -> Unit = {},
     pendingBubbleArticleId: String? = null,
-    onConsumeBubbleArticleId: () -> Unit = {}
+    onConsumeBubbleArticleId: () -> Unit = {},
+    pendingNotifAction: Pair<String, String>? = null,
+    onConsumeNotifAction: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -212,6 +230,13 @@ fun NegmNewsAppRoot(
     val adminContactMessages by viewModel.adminContactMessages.collectAsStateWithLifecycle()
     val adminAllComments by viewModel.adminAllComments.collectAsStateWithLifecycle()
     val adminModerators by viewModel.adminModerators.collectAsStateWithLifecycle()
+    val adminUpgradeRequests by viewModel.adminUpgradeRequests.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val myUpgradeRequest by viewModel.myUpgradeRequest.collectAsStateWithLifecycle()
+    val showAiSheet by viewModel.showAiSheet.collectAsStateWithLifecycle()
+    val aiAttachedArticle by viewModel.aiAttachedArticle.collectAsStateWithLifecycle()
+    val aiUiState by viewModel.aiUiState.collectAsStateWithLifecycle()
+    val autoListenArticleId by viewModel.autoListenArticleId.collectAsStateWithLifecycle()
     val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
     val liveVideos by viewModel.liveVideos.collectAsStateWithLifecycle()
     val isLoadingVideos by viewModel.isLoadingVideos.collectAsStateWithLifecycle()
@@ -299,6 +324,22 @@ fun NegmNewsAppRoot(
         }
     }
 
+    LaunchedEffect(pendingNotifAction) {
+        pendingNotifAction?.let { (actionType, newsId) ->
+            viewModel.handleNotificationAction(
+                actionType = actionType,
+                newsId = newsId,
+                context = context,
+                onNavigateToArticle = { id ->
+                    navController.navigate(NegmRoutes.newsDetail(id)) {
+                        launchSingleTop = true
+                    }
+                }
+            )
+            onConsumeNotifAction()
+        }
+    }
+
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -328,7 +369,7 @@ fun NegmNewsAppRoot(
 
     val shareArticle: (NewsArticle) -> Unit = { article ->
         viewModel.recordArticleShare(article)
-        ShareHelper.shareArticleLink(context, article, strings.isEnglish)
+        ShareHelper.shareArticleWithWatermarkedImage(context, article, scope)
     }
 
     val openFacebookPostStudio: (NewsArticle) -> Unit = { article ->
@@ -388,6 +429,11 @@ fun NegmNewsAppRoot(
                     scope.launch { drawerState.close() }
                     if (session == null) showSignInSheet = true
                     else navigateSingleTop(NegmRoutes.PROFILE)
+                },
+                userProfile = userProfile,
+                onOpenAiAssistant = {
+                    scope.launch { drawerState.close() }
+                    viewModel.openAiAssistant(null)
                 }
             )
         }
@@ -400,9 +446,11 @@ fun NegmNewsAppRoot(
                         pageTitle = pageTitle,
                         showBack = showBack,
                         session = session,
+                        userProfile = userProfile,
                         onMenuClick = { scope.launch { drawerState.open() } },
                         onBackClick = { navController.popBackStack() },
                         onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
+                        onAiAssistantClick = { viewModel.openAiAssistant(null) },
                         onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
                         onNotificationsClick = { navigateSingleTop(NegmRoutes.NOTIFICATIONS) },
                         onAccountClick = {
@@ -653,6 +701,9 @@ fun NegmNewsAppRoot(
                         session = session,
                         isEnrichingFullContent = isEnrichingFullContent,
                         isOwnerStaff = isOwnerStaff,
+                        autoListenRequested = autoListenArticleId == newsId,
+                        onConsumeAutoListen = viewModel::consumeAutoListenArticleId,
+                        onOpenAiAssistant = { viewModel.openAiAssistant(it) },
                         onFacebookPost = openFacebookPostStudio,
                         onRecordView = viewModel::recordArticleView,
                         onToggleBookmark = { viewModel.toggleBookmark(it) },
@@ -712,7 +763,12 @@ fun NegmNewsAppRoot(
                     categories = categories,
                     preferences = preferences,
                     onToggleTopic = viewModel::toggleTopicSubscription,
-                    onOpenNews = { id -> navigateSingleTop(NegmRoutes.newsDetail(id)) }
+                    onOpenNews = { id -> navigateSingleTop(NegmRoutes.newsDetail(id)) },
+                    onToggleNotificationCategory = viewModel::toggleNotificationCategory,
+                    onClearNotificationCategoryFilters = viewModel::clearNotificationCategoryFilters,
+                    onToggleNotificationBreakingOnly = viewModel::setNotificationBreakingOnly,
+                    onToggleNotificationSound = viewModel::setNotificationSoundEnabled,
+                    onToggleNotificationVibration = viewModel::setNotificationVibrationEnabled
                 )
             }
 
@@ -735,6 +791,11 @@ fun NegmNewsAppRoot(
                     onComputeCacheSizeBytes = viewModel::computeImageCacheSizeBytes,
                     onClearImageCache = { cb -> viewModel.clearImageCache(cb) },
                     onToggleNotifications = viewModel::setNotificationsEnabled,
+                    onToggleNotificationCategory = viewModel::toggleNotificationCategory,
+                    onClearNotificationCategoryFilters = viewModel::clearNotificationCategoryFilters,
+                    onToggleNotificationBreakingOnly = viewModel::setNotificationBreakingOnly,
+                    onToggleNotificationSound = viewModel::setNotificationSoundEnabled,
+                    onToggleNotificationVibration = viewModel::setNotificationVibrationEnabled,
                     onSelectAppLanguage = viewModel::setAppLanguage,
                     onSendTestRichNotification = viewModel::sendTestRichNotification,
                     onToggleFavoriteCategory = viewModel::toggleFavoriteCategory,
@@ -758,7 +819,12 @@ fun NegmNewsAppRoot(
                     onSignOut = { viewModel.signOut(context) },
                     onNavigateToAdmin = { navigateSingleTop(NegmRoutes.ADMIN) },
                     onNavigateToBookmarks = { navigateBottomTab(NegmRoutes.BOOKMARKS) },
-                    onNavigateToSettings = { navigateBottomTab(NegmRoutes.SETTINGS) }
+                    onNavigateToSettings = { navigateBottomTab(NegmRoutes.SETTINGS) },
+                    userProfile = userProfile,
+                    myUpgradeRequest = myUpgradeRequest,
+                    onSaveProfile = viewModel::saveUserProfileCustomization,
+                    onSubmitUpgradeRequest = viewModel::submitUpgradeRequest,
+                    onFeedback = viewModel::postStatusMessage
                 )
             }
 
@@ -797,7 +863,9 @@ fun NegmNewsAppRoot(
                     onSaveAppSettings = viewModel::updateAppSettings,
                     onExportPublishedCsv = { viewModel.exportPublishedArticlesCsv(context) },
                     onPublishAppUpdate = viewModel::publishAppUpdateRelease,
-                    onUpdateOwnerLiveBroadcast = viewModel::updateOwnerLiveBroadcast
+                    onUpdateOwnerLiveBroadcast = viewModel::updateOwnerLiveBroadcast,
+                    upgradeRequests = adminUpgradeRequests,
+                    onReviewUpgradeRequest = viewModel::reviewUpgradeRequest
                 )
             }
 
@@ -1125,6 +1193,22 @@ fun NegmNewsAppRoot(
                 )
             },
             onDismiss = viewModel::closeFacebookPostStudio
+        )
+    }
+
+    if (showAiSheet) {
+        NegmAiAssistantSheet(
+            uiState = aiUiState,
+            attachedArticle = aiAttachedArticle,
+            onAskPrompt = viewModel::askNegmAi,
+            onDetachArticle = viewModel::detachAiArticle,
+            onCopyResponse = { text ->
+                ShareHelper.copyPlainText(context, "NEGM NEWS AI", text)
+                viewModel.postStatusMessage(
+                    if (strings.isEnglish) "AI analysis copied" else "تم نسخ التحليل الذكي"
+                )
+            },
+            onDismiss = viewModel::closeAiAssistant
         )
     }
 }

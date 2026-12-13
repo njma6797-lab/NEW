@@ -80,9 +80,11 @@ import com.example.data.model.ModeratorAccess
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.UpgradeRequest
 import com.example.data.model.canPublishAsOwner
 import com.example.ui.components.CategoryAnalyticsChartCard
 import com.example.ui.components.EmptyNewsState
+import com.example.ui.components.NegmUserAvatar
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmFacebookBlue
@@ -126,7 +128,9 @@ fun AdminDashboardScreen(
     onSaveAppSettings: (Boolean, Boolean, String) -> Unit,
     onExportPublishedCsv: () -> Unit = {},
     onPublishAppUpdate: (Int, String, String, String) -> Unit = { _, _, _, _ -> },
-    onUpdateOwnerLiveBroadcast: (Boolean, String, String) -> Unit = { _, _, _ -> }
+    onUpdateOwnerLiveBroadcast: (Boolean, String, String) -> Unit = { _, _, _ -> },
+    upgradeRequests: List<UpgradeRequest> = emptyList(),
+    onReviewUpgradeRequest: (UpgradeRequest, Boolean, String) -> Unit = { _, _, _ -> }
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -144,9 +148,10 @@ fun AdminDashboardScreen(
         return
     }
 
+    val pendingUpgradesCount = upgradeRequests.count { it.status == "pending" }
     val tabs = listOf(
         "الأخبار",
-        "المشرفون (${moderators.size})",
+        if (pendingUpgradesCount > 0) "المشرفون (${moderators.size}) • طلبات ($pendingUpgradesCount)" else "المشرفون (${moderators.size})",
         "الشريط العاجل",
         "الأقسام",
         "الإشعارات",
@@ -348,9 +353,11 @@ fun AdminDashboardScreen(
                             isPrimaryOwner = session.canPublishAsOwner(),
                             currentEmail = session?.email.orEmpty(),
                             moderators = moderators,
+                            upgradeRequests = upgradeRequests,
                             onAddModerator = onAddModerator,
                             onToggleActive = onToggleModeratorActive,
-                            onDeleteModerator = onDeleteModerator
+                            onDeleteModerator = onDeleteModerator,
+                            onReviewUpgradeRequest = onReviewUpgradeRequest
                         )
                     }
                 }
@@ -719,9 +726,11 @@ private fun ModeratorsManagementSection(
     isPrimaryOwner: Boolean,
     currentEmail: String,
     moderators: List<ModeratorAccess>,
+    upgradeRequests: List<UpgradeRequest>,
     onAddModerator: (String, String, String) -> Unit,
     onToggleActive: (String, Boolean) -> Unit,
-    onDeleteModerator: (String) -> Unit
+    onDeleteModerator: (String) -> Unit,
+    onReviewUpgradeRequest: (UpgradeRequest, Boolean, String) -> Unit
 ) {
     var modEmail by remember { mutableStateOf("") }
     var modName by remember { mutableStateOf("") }
@@ -731,6 +740,120 @@ private fun ModeratorsManagementSection(
         modifier = Modifier.testTag("admin_moderators_section"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (isPrimaryOwner && upgradeRequests.isNotEmpty()) {
+            val pendingCount = upgradeRequests.count { it.status == "pending" }
+            SectionHeaderRow(
+                title = "طلبات الترقية والانضمام للفريق",
+                badge = if (pendingCount > 0) "$pendingCount بانتظار المراجعة" else "${upgradeRequests.size}"
+            )
+            upgradeRequests.forEach { req ->
+                var noteDraft by remember(req.userId, req.reviewNote) { mutableStateOf(req.reviewNote) }
+                val isPending = req.status == "pending"
+                val statusColor = when (req.status) {
+                    "approved" -> NegmLiveEmerald
+                    "rejected" -> NegmCrimson
+                    else -> NegmGold
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.testTag("admin_upgrade_card_${req.userId}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            NegmUserAvatar(
+                                photoUrl = "",
+                                customAvatarDataUrl = req.avatarDataUrl,
+                                displayName = req.displayName,
+                                size = 44.dp,
+                                cornerRadius = 12.dp,
+                                borderColor = statusColor
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = req.displayName.ifBlank { req.userEmail },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = req.userEmail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NegmCrimson
+                                )
+                            }
+                            Surface(
+                                color = statusColor.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "${req.roleLabel(false)} • ${req.statusLabel(false)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = req.reason,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (req.portfolioUrl.isNotBlank()) {
+                            Text(
+                                text = "رابط الأعمال: ${req.portfolioUrl}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NegmFacebookBlue
+                            )
+                        }
+                        OutlinedTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it.take(500) },
+                            label = { Text("ملاحظة المالك للمتقدم (اختياري)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onReviewUpgradeRequest(req, true, noteDraft) },
+                                colors = ButtonDefaults.buttonColors(containerColor = NegmLiveEmerald),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("admin_upgrade_approve_${req.userId}")
+                            ) {
+                                Text(
+                                    text = if (isPending) "موافقة وترقية" else "تأكيد الموافقة",
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onReviewUpgradeRequest(req, false, noteDraft) },
+                                border = BorderStroke(1.dp, NegmCrimson),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("admin_upgrade_reject_${req.userId}")
+                            ) {
+                                Text("رفض الطلب", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         SectionHeaderRow(title = "فريق التحرير والمشرفون", badge = "${moderators.size}")
 
         Card(

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.NewsArticle
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
@@ -54,6 +55,10 @@ data class UserPreferences(
     val autoSyncEnabled: Boolean = true,
     val favoriteCategories: Set<String> = emptySet(),
     val notificationsEnabled: Boolean = true,
+    val notificationCategories: Set<String> = emptySet(),
+    val notificationBreakingOnly: Boolean = false,
+    val notificationSoundEnabled: Boolean = true,
+    val notificationVibrationEnabled: Boolean = true,
     val notificationPermissionPrompted: Boolean = false,
     val lastNotifiedArticleId: String = "",
     val recentNotifiedIdsCsv: String = "",
@@ -70,6 +75,21 @@ data class UserPreferences(
         if (articleId == lastNotifiedArticleId) return true
         return recentNotifiedIdsCsv.split("|").any { it == articleId }
     }
+
+    fun matchesNotificationFilter(article: NewsArticle): Boolean {
+        if (notificationBreakingOnly && !article.breaking && !article.pinned) return false
+        if (notificationCategories.isEmpty()) return true
+        return article.categoryId in notificationCategories ||
+            (article.breaking && "breaking" in notificationCategories)
+    }
+
+    fun matchesPushPayloadFilter(categoryId: String, isBreaking: Boolean): Boolean {
+        if (notificationBreakingOnly && !isBreaking) return false
+        if (notificationCategories.isEmpty()) return true
+        if (isBreaking && "breaking" in notificationCategories) return true
+        if (categoryId.isBlank()) return true
+        return categoryId in notificationCategories
+    }
 }
 
 class PreferencesStore(private val context: Context) {
@@ -85,6 +105,10 @@ class PreferencesStore(private val context: Context) {
         val AUTO_SYNC_ENABLED = booleanPreferencesKey("auto_sync_enabled")
         val FAVORITE_CATEGORIES = stringSetPreferencesKey("favorite_categories")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NOTIFICATION_CATEGORIES = stringSetPreferencesKey("notification_categories")
+        val NOTIFICATION_BREAKING_ONLY = booleanPreferencesKey("notification_breaking_only")
+        val NOTIFICATION_SOUND_ENABLED = booleanPreferencesKey("notification_sound_enabled")
+        val NOTIFICATION_VIBRATION_ENABLED = booleanPreferencesKey("notification_vibration_enabled")
         val NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")
         val LAST_NOTIFIED_ARTICLE_ID = stringPreferencesKey("last_notified_article_id")
         val RECENT_NOTIFIED_IDS_CSV = stringPreferencesKey("recent_notified_ids_csv")
@@ -109,6 +133,10 @@ class PreferencesStore(private val context: Context) {
             autoSyncEnabled = prefs[Keys.AUTO_SYNC_ENABLED] ?: true,
             favoriteCategories = prefs[Keys.FAVORITE_CATEGORIES] ?: emptySet(),
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            notificationCategories = prefs[Keys.NOTIFICATION_CATEGORIES] ?: emptySet(),
+            notificationBreakingOnly = prefs[Keys.NOTIFICATION_BREAKING_ONLY] ?: false,
+            notificationSoundEnabled = prefs[Keys.NOTIFICATION_SOUND_ENABLED] ?: true,
+            notificationVibrationEnabled = prefs[Keys.NOTIFICATION_VIBRATION_ENABLED] ?: true,
             notificationPermissionPrompted = prefs[Keys.NOTIFICATION_PERMISSION_PROMPTED] ?: false,
             lastNotifiedArticleId = prefs[Keys.LAST_NOTIFIED_ARTICLE_ID] ?: "",
             recentNotifiedIdsCsv = prefs[Keys.RECENT_NOTIFIED_IDS_CSV] ?: "",
@@ -168,6 +196,30 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.negmDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun toggleNotificationCategory(categoryId: String) {
+        context.negmDataStore.edit { prefs ->
+            val current = prefs[Keys.NOTIFICATION_CATEGORIES]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(categoryId)) current.remove(categoryId)
+            prefs[Keys.NOTIFICATION_CATEGORIES] = current
+        }
+    }
+
+    suspend fun setNotificationCategories(categories: Set<String>) {
+        context.negmDataStore.edit { it[Keys.NOTIFICATION_CATEGORIES] = categories }
+    }
+
+    suspend fun setNotificationBreakingOnly(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.NOTIFICATION_BREAKING_ONLY] = enabled }
+    }
+
+    suspend fun setNotificationSoundEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.NOTIFICATION_SOUND_ENABLED] = enabled }
+    }
+
+    suspend fun setNotificationVibrationEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.NOTIFICATION_VIBRATION_ENABLED] = enabled }
     }
 
     suspend fun setNotificationPermissionPrompted(prompted: Boolean) {

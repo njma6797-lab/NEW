@@ -9,7 +9,14 @@
         "displayName": { "type": "string", "description": "User display name" },
         "email": { "type": "string", "description": "User email address" },
         "photoUrl": { "type": "string", "description": "Avatar photo URL" },
+        "customAvatarDataUrl": { "type": "string", "description": "User-uploaded custom logo/avatar JPEG data URL" },
+        "bio": { "type": "string", "description": "Short personal bio or press beat" },
+        "verifiedRoleBadge": { "type": "string", "description": "Owner-verified badge (e.g., reporter, editor, moderator)" },
         "favoriteCategories": { "type": "array", "description": "Preferred category IDs (max 15)" },
+        "notificationCategories": { "type": "array", "description": "Subscribed push notification category IDs (empty means all)" },
+        "notificationBreakingOnly": { "type": "boolean", "description": "Only push breaking alerts" },
+        "notificationSoundEnabled": { "type": "boolean", "description": "Play sound on push notifications" },
+        "notificationVibrationEnabled": { "type": "boolean", "description": "Vibrate on push notifications" },
         "notificationsEnabled": { "type": "boolean", "description": "Push notification opt-in" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
@@ -202,6 +209,26 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["senderName", "senderEmail", "subject", "message", "userId", "createdAt"]
+    },
+    "UpgradeRequest": {
+      "title": "UpgradeRequest",
+      "description": "Reader role upgrade request approved exclusively by primary owner",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Applicant Firebase Auth UID" },
+        "userEmail": { "type": "string", "description": "Applicant verified email" },
+        "displayName": { "type": "string", "description": "Applicant display name" },
+        "avatarDataUrl": { "type": "string", "description": "Applicant custom logo/avatar preview" },
+        "requestedRole": { "type": "string", "enum": ["reporter", "moderator", "editor"], "description": "Requested role tier" },
+        "reason": { "type": "string", "description": "Applicant justification and specialty" },
+        "portfolioUrl": { "type": "string", "description": "Optional press portfolio URL" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "description": "Owner decision status" },
+        "reviewNote": { "type": "string", "description": "Owner review note" },
+        "reviewedByUid": { "type": "string", "description": "Primary owner UID who reviewed the request" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp" }
+      },
+      "required": ["userId", "userEmail", "displayName", "requestedRole", "reason", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -252,6 +279,10 @@
     "/moderators/{emailId}": {
       "schema": { "$ref": "#/entities/ModeratorAccess" },
       "description": "Owner-managed editorial moderators directory keyed by verified lowercase email"
+    },
+    "/upgrade_requests/{userId}": {
+      "schema": { "$ref": "#/entities/UpgradeRequest" },
+      "description": "User role upgrade requests reviewed strictly by primary owner"
     },
     "/contact_messages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },

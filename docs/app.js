@@ -327,13 +327,35 @@ const state = {
   bubbleAlertCount: 1,
   pendingDeepNewsId: "",
   pendingDeepVideoId: "",
+  pendingNotifAction: "",
   wireLoadedOnce: false,
   unsubComments: null,
   unsubAdmin: [],
   swRegistration: null,
   initialCloudReady: false,
   initialBreakingReady: false,
-  seenBreakingKeys: new Set()
+  seenBreakingKeys: new Set(),
+  notifCategories: (() => {
+    try {
+      const arr = JSON.parse(localStorage.getItem("negm_notif_categories") || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  })(),
+  notifBreakingOnly: localStorage.getItem("negm_notif_breaking_only") === "1",
+  notifSoundEnabled: localStorage.getItem("negm_notif_sound") !== "0",
+  notifVibrationEnabled: localStorage.getItem("negm_notif_vibration") !== "0",
+  userProfile: {
+    displayName: "",
+    customAvatarDataUrl: "",
+    bio: "",
+    verifiedRoleBadge: ""
+  },
+  myUpgradeRequest: null,
+  ownerUpgradeRequests: [],
+  ttsRate: 1,
+  ttsSpeakingId: ""
 };
 
 function syncBrowserUrl() {
@@ -425,6 +447,7 @@ async function initServiceWorkerAndPush() {
       });
       navigator.serviceWorker.addEventListener("message", (event) => {
         if (event.data?.type === "OPEN_NEWS" && event.data.newsId) {
+          state.pendingNotifAction = event.data.action || "";
           openArticleModal(event.data.newsId);
         }
       });
@@ -433,6 +456,7 @@ async function initServiceWorkerAndPush() {
     }
   }
   updatePushButtonUI();
+  renderNotifPrefsUI();
 }
 
 function updatePushButtonUI() {
@@ -444,6 +468,57 @@ function updatePushButtonUI() {
   label.textContent = granted
     ? (state.lang === "en" ? "Alerts On" : "الإشعارات مفعّلة")
     : (state.lang === "en" ? "Enable Alerts" : "تفعيل الإشعارات");
+}
+
+function matchesNotificationPreferences(payload) {
+  if (!payload) return true;
+  if (state.notifBreakingOnly && !payload.breaking && !payload.pinned) {
+    return false;
+  }
+  if (Array.isArray(state.notifCategories) && state.notifCategories.length > 0) {
+    const cat = String(payload.categoryId || "").toLowerCase();
+    if (cat && !state.notifCategories.includes(cat)) {
+      if (!(payload.breaking && state.notifCategories.includes("breaking"))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function saveNotificationPrefsToCloud() {
+  localStorage.setItem("negm_notif_categories", JSON.stringify(state.notifCategories));
+  localStorage.setItem("negm_notif_breaking_only", state.notifBreakingOnly ? "1" : "0");
+  localStorage.setItem("negm_notif_sound", state.notifSoundEnabled ? "1" : "0");
+  localStorage.setItem("negm_notif_vibration", state.notifVibrationEnabled ? "1" : "0");
+  if (state.user) {
+    updateDoc(doc(db, "users", state.user.uid), {
+      notificationCategories: state.notifCategories,
+      notificationBreakingOnly: state.notifBreakingOnly,
+      notificationSoundEnabled: state.notifSoundEnabled,
+      notificationVibrationEnabled: state.notifVibrationEnabled,
+      notificationsEnabled: state.pushEnabled,
+      updatedAt: serverTimestamp()
+    }).catch(() => {});
+  }
+}
+
+function renderNotifPrefsUI() {
+  const chipsEl = $("notifCategoryChips");
+  if (chipsEl) {
+    const allSelected = state.notifCategories.length === 0;
+    const allLabel = state.lang === "en" ? "All Sections" : "كل الأقسام";
+    let html = `<button type="button" class="filter-chip ${allSelected ? "active" : ""}" data-notif-cat="all">${allLabel}</button>`;
+    for (const c of state.categories) {
+      const sel = state.notifCategories.includes(c.id);
+      const lbl = state.lang === "en" ? c.en : c.ar;
+      html += `<button type="button" class="filter-chip ${sel ? "active" : ""}" data-notif-cat="${escapeHtml(c.id)}">${escapeHtml(lbl)}</button>`;
+    }
+    chipsEl.innerHTML = html;
+  }
+  if ($("settingNotifBreakingOnly")) $("settingNotifBreakingOnly").checked = state.notifBreakingOnly;
+  if ($("settingNotifSound")) $("settingNotifSound").checked = state.notifSoundEnabled;
+  if ($("settingNotifVibration")) $("settingNotifVibration").checked = state.notifVibrationEnabled;
 }
 
 async function requestWebPushPermission() {
@@ -465,12 +540,7 @@ async function requestWebPushPermission() {
       body: state.lang === "en" ? "You will be alerted instantly when breaking news is published." : "ستصلك تنبيهات فورية فور نشر أي خبر عاجل جديد.",
       newsId: ""
     });
-    if (state.user) {
-      updateDoc(doc(db, "users", state.user.uid), {
-        notificationsEnabled: true,
-        updatedAt: serverTimestamp()
-      }).catch(() => {});
-    }
+    saveNotificationPrefsToCloud();
   } else {
     state.pushEnabled = false;
     localStorage.setItem("negm_push_enabled", "0");
@@ -484,6 +554,15 @@ async function dispatchBrowserNotification({ title, body, newsId, image, downloa
     return;
   }
   const resolvedIcon = useLogoIcon ? "./assets/logo.png" : "./assets/n-icon.png";
+  const actions = downloadUrl
+    ? [{ action: "download", title: state.lang === "en" ? "Download Update" : "تنزيل التحديث" }]
+    : newsId
+    ? [
+        { action: "listen", title: state.lang === "en" ? "Listen" : "🔊 استمع" },
+        { action: "save", title: state.lang === "en" ? "Save" : "🔖 حفظ" },
+        { action: "share", title: state.lang === "en" ? "Share" : "↗ مشاركة" }
+      ]
+    : [];
   const options = {
     body: body || "",
     icon: resolvedIcon,
@@ -491,6 +570,9 @@ async function dispatchBrowserNotification({ title, body, newsId, image, downloa
     image: image || undefined,
     dir: state.lang === "en" ? "ltr" : "rtl",
     lang: state.lang === "en" ? "en" : "ar",
+    silent: !state.notifSoundEnabled,
+    vibrate: state.notifVibrationEnabled ? [180, 90, 180] : [],
+    actions,
     tag: downloadUrl ? "negm-app-update" : (newsId ? `negm-breaking-${newsId}` : "negm-breaking-live"),
     renotify: true,
     data: { newsId: newsId || "", downloadUrl: downloadUrl || "" }
@@ -618,6 +700,7 @@ function openMiniAppPopup(articleOverride = null) {
 
 function handleIncomingBreakingAlert(key, payload) {
   if (!key || state.seenBreakingKeys.has(key)) return;
+  if (!matchesNotificationPreferences(payload)) return;
   state.seenBreakingKeys.add(key);
   state.bubbleAlertCount += 1;
   updateFloatingBubbleBadge();
@@ -753,6 +836,10 @@ function applyThemeAndLang() {
         drawer_tools: "Reading & Weather",
         drawer_preferences: "Preferences & Alerts",
         drawer_follow: "Official App & Page",
+        drawer_profile_cta: "Profile & Role Upgrade",
+        share_portal_cta: "Share NEGM NEWS Portal",
+        notif_prefs_title: "Push Alert Sections & Sound",
+        notif_prefs_desc: "Choose which news sections trigger alerts or keep All Sections selected.",
         weather_label: "Weather",
         enable_push: "Enable Alerts",
         settings_btn: "Settings",
@@ -801,6 +888,10 @@ function applyThemeAndLang() {
         drawer_tools: "أدوات القراءة والطقس",
         drawer_preferences: "التفضيلات والإشعارات",
         drawer_follow: "التطبيق والحساب الرسمي",
+        drawer_profile_cta: "الملف الشخصي والترقية",
+        share_portal_cta: "مشاركة موقع وتطبيق نجم نيوز",
+        notif_prefs_title: "تخصيص أقسام وصوت الإشعارات الفورية",
+        notif_prefs_desc: "اختر الأقسام التي ترغب باستلام تنبيهات لها (أو اترك «كل الأقسام» مفعّلاً) وتحكم في الصوت والعاجل فقط.",
         weather_label: "حالة الطقس",
         enable_push: "تفعيل الإشعارات",
         settings_btn: "الإعدادات",
@@ -857,6 +948,7 @@ function applyThemeAndLang() {
   updateInstallBannerVisibility();
   evaluateAppUpdate(false);
   renderCategories();
+  renderNotifPrefsUI();
   renderFeed();
   renderLiveChannels();
 }
@@ -1387,6 +1479,9 @@ function renderVideoBulletins() {
           <div class="card-footer">
             ${ownerPubHtml}
             <div class="card-actions">
+              <button class="icon-btn" data-tts-video="${escapeHtml(v.videoId)}" type="button" title="${state.lang === "en" ? "Listen to headline" : "استمع بصوت المذيع"}">
+                🔊
+              </button>
               <button class="icon-btn" data-copy-video-id="${escapeHtml(v.videoId)}" type="button" title="${state.lang === "en" ? "Copy video link" : "نسخ رابط الفيديو"}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
               </button>
@@ -1483,6 +1578,9 @@ async function openArticleModal(id) {
     origLink.classList.add("hidden");
   }
 
+  renderWhyThisMatters(art);
+  stopBroadcastVoice();
+
   $("modalDownloadPosterBtn").classList.remove("hidden");
   updateModalBookmarkButton();
 
@@ -1492,9 +1590,85 @@ async function openArticleModal(id) {
   if (!art.isWire && state.user && !art.id.startsWith("wire_")) {
     updateDoc(doc(db, "news", art.id), { viewsCount: increment(1) }).catch(() => {});
   }
+
+  if (state.pendingNotifAction) {
+    const act = state.pendingNotifAction;
+    state.pendingNotifAction = "";
+    if (act === "listen") speakBroadcastVoice(art);
+    else if (act === "save") toggleBookmark(art.id);
+    else if (act === "share") shareArticlePayload(art);
+  }
+}
+
+function renderWhyThisMatters(art) {
+  const box = $("modalWhyMattersBox");
+  const list = $("modalWhyMattersList");
+  const titleEl = $("modalWhyMattersTitle");
+  if (!box || !list) return;
+  const catLabel = getCategoryLabel(art.categoryId, art.categoryName);
+  const bullets = [];
+  if (state.lang === "en") {
+    titleEl.textContent = "Why This News Matters";
+    if (art.breaking) bullets.push("Urgent breaking development with immediate regional or global impact.");
+    bullets.push(`Section Impact: Key coverage under ${catLabel} reported via ${art.sourceName || "NEGM NEWS"}.`);
+    const sum = (art.summary || "").trim();
+    if (sum && sum.length > 25 && sum !== art.title) bullets.push(`Quick Takeaway: ${sum.slice(0, 150)}${sum.length > 150 ? "..." : ""}`);
+  } else {
+    titleEl.textContent = "لماذا يهمك هذا الخبر؟";
+    if (art.breaking) bullets.push("تطور عاجل ومؤثر الآن في المشهد العربي أو الدولي يستدعي المتابعة الفورية.");
+    bullets.push(`سياق القسم (${catLabel}): يسلط الضوء على تداعيات الحدث وفق تغطية ${art.sourceName || "نجم نيوز"}.`);
+    const sum = (art.summary || "").trim();
+    if (sum && sum.length > 25 && sum !== art.title) bullets.push(`الخلاصة: ${sum.slice(0, 150)}${sum.length > 150 ? "..." : ""}`);
+  }
+  list.innerHTML = bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("");
+  box.classList.toggle("hidden", bullets.length === 0);
+}
+
+function stopBroadcastVoice() {
+  try {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch (_) {}
+  state.ttsSpeakingId = "";
+  if ($("modalListenIcon")) $("modalListenIcon").textContent = "🔊";
+  if ($("modalListenLabel")) {
+    $("modalListenLabel").textContent = state.lang === "en" ? "Listen with Anchor Voice" : "استمع للخبر بصوت المذيع";
+  }
+  if ($("modalAudioStatus")) {
+    $("modalAudioStatus").textContent = state.lang === "en" ? "Instant broadcast audio reader" : "نشرة صوتية فورية بالتشكيل الصحفي";
+  }
+}
+
+function speakBroadcastVoice(item, forceId = "") {
+  if (!("speechSynthesis" in window)) {
+    showToast(state.lang === "en" ? "Speech reader unavailable in this browser." : "القارئ الصوتي غير مدعوم في هذا المتصفح.");
+    return;
+  }
+  const itemId = forceId || item.id || "story";
+  if (state.ttsSpeakingId === itemId) {
+    stopBroadcastVoice();
+    return;
+  }
+  stopBroadcastVoice();
+  const isEn = state.lang === "en";
+  const prefix = item.breaking ? (isEn ? "Breaking News from NEGM NEWS. " : "خبر عاجل من نجم نيوز. ") : (isEn ? "NEGM NEWS Report. " : "تقرير نجم نيوز. ");
+  const fullDesc = buildFullShareDescription(item, 900);
+  const script = `${prefix}${item.title}. ${fullDesc || ""}`;
+  const utter = new SpeechSynthesisUtterance(script);
+  utter.lang = /[\u0600-\u06FF]/.test(script) ? "ar-SA" : "en-US";
+  utter.rate = state.ttsRate || 1;
+  state.ttsSpeakingId = itemId;
+  if ($("modalListenIcon")) $("modalListenIcon").textContent = "⏹️";
+  if ($("modalListenLabel")) $("modalListenLabel").textContent = isEn ? "Stop Anchor Voice" : "إيقاف القراءة الصوتية";
+  if ($("modalAudioStatus")) $("modalAudioStatus").textContent = isEn ? `On Air • ${state.ttsRate}x speed` : `قيد البث الصوتي • سرعة ${state.ttsRate}x`;
+  utter.onend = () => stopBroadcastVoice();
+  utter.onerror = () => stopBroadcastVoice();
+  window.speechSynthesis.speak(utter);
 }
 
 function closeArticleModal() {
+  stopBroadcastVoice();
   $("articleModal").classList.add("hidden");
   state.openArticle = null;
   document.title = "NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية";
@@ -2291,10 +2465,13 @@ function startPublicListeners() {
         for (const change of snap.docChanges()) {
           if (change.type === "added" || change.type === "modified") {
             const art = normalizeFirestoreArticle(change.doc.id, change.doc.data());
-            if (art.breaking) {
+            if (art.breaking || art.pinned) {
               handleIncomingBreakingAlert(`news_${art.id}`, {
                 title: art.title,
                 newsId: art.id,
+                categoryId: art.categoryId || "breaking",
+                breaking: art.breaking,
+                pinned: art.pinned,
                 imageUrl: art.imageUrl
               });
             }
@@ -2324,7 +2501,9 @@ function startPublicListeners() {
             if (b.active && b.title) {
               handleIncomingBreakingAlert(`brk_${change.doc.id}`, {
                 title: b.title,
-                newsId: b.newsId || ""
+                newsId: b.newsId || "",
+                categoryId: "breaking",
+                breaking: true
               });
             }
           }
@@ -2379,6 +2558,8 @@ async function handleAuthChange(user) {
   state.unsubAdmin = [];
 
   if (!user) {
+    state.userProfile = { displayName: "", customAvatarDataUrl: "", bio: "", verifiedRoleBadge: "" };
+    state.myUpgradeRequest = null;
     $("authBtnLabel").textContent = state.lang === "en" ? "Sign In" : "دخول";
     $("authAvatar").classList.add("hidden");
     $("authDefaultIcon").classList.remove("hidden");
@@ -2388,15 +2569,24 @@ async function handleAuthChange(user) {
     if (state.activeTab === "owner") switchTab("home");
     loadGuestBookmarks();
     renderVideoBulletins();
+    renderProfileModalUI();
     return;
   }
 
-  $("authBtnLabel").textContent = user.displayName ? user.displayName.split(" ")[0] : "حسابي";
-  if (user.photoURL) {
-    $("authAvatar").style.backgroundImage = `url('${user.photoURL}')`;
-    $("authAvatar").classList.remove("hidden");
-    $("authDefaultIcon").classList.add("hidden");
-  }
+  const updateHeaderIdentity = () => {
+    const name = state.userProfile.displayName || user.displayName || "حسابي";
+    $("authBtnLabel").textContent = name.split(" ")[0];
+    const avatarSrc = state.userProfile.customAvatarDataUrl || user.photoURL || "";
+    if (avatarSrc) {
+      $("authAvatar").style.backgroundImage = `url('${avatarSrc}')`;
+      $("authAvatar").classList.remove("hidden");
+      $("authDefaultIcon").classList.add("hidden");
+    } else {
+      $("authAvatar").classList.add("hidden");
+      $("authDefaultIcon").classList.remove("hidden");
+    }
+  };
+  updateHeaderIdentity();
 
   try {
     const uRef = doc(db, "users", user.uid);
@@ -2408,19 +2598,65 @@ async function handleAuthChange(user) {
         email: (user.email || "").slice(0, 150),
         photoUrl: (user.photoURL || "").slice(0, 1000),
         favoriteCategories: [],
+        notificationCategories: state.notifCategories,
+        notificationBreakingOnly: state.notifBreakingOnly,
+        notificationSoundEnabled: state.notifSoundEnabled,
+        notificationVibrationEnabled: state.notifVibrationEnabled,
         notificationsEnabled: state.pushEnabled,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
     } else {
-      await updateDoc(uRef, {
-        displayName: (user.displayName || "قارئ نجم نيوز").slice(0, 100),
+      const existing = uSnap.data() || {};
+      const patch = {
         email: (user.email || "").slice(0, 150),
         photoUrl: (user.photoURL || "").slice(0, 1000),
         updatedAt: serverTimestamp()
-      });
+      };
+      if (!existing.displayName && user.displayName) {
+        patch.displayName = user.displayName.slice(0, 100);
+      }
+      await updateDoc(uRef, patch);
     }
   } catch (_) {}
+
+  const unsubProfile = onSnapshot(doc(db, "users", user.uid), (snap) => {
+    if (snap.exists()) {
+      const d = snap.data() || {};
+      state.userProfile = {
+        displayName: d.displayName || user.displayName || "قارئ نجم نيوز",
+        customAvatarDataUrl: d.customAvatarDataUrl || "",
+        bio: d.bio || "",
+        verifiedRoleBadge: d.verifiedRoleBadge || ""
+      };
+      if (Array.isArray(d.notificationCategories)) {
+        state.notifCategories = d.notificationCategories;
+        localStorage.setItem("negm_notif_categories", JSON.stringify(state.notifCategories));
+      }
+      if (typeof d.notificationBreakingOnly === "boolean") {
+        state.notifBreakingOnly = d.notificationBreakingOnly;
+        localStorage.setItem("negm_notif_breaking_only", d.notificationBreakingOnly ? "1" : "0");
+      }
+      if (typeof d.notificationSoundEnabled === "boolean") {
+        state.notifSoundEnabled = d.notificationSoundEnabled;
+        localStorage.setItem("negm_notif_sound", d.notificationSoundEnabled ? "1" : "0");
+      }
+      if (typeof d.notificationVibrationEnabled === "boolean") {
+        state.notifVibrationEnabled = d.notificationVibrationEnabled;
+        localStorage.setItem("negm_notif_vibration", d.notificationVibrationEnabled ? "1" : "0");
+      }
+      updateHeaderIdentity();
+      renderNotifPrefsUI();
+      renderProfileModalUI();
+    }
+  });
+  state.unsubAdmin.push(unsubProfile);
+
+  const unsubMyUpgrade = onSnapshot(doc(db, "upgrade_requests", user.uid), (snap) => {
+    state.myUpgradeRequest = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+    renderProfileModalUI();
+  });
+  state.unsubAdmin.push(unsubMyUpgrade);
 
   const unsubBm = onSnapshot(collection(db, "users", user.uid, "bookmarks"), (snap) => {
     for (const d of snap.docs) {
@@ -2448,6 +2684,61 @@ async function handleAuthChange(user) {
     if (state.activeTab === "owner") switchTab("home");
   }
   renderVideoBulletins();
+  renderProfileModalUI();
+}
+
+function renderProfileModalUI() {
+  const user = state.user;
+  const imgEl = $("profileAvatarPreview");
+  const titleEl = $("profileDisplayNameTitle");
+  const emailEl = $("profileEmailLabel");
+  const badgeEl = $("profileRoleBadge");
+  const nameInput = $("profileNameInput");
+  const bioInput = $("profileBioInput");
+  const statusCard = $("upgradeStatusCard");
+  if (!titleEl) return;
+
+  if (!user) {
+    titleEl.textContent = state.lang === "en" ? "Guest Reader" : "زائر نجم نيوز";
+    emailEl.textContent = state.lang === "en" ? "Sign in to customize avatar & request role upgrade" : "سجّل الدخول لإضافة صورة شعار وطلب الترقية";
+    badgeEl.textContent = state.lang === "en" ? "Guest" : "زائر";
+    if (imgEl) imgEl.src = "./assets/logo.png";
+    return;
+  }
+
+  const avatar = state.userProfile.customAvatarDataUrl || user.photoURL || "./assets/logo.png";
+  if (imgEl) imgEl.src = avatar;
+  const shownName = state.userProfile.displayName || user.displayName || "قارئ نجم نيوز";
+  titleEl.textContent = shownName;
+  emailEl.textContent = user.email || "";
+  if (nameInput && document.activeElement !== nameInput) nameInput.value = shownName;
+  if (bioInput && document.activeElement !== bioInput) bioInput.value = state.userProfile.bio || "";
+
+  const badge = state.isPrimaryOwner
+    ? (state.lang === "en" ? "Primary Owner ✓" : "المالك المعتمد ✓")
+    : state.userProfile.verifiedRoleBadge === "editor"
+    ? (state.lang === "en" ? "Verified Editor ✓" : "محرر موثق ✓")
+    : state.userProfile.verifiedRoleBadge === "moderator"
+    ? (state.lang === "en" ? "Verified Moderator ✓" : "مشرف موثق ✓")
+    : state.userProfile.verifiedRoleBadge === "reporter"
+    ? (state.lang === "en" ? "Verified Reporter ✓" : "مراسل موثق ✓")
+    : (state.lang === "en" ? "Reader" : "عضو / قارئ");
+  badgeEl.textContent = badge;
+
+  if (statusCard) {
+    const req = state.myUpgradeRequest;
+    if (!req) {
+      statusCard.classList.add("hidden");
+    } else {
+      statusCard.classList.remove("hidden");
+      const statusText = req.status === "approved"
+        ? (state.lang === "en" ? `Approved (${req.requestedRole})` : `تمت الموافقة على الترقية (${req.requestedRole}) ✓`)
+        : req.status === "rejected"
+        ? (state.lang === "en" ? `Rejected (${req.requestedRole})` : `مرفوض (${req.requestedRole})`)
+        : (state.lang === "en" ? `Pending Owner Review (${req.requestedRole})` : `قيد مراجعة المالك (${req.requestedRole}) ⏳`);
+      statusCard.textContent = req.reviewNote ? `${statusText} — ${req.reviewNote}` : statusText;
+    }
+  }
 }
 
 // --- OWNER DASHBOARD ---
@@ -2512,6 +2803,36 @@ function startAdminListeners() {
             )
             .join("")
         : `<p class="muted-note">لا يوجد مشرفون مضافون حالياً.</p>`;
+    })
+  );
+
+  state.unsubAdmin.push(
+    onSnapshot(collection(db, "upgrade_requests"), (snap) => {
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (a.status === "pending" ? -1 : 1));
+      state.ownerUpgradeRequests = rows;
+      const box = $("ownerUpgradeRequestsList");
+      if (!box) return;
+      box.innerHTML = rows.length
+        ? rows
+            .map(
+              (r) => `
+          <div class="mini-row upgrade-req-row">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+              <strong>${escapeHtml(r.displayName || "عضو")} (${escapeHtml(r.requestedRole)})</strong>
+              <span class="role-badge-pill">${escapeHtml(r.status || "pending")}</span>
+            </div>
+            <div class="muted-note">${escapeHtml(r.userEmail || "")}</div>
+            <div>${escapeHtml(r.reason || "")}</div>
+            <div class="form-actions-row">
+              <button class="btn-update-emerald" data-approve-upgrade="${escapeHtml(r.id)}" type="button">موافقة وترقية</button>
+              <button class="btn-outline-sm" data-reject-upgrade="${escapeHtml(r.id)}" type="button">رفض</button>
+            </div>
+          </div>`
+            )
+            .join("")
+        : `<p class="muted-note">لا توجد طلبات ترقية حالياً.</p>`;
     })
   );
 }
@@ -2653,16 +2974,64 @@ function toggleNavDrawer(forceOpen) {
   btn?.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
-function shareArticlePayload(art) {
+async function buildShareImageFile(imageUrl, filename = "negm-share.jpg") {
+  try {
+    const img = (await loadImageSafe(imageUrl || "./assets/og-banner.jpg")) || (await loadImageSafe("./assets/og-banner.jpg"));
+    if (!img) return null;
+    const c = document.createElement("canvas");
+    c.width = 1200;
+    c.height = Math.max(630, Math.round((img.height / img.width) * 1200));
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const logo = await loadImageSafe("./assets/logo.png");
+    if (logo) {
+      const s = 92;
+      ctx.drawImage(logo, c.width - s - 24, 24, s, s);
+    }
+    const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.9));
+    if (!blob || typeof File === "undefined") return null;
+    return new File([blob], filename, { type: "image/jpeg" });
+  } catch (_) {
+    return null;
+  }
+}
+
+async function shareArticlePayload(art) {
   if (!art) return;
   const shareUrl = buildArticleUrl(art.id);
   const fullDesc = buildFullShareDescription(art, 1600);
-  const shareText = `📰 ${art.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}${shareUrl}`;
+  const shareText = `📰 ${art.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}📌 ${shareUrl}`;
   if (navigator.share) {
-    navigator.share({ title: art.title, text: shareText, url: shareUrl }).catch(() => {});
-  } else {
-    copyTextWithFeedback(shareText, "تم نسخ الخبر والشرح الكامل والرابط للمشاركة.", "Headline, summary & link copied.");
+    try {
+      const file = await buildShareImageFile(art.imageUrl, `negm-${safeDocId(art.id)}.jpg`);
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: art.title, text: shareText, url: shareUrl });
+        return;
+      }
+      await navigator.share({ title: art.title, text: shareText, url: shareUrl });
+      return;
+    } catch (_) {}
   }
+  await copyTextWithFeedback(shareText, "تم نسخ الخبر والشرح الكامل والرابط للمشاركة.", "Headline, summary & link copied.");
+}
+
+async function sharePortalPayload() {
+  const portalUrl = `${SITE_ORIGIN_URL}/docs/`;
+  const shareText = state.lang === "en"
+    ? `📡 NEGM NEWS | نجم نيوز — 24/7 Live Breaking News, Exclusive Video Reels & Verified Reports:\n${portalUrl}`
+    : `📡 NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية\nتغطية حية 24/7 • بث مباشر • ريلز وتقارير موثقة:\n${portalUrl}`;
+  if (navigator.share) {
+    try {
+      const file = await buildShareImageFile("./assets/og-banner.jpg", "negm-news-portal.jpg");
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "NEGM NEWS | نجم نيوز", text: shareText, url: portalUrl });
+        return;
+      }
+      await navigator.share({ title: "NEGM NEWS | نجم نيوز", text: shareText, url: portalUrl });
+      return;
+    } catch (_) {}
+  }
+  await copyTextWithFeedback(shareText, "تم نسخ اسم البوابة والوصف والرابط للمشاركة.", "Portal title, description & link copied.");
 }
 
 // --- EVENTS ---
@@ -2782,12 +3151,161 @@ function initEvents() {
     if (!$("searchDrawer").classList.contains("hidden")) $("searchInput").focus();
   });
 
+  $("drawerProfileBtn")?.addEventListener("click", () => {
+    toggleNavDrawer(false);
+    if (!state.user) {
+      $("authModal").classList.remove("hidden");
+    } else {
+      renderProfileModalUI();
+      $("profileModal").classList.remove("hidden");
+    }
+  });
+  $("drawerSharePortalBtn")?.addEventListener("click", () => {
+    toggleNavDrawer(false);
+    sharePortalPayload();
+  });
+  $("aboutShareSiteBtn")?.addEventListener("click", sharePortalPayload);
+  $("settingsShareSiteBtn")?.addEventListener("click", sharePortalPayload);
+
+  $("closeProfileModalBtn")?.addEventListener("click", () => $("profileModal").classList.add("hidden"));
+  $("profileModal")?.addEventListener("click", (e) => {
+    if (e.target === $("profileModal")) $("profileModal").classList.add("hidden");
+  });
+
+  $("profileSignOutBtn")?.addEventListener("click", async () => {
+    await signOut(auth);
+    $("profileModal").classList.add("hidden");
+    showToast("تم تسجيل الخروج.");
+  });
+
+  $("profileAvatarFile")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !state.user) return;
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await loadImageSafe(url);
+      URL.revokeObjectURL(url);
+      if (!img) return;
+      const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL("image/jpeg", 0.8);
+      if (dataUrl.length > 180000) {
+        showToast(state.lang === "en" ? "Please select a smaller avatar image." : "يرجى اختيار صورة أصغر حجماً.");
+        return;
+      }
+      state.userProfile.customAvatarDataUrl = dataUrl;
+      $("profileAvatarPreview").src = dataUrl;
+      await updateDoc(doc(db, "users", state.user.uid), {
+        customAvatarDataUrl: dataUrl,
+        updatedAt: serverTimestamp()
+      });
+      showToast(state.lang === "en" ? "Avatar logo saved!" : "تم حفظ شعار وصورة الملف الشخصي ✓");
+    } catch (err) {
+      console.error(err);
+      showToast(state.lang === "en" ? "Could not save avatar." : "تعذر حفظ الصورة.");
+    }
+  });
+
+  $("profileForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.user) {
+      $("authModal").classList.remove("hidden");
+      return;
+    }
+    const name = $("profileNameInput").value.trim().slice(0, 100) || "قارئ نجم نيوز";
+    const bio = $("profileBioInput").value.trim().slice(0, 300);
+    try {
+      await updateDoc(doc(db, "users", state.user.uid), {
+        displayName: name,
+        bio,
+        updatedAt: serverTimestamp()
+      });
+      showToast(state.lang === "en" ? "Profile saved!" : "تم حفظ بيانات الملف الشخصي ✓");
+    } catch (err) {
+      console.error(err);
+      showToast(state.lang === "en" ? "Could not update profile." : "تعذر حفظ الملف الشخصي.");
+    }
+  });
+
+  $("upgradeRequestForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.user) {
+      $("authModal").classList.remove("hidden");
+      return;
+    }
+    const requestedRole = $("upgradeRoleSelect").value || "reporter";
+    const reason = $("upgradeReasonInput").value.trim();
+    const portfolioUrl = $("upgradePortfolioInput").value.trim().slice(0, 500);
+    if (reason.length < 4) return;
+    try {
+      await setDoc(doc(db, "upgrade_requests", state.user.uid), {
+        userId: state.user.uid,
+        userEmail: (state.user.email || "").toLowerCase(),
+        displayName: (state.userProfile.displayName || state.user.displayName || "عضو نجم نيوز").slice(0, 100),
+        avatarDataUrl: (state.userProfile.customAvatarDataUrl || state.user.photoURL || "").slice(0, 180000),
+        requestedRole,
+        reason: reason.slice(0, 1000),
+        portfolioUrl,
+        status: "pending",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      showToast(state.lang === "en" ? "Upgrade request sent to Owner for approval!" : "تم إرسال طلب الترقية للمالك بنجاح ⏳");
+    } catch (err) {
+      console.error(err);
+      showToast(state.lang === "en" ? "Could not submit upgrade request." : "تعذر إرسال طلب الترقية.");
+    }
+  });
+
+  $("notifCategoryChips")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-notif-cat]");
+    if (!chip) return;
+    const cat = chip.getAttribute("data-notif-cat");
+    if (cat === "all") {
+      state.notifCategories = [];
+    } else {
+      const idx = state.notifCategories.indexOf(cat);
+      if (idx >= 0) state.notifCategories.splice(idx, 1);
+      else state.notifCategories.push(cat);
+    }
+    saveNotificationPrefsToCloud();
+    renderNotifPrefsUI();
+  });
+
+  $("settingNotifBreakingOnly")?.addEventListener("change", (e) => {
+    state.notifBreakingOnly = Boolean(e.target.checked);
+    saveNotificationPrefsToCloud();
+  });
+  $("settingNotifSound")?.addEventListener("change", (e) => {
+    state.notifSoundEnabled = Boolean(e.target.checked);
+    saveNotificationPrefsToCloud();
+  });
+  $("settingNotifVibration")?.addEventListener("change", (e) => {
+    state.notifVibrationEnabled = Boolean(e.target.checked);
+    saveNotificationPrefsToCloud();
+  });
+
+  $("modalListenBtn")?.addEventListener("click", () => {
+    if (state.openArticle) speakBroadcastVoice(state.openArticle);
+  });
+  document.querySelectorAll("[data-tts-rate]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.ttsRate = Number(btn.getAttribute("data-tts-rate") || 1);
+      document.querySelectorAll("[data-tts-rate]").forEach((b) => b.classList.toggle("active", b === btn));
+      if (state.ttsSpeakingId && state.openArticle) {
+        state.ttsSpeakingId = "";
+        speakBroadcastVoice(state.openArticle);
+      }
+    });
+  });
+
   $("authActionBtn").addEventListener("click", async () => {
     if (state.user) {
-      if (confirm(state.lang === "en" ? "Sign out of your account?" : "هل تريد تسجيل الخروج؟")) {
-        await signOut(auth);
-        showToast("تم تسجيل الخروج.");
-      }
+      renderProfileModalUI();
+      $("profileModal").classList.remove("hidden");
       return;
     }
     $("authModal").classList.remove("hidden");
@@ -3048,6 +3566,18 @@ function initEvents() {
       return;
     }
 
+    const ttsVidBtn = e.target.closest("[data-tts-video]");
+    if (ttsVidBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const vid = ttsVidBtn.getAttribute("data-tts-video");
+      const v = state.videoBulletins.find((item) => item.videoId === vid);
+      if (v) {
+        speakBroadcastVoice({ id: v.videoId, title: v.title, summary: v.description || "", breaking: true }, `vid_${v.videoId}`);
+      }
+      return;
+    }
+
     const shareVidBtn = e.target.closest("[data-share-video-id]");
     if (shareVidBtn) {
       e.preventDefault();
@@ -3154,6 +3684,57 @@ function initEvents() {
     const delModBtn = e.target.closest("[data-del-mod]");
     if (delModBtn && state.isPrimaryOwner) {
       deleteDoc(doc(db, "moderators", delModBtn.getAttribute("data-del-mod"))).catch(console.error);
+      return;
+    }
+
+    const approveUpgBtn = e.target.closest("[data-approve-upgrade]");
+    if (approveUpgBtn && state.isPrimaryOwner && state.user) {
+      const uid = approveUpgBtn.getAttribute("data-approve-upgrade");
+      const req = state.ownerUpgradeRequests.find((r) => r.id === uid || r.userId === uid);
+      if (req) {
+        const note = window.prompt("ملاحظة الموافقة (اختياري):", "تمت الموافقة والترقية") ?? "";
+        updateDoc(doc(db, "upgrade_requests", uid), {
+          status: "approved",
+          reviewNote: note.slice(0, 500),
+          reviewedByUid: state.user.uid,
+          updatedAt: serverTimestamp()
+        })
+          .then(async () => {
+            await updateDoc(doc(db, "users", uid), {
+              verifiedRoleBadge: req.requestedRole,
+              updatedAt: serverTimestamp()
+            }).catch(() => {});
+            const emailLower = (req.userEmail || "").toLowerCase();
+            if ((req.requestedRole === "moderator" || req.requestedRole === "editor") && emailLower) {
+              await setDoc(doc(db, "moderators", emailLower), {
+                email: emailLower,
+                displayName: (req.displayName || "مشرف").slice(0, 80),
+                role: req.requestedRole,
+                active: true,
+                addedByUid: state.user.uid,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+              }).catch(() => {});
+            }
+            showToast("تمت الموافقة وترقية المستخدم بنجاح ✓");
+          })
+          .catch(console.error);
+      }
+      return;
+    }
+
+    const rejectUpgBtn = e.target.closest("[data-reject-upgrade]");
+    if (rejectUpgBtn && state.isPrimaryOwner && state.user) {
+      const uid = rejectUpgBtn.getAttribute("data-reject-upgrade");
+      const note = window.prompt("سبب الرفض (اختياري):", "") ?? "";
+      updateDoc(doc(db, "upgrade_requests", uid), {
+        status: "rejected",
+        reviewNote: note.slice(0, 500),
+        reviewedByUid: state.user.uid,
+        updatedAt: serverTimestamp()
+      })
+        .then(() => showToast("تم تحديث حالة الطلب إلى مرفوض."))
+        .catch(console.error);
       return;
     }
 
@@ -3519,7 +4100,12 @@ const deepQuery = params.get("q") || "";
 const deepChannel = params.get("channel") || "";
 const deepVideo = params.get("video") || "";
 const deepNewsId = params.get("news") || (window.location.hash.startsWith("#news/") ? window.location.hash.slice(6) : "");
+const deepNotifAction = params.get("notif_action") || "";
 const hasWebFallbackFlag = params.get("web") === "1";
+
+if (deepNotifAction) {
+  state.pendingNotifAction = deepNotifAction;
+}
 
 if (hasWebFallbackFlag) {
   state.appMissingInSession = true;

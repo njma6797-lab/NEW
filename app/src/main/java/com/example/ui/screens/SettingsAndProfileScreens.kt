@@ -82,6 +82,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -116,6 +125,8 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.OFFICIAL_FACEBOOK_HANDLE
 import com.example.data.model.OFFICIAL_FACEBOOK_URL
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.UpgradeRequest
+import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.hasNewerUpdate
@@ -123,6 +134,7 @@ import com.example.data.model.localizedName
 import com.example.data.remote.GoogleAuthManager
 import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.NegmBrandLogo
+import com.example.ui.components.NegmUserAvatar
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.VerifiedJournalistBadge
 import com.example.ui.navigation.NegmRoutes
@@ -133,11 +145,15 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmFacebookBlue
+import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
+import com.example.util.ShareHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -160,6 +176,11 @@ fun SettingsScreen(
     onComputeCacheSizeBytes: () -> Long = { 0L },
     onClearImageCache: (onCleared: () -> Unit) -> Unit = { it() },
     onToggleNotifications: (Boolean) -> Unit,
+    onToggleNotificationCategory: (String) -> Unit = {},
+    onClearNotificationCategoryFilters: () -> Unit = {},
+    onToggleNotificationBreakingOnly: (Boolean) -> Unit = {},
+    onToggleNotificationSound: (Boolean) -> Unit = {},
+    onToggleNotificationVibration: (Boolean) -> Unit = {},
     onSelectAppLanguage: (AppLanguage) -> Unit = {},
     onSendTestRichNotification: () -> Unit = {},
     onToggleFavoriteCategory: (String) -> Unit,
@@ -1280,6 +1301,95 @@ fun SettingsScreen(
                             )
                         }
 
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = if (strings.isEnglish) "Sections to Alert Me About" else "أقسام الإشعارات الفورية",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (strings.isEnglish)
+                                    "Pick your preferred sections or leave All Sections selected."
+                                else
+                                    "اختر الأقسام التي تريد استلام إشعاراتها (كل الأقسام مفعلة افتراضياً).",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = preferences.notificationCategories.isEmpty(),
+                                    onClick = onClearNotificationCategoryFilters,
+                                    label = { Text(if (strings.isEnglish) "All Sections" else "كل الأقسام") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = NegmCrimson,
+                                        selectedLabelColor = NegmWhite
+                                    ),
+                                    modifier = Modifier.testTag("settings_notif_cat_all")
+                                )
+                                categories.forEach { cat ->
+                                    val selected = cat.id in preferences.notificationCategories
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onToggleNotificationCategory(cat.id) },
+                                        label = { Text(cat.localizedName(lang)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NegmCrimson,
+                                            selectedLabelColor = NegmWhite
+                                        ),
+                                        modifier = Modifier.testTag("settings_notif_cat_${cat.id}")
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Breaking & Pinned Only" else "العاجل والمثبت فقط",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Switch(
+                                    checked = preferences.notificationBreakingOnly,
+                                    onCheckedChange = onToggleNotificationBreakingOnly,
+                                    modifier = Modifier.testTag("settings_notif_breaking_only_switch")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Notification Sound" else "صوت التنبيه",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Switch(
+                                    checked = preferences.notificationSoundEnabled,
+                                    onCheckedChange = onToggleNotificationSound,
+                                    modifier = Modifier.testTag("settings_notif_sound_switch")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Vibration" else "الاهتزاز",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Switch(
+                                    checked = preferences.notificationVibrationEnabled,
+                                    onCheckedChange = onToggleNotificationVibration,
+                                    modifier = Modifier.testTag("settings_notif_vibration_switch")
+                                )
+                            }
+                        }
+
                         OutlinedButton(
                             onClick = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1415,14 +1525,7 @@ fun SettingsScreen(
                             if (strings.isEnglish) "Share NEGM NEWS App" else "مشاركة تطبيق NEGM NEWS",
                             Icons.Default.Share
                         ) {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "NEGM NEWS | نجم نيوز — 24/7 Live Breaking News:\nhttps://negmnews.duckdns.org/"
-                                )
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, strings.share))
+                            ShareHelper.shareSiteWithBrandPoster(context, strings.isEnglish, scope)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         val settingsUriHandler = LocalUriHandler.current
@@ -1565,14 +1668,23 @@ fun ProfileScreen(
     onSignOut: () -> Unit,
     onNavigateToAdmin: () -> Unit,
     onNavigateToBookmarks: () -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    userProfile: UserProfile? = null,
+    myUpgradeRequest: UpgradeRequest? = null,
+    onSaveProfile: (String, String, String?) -> Unit = { _, _, _ -> },
+    onSubmitUpgradeRequest: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onFeedback: (String) -> Unit = {}
 ) {
     val strings = LocalNegmStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -1599,7 +1711,7 @@ fun ProfileScreen(
                             if (strings.isEnglish)
                                 "Go to Settings to sign in with Google or create an optional reader account."
                             else
-                                "انتقل إلى الإعدادات لتسجيل الدخول بحساب Google أو إنشاء حساب عادي اختياري ومزامنة محفوظاتك.",
+                                "انتقل إلى الإعدادات لتسجيل الدخول بحساب Google لرفع شعارك الخاص، تعديل ملفك، أو طلب ترقية لحسابك.",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Button(
@@ -1615,6 +1727,152 @@ fun ProfileScreen(
                 }
             } else {
                 val isOwner = session.canPublishAsOwner()
+                var displayNameDraft by remember(session.uid, userProfile?.displayName) {
+                    mutableStateOf(
+                        userProfile?.displayName?.takeIf { it.isNotBlank() } ?: session.displayName
+                    )
+                }
+                var bioDraft by remember(session.uid, userProfile?.bio) {
+                    mutableStateOf(userProfile?.bio.orEmpty())
+                }
+                var customAvatarDraft by remember(session.uid, userProfile?.customAvatarDataUrl) {
+                    mutableStateOf<String?>(null)
+                }
+                var isProcessingAvatar by remember { mutableStateOf(false) }
+
+                val effectiveAvatarDataUrl = customAvatarDraft ?: userProfile?.customAvatarDataUrl.orEmpty()
+                val effectivePhotoUrl = userProfile?.photoUrl?.takeIf { it.isNotBlank() } ?: session.photoUrl
+
+                val avatarPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.PickVisualMedia()
+                ) { uri ->
+                    if (uri == null) return@rememberLauncherForActivityResult
+                    isProcessingAvatar = true
+                    scope.launch {
+                        val compressed = compressProfileAvatarToDataUrl(context, uri)
+                        isProcessingAvatar = false
+                        if (compressed != null) {
+                            customAvatarDraft = compressed
+                            onFeedback(
+                                if (strings.isEnglish) "Custom logo prepared — tap Save Profile."
+                                else "تم تجهيز الشعار الشخصي — اضغط حفظ التعديلات لاعتماده."
+                            )
+                        } else {
+                            onFeedback(
+                                if (strings.isEnglish) "Could not read selected image."
+                                else "تعذّر قراءة الصورة المختارة."
+                            )
+                        }
+                    }
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("profile_header_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            NegmUserAvatar(
+                                photoUrl = effectivePhotoUrl,
+                                customAvatarDataUrl = effectiveAvatarDataUrl,
+                                displayName = displayNameDraft,
+                                size = 92.dp,
+                                cornerRadius = 22.dp,
+                                borderColor = if (isOwner) NegmLiveEmerald else NegmGold,
+                                isOwnerHighlight = isOwner
+                            )
+                            Surface(
+                                color = NegmCrimson,
+                                shape = CircleShape,
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clickable(enabled = !isProcessingAvatar) {
+                                        avatarPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    }
+                                    .testTag("profile_pick_logo_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isProcessingAvatar) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = NegmWhite,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.PhotoCamera,
+                                            contentDescription = if (strings.isEnglish) "Upload custom logo" else "رفع صورة أو شعار مخصص",
+                                            tint = NegmWhite,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    avatarPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("profile_upload_logo_text_btn")
+                            ) {
+                                Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (strings.isEnglish) "Upload Logo / Photo" else "إضافة صورة / لوجو")
+                            }
+                            if (effectiveAvatarDataUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = { customAvatarDraft = "" },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("profile_clear_logo_btn")
+                                ) {
+                                    Text(if (strings.isEnglish) "Reset" else "استعادة")
+                                }
+                            }
+                        }
+
+                        Text(displayNameDraft, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text(session.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                        val verifiedBadge = userProfile?.verifiedRoleBadge.orEmpty()
+                        val roleText = when {
+                            isOwner -> if (strings.isEnglish) "Role: Platform Owner (Full Publishing)" else "الصلاحية: مالك المنصة (نشر وإدارة كاملة)"
+                            verifiedBadge == "editor" -> if (strings.isEnglish) "Verified Badge: News Editor ✓" else "شارة موثقة: محرر أخبار معتمد ✓"
+                            verifiedBadge == "moderator" -> if (strings.isEnglish) "Verified Badge: Moderator ✓" else "شارة موثقة: مشرف معتمد ✓"
+                            verifiedBadge == "reporter" -> if (strings.isEnglish) "Verified Badge: Field Reporter ✓" else "شارة موثقة: مراسل صحفي معتمد ✓"
+                            else -> if (strings.isEnglish) "Role: Verified Reader Account" else "الصلاحية: حساب قارئ موثق"
+                        }
+                        Surface(
+                            color = (if (isOwner || verifiedBadge.isNotBlank()) NegmLiveEmerald else NegmCrimson).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = roleText,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isOwner || verifiedBadge.isNotBlank()) NegmLiveEmerald else NegmCrimson,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Edit Display Name, Bio & Custom Logo Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -1623,31 +1881,50 @@ fun ProfileScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (session.photoUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = session.photoUrl,
-                                contentDescription = session.displayName,
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
+                        SectionHeaderRow(
+                            title = if (strings.isEnglish) "Customize Profile & Logo" else "تخصيص الاسم واللوجو والنبذة"
+                        )
+                        OutlinedTextField(
+                            value = displayNameDraft,
+                            onValueChange = { displayNameDraft = it.take(100) },
+                            label = { Text(if (strings.isEnglish) "Display Name" else "الاسم الظاهر") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_display_name_input")
+                        )
+                        OutlinedTextField(
+                            value = bioDraft,
+                            onValueChange = { bioDraft = it.take(300) },
+                            label = { Text(if (strings.isEnglish) "Editorial / Reader Bio" else "نبذة تعريفية عنك أو تخصصك الإخباري") },
+                            minLines = 2,
+                            maxLines = 4,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_bio_input")
+                        )
+                        Button(
+                            onClick = {
+                                onSaveProfile(displayNameDraft, bioDraft, customAvatarDraft)
+                                customAvatarDraft = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_save_btn")
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (strings.isEnglish) "Save Profile & Logo" else "حفظ الملف الشخصي والشعار",
+                                color = NegmWhite,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                        Text(session.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(session.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            text = if (isOwner) {
-                                if (strings.isEnglish) "Role: Platform Owner (Publishing Allowed)" else "الصلاحية: مالك المنصة (مصرّح بالنشر)"
-                            } else {
-                                if (strings.isEnglish) "Role: Reader Account (Publishing Owner-Only)" else "الصلاحية: حساب قارئ (النشر للمالك فقط)"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isOwner) NegmLiveEmerald else NegmCrimson
-                        )
                     }
                 }
 
@@ -1676,6 +1953,149 @@ fun ProfileScreen(
                     }
                 }
 
+                // Role Upgrade Request Workflow (for non-owner accounts; owner reviews in AdminDashboard)
+                if (!isOwner) {
+                    var requestedRole by remember(myUpgradeRequest?.requestedRole) {
+                        mutableStateOf(myUpgradeRequest?.requestedRole?.ifBlank { "reporter" } ?: "reporter")
+                    }
+                    var upgradeReason by remember(myUpgradeRequest?.reason) {
+                        mutableStateOf(myUpgradeRequest?.reason.orEmpty())
+                    }
+                    var portfolioUrl by remember(myUpgradeRequest?.portfolioUrl) {
+                        mutableStateOf(myUpgradeRequest?.portfolioUrl.orEmpty())
+                    }
+                    val reqStatus = myUpgradeRequest?.status.orEmpty().lowercase()
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, NegmGold.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("profile_upgrade_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.Upgrade, contentDescription = null, tint = NegmGold)
+                                Text(
+                                    text = if (strings.isEnglish) "Account Upgrade Request (Owner Approval)" else "طلب ترقية الحساب (بموافقة المالك)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            if (myUpgradeRequest != null) {
+                                val statusColor = when (reqStatus) {
+                                    "approved" -> NegmLiveEmerald
+                                    "rejected" -> NegmCrimson
+                                    else -> NegmGold
+                                }
+                                Surface(
+                                    color = statusColor.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.5f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${myUpgradeRequest.roleLabel(strings.isEnglish)} • ${myUpgradeRequest.statusLabel(strings.isEnglish)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = statusColor
+                                        )
+                                        if (myUpgradeRequest.reviewNote.isNotBlank()) {
+                                            Text(
+                                                text = if (strings.isEnglish) "Owner note: ${myUpgradeRequest.reviewNote}"
+                                                else "ملاحظة المالك: ${myUpgradeRequest.reviewNote}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (reqStatus != "approved") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(
+                                        "reporter" to (if (strings.isEnglish) "Reporter" else "مراسل"),
+                                        "moderator" to (if (strings.isEnglish) "Moderator" else "مشرف"),
+                                        "editor" to (if (strings.isEnglish) "Editor" else "محرر")
+                                    ).forEach { (roleKey, roleLabel) ->
+                                        FilterChip(
+                                            selected = requestedRole == roleKey,
+                                            onClick = { requestedRole = roleKey },
+                                            label = { Text(roleLabel) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = NegmCrimson,
+                                                selectedLabelColor = NegmWhite
+                                            ),
+                                            modifier = Modifier.testTag("profile_upgrade_role_$roleKey")
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = upgradeReason,
+                                    onValueChange = { upgradeReason = it.take(1000) },
+                                    label = { Text(if (strings.isEnglish) "Why do you want this role?" else "سبب طلب الترقية وخبرتك الصحفية") },
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("profile_upgrade_reason_input")
+                                )
+                                OutlinedTextField(
+                                    value = portfolioUrl,
+                                    onValueChange = { portfolioUrl = it.take(500) },
+                                    label = { Text(if (strings.isEnglish) "Portfolio / Social Link (optional)" else "رابط أعمال أو حساب تواصل (اختياري)") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("profile_upgrade_portfolio_input")
+                                )
+                                Button(
+                                    onClick = {
+                                        onSubmitUpgradeRequest(
+                                            requestedRole,
+                                            upgradeReason,
+                                            portfolioUrl,
+                                            displayNameDraft,
+                                            effectiveAvatarDataUrl
+                                        )
+                                    },
+                                    enabled = upgradeReason.trim().length >= 4,
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmGold),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("profile_upgrade_submit_btn")
+                                ) {
+                                    Icon(Icons.Default.Star, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (reqStatus == "pending") {
+                                            if (strings.isEnglish) "Update Upgrade Request" else "تحديث طلب الترقية"
+                                        } else {
+                                            if (strings.isEnglish) "Submit Upgrade Request to Owner" else "إرسال طلب الترقية للمالك"
+                                        },
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (isOwner) {
                     Button(
                         onClick = onNavigateToAdmin,
@@ -1692,6 +2112,39 @@ fun ProfileScreen(
             }
         }
     }
+}
+
+private suspend fun compressProfileAvatarToDataUrl(
+    context: android.content.Context,
+    uri: Uri
+): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: return@withContext null
+        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
+            ?: return@withContext null
+        val maxSide = 256
+        val ratio = minOf(maxSide.toFloat() / decoded.width, maxSide.toFloat() / decoded.height, 1f)
+        val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+        val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+        val scaled = if (targetW != decoded.width || targetH != decoded.height) {
+            Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+        } else {
+            decoded
+        }
+        val qualities = listOf(82, 68, 52, 38)
+        var encoded = ""
+        for (q in qualities) {
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, q, out)
+            val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            encoded = "data:image/jpeg;base64,$b64"
+            if (encoded.length <= 120_000) break
+        }
+        if (scaled !== decoded) scaled.recycle()
+        decoded.recycle()
+        encoded.takeIf { it.length <= 195_000 }
+    }.getOrNull()
 }
 
 @Composable

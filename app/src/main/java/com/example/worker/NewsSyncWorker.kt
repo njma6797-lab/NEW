@@ -40,12 +40,19 @@ class NewsSyncWorker(
             if (wireResult.isSuccess) {
                 prefsStore.setLastSyncEpochMs(System.currentTimeMillis())
                 if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(applicationContext)) {
-                    val candidates = repository.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 20)
-                        .filter { !prefs.hasAlreadyNotified(it.id) }
+                    val candidates = repository.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 30)
+                        .filter { !prefs.hasAlreadyNotified(it.id) && prefs.matchesNotificationFilter(it) }
                     val breakingFirst = candidates.sortedByDescending { it.breaking || it.pinned }
-                    val toNotify = breakingFirst.take(2)
+                    val toNotify = breakingFirst.take(5)
                     for (article in toNotify) {
-                        if (NewsNotificationHelper.showLatestNewsNotification(applicationContext, article, prefs.appLanguage)) {
+                        if (NewsNotificationHelper.showLatestNewsNotification(
+                                context = applicationContext,
+                                article = article,
+                                language = prefs.appLanguage,
+                                soundEnabled = prefs.notificationSoundEnabled,
+                                vibrationEnabled = prefs.notificationVibrationEnabled
+                            )
+                        ) {
                             prefsStore.setLastNotifiedArticleId(article.id)
                         }
                     }

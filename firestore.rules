@@ -59,8 +59,30 @@ service cloud.firestore {
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
              (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
              (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             (!('customAvatarDataUrl' in data) || (data.customAvatarDataUrl is string && data.customAvatarDataUrl.size() <= 200000)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
+             (!('verifiedRoleBadge' in data) || (data.verifiedRoleBadge is string && data.verifiedRoleBadge.size() <= 64)) &&
              (!('favoriteCategories' in data) || (data.favoriteCategories is list && data.favoriteCategories.size() <= 15 && (data.favoriteCategories.size() == 0 || data.favoriteCategories[0] is string))) &&
+             (!('notificationCategories' in data) || (data.notificationCategories is list && data.notificationCategories.size() <= 20 && (data.notificationCategories.size() == 0 || data.notificationCategories[0] is string))) &&
+             (!('notificationBreakingOnly' in data) || data.notificationBreakingOnly is bool) &&
+             (!('notificationSoundEnabled' in data) || data.notificationSoundEnabled is bool) &&
+             (!('notificationVibrationEnabled' in data) || data.notificationVibrationEnabled is bool) &&
              (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUpgradeRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 150 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('avatarDataUrl' in data) || (data.avatarDataUrl is string && data.avatarDataUrl.size() <= 200000)) &&
+             data.requestedRole in ['reporter', 'moderator', 'editor'] &&
+             data.reason is string && data.reason.size() >= 4 && data.reason.size() <= 1000 &&
+             (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 500)) &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 500)) &&
+             (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -216,15 +238,28 @@ service cloud.firestore {
                        isValidId(userId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'favoriteCategories', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl', 'customAvatarDataUrl', 'bio',
+                         'favoriteCategories', 'notificationCategories', 'notificationBreakingOnly',
+                         'notificationSoundEnabled', 'notificationVibrationEnabled',
+                         'notificationsEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
                        isValidUserProfile(incoming());
 
-      allow update: if isOwner(userId) &&
-                       isValidId(userId) &&
+      allow update: if isValidId(userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       isValidUserProfile(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'favoriteCategories', 'notificationsEnabled', 'updatedAt']);
+                       isValidUserProfile(incoming()) && (
+        (isOwner(userId) &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'displayName', 'email', 'photoUrl', 'customAvatarDataUrl', 'bio',
+           'favoriteCategories', 'notificationCategories', 'notificationBreakingOnly',
+           'notificationSoundEnabled', 'notificationVibrationEnabled',
+           'notificationsEnabled', 'updatedAt'
+         ])) ||
+        (isPrimaryOwner() &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['verifiedRoleBadge', 'updatedAt']))
+      );
 
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
 
@@ -472,6 +507,44 @@ service cloud.firestore {
                        isValidModerator(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
       allow delete: if isPrimaryOwner() && isValidEmailDocId(emailId);
+    }
+
+    match /upgrade_requests/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isPrimaryOwner());
+      allow list: if isPrimaryOwner();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       !('reviewedByUid' in incoming()) &&
+                       !('reviewNote' in incoming()) &&
+                       incoming().keys().hasAll(['userId', 'userEmail', 'displayName', 'requestedRole', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'displayName', 'avatarDataUrl',
+                         'requestedRole', 'reason', 'portfolioUrl', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUpgradeRequest(incoming());
+
+      allow update: if isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUpgradeRequest(incoming()) && (
+        (isOwner(userId) &&
+         existing().status != 'approved' &&
+         incoming().status == 'pending' &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'displayName', 'userEmail', 'avatarDataUrl', 'requestedRole', 'reason', 'portfolioUrl', 'status', 'updatedAt'
+         ])) ||
+        (isPrimaryOwner() &&
+         incoming().reviewedByUid == request.auth.uid &&
+         incoming().status in ['approved', 'rejected', 'pending'] &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'status', 'reviewNote', 'reviewedByUid', 'updatedAt'
+         ]))
+      );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isPrimaryOwner());
     }
 
     match /contact_messages/{messageId} {

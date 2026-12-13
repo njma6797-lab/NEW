@@ -309,11 +309,48 @@ data class UserProfile(
     val displayName: String = "",
     val email: String = "",
     val photoUrl: String = "",
+    val customAvatarDataUrl: String = "",
+    val bio: String = "",
+    val verifiedRoleBadge: String = "",
     val favoriteCategories: List<String> = emptyList(),
+    val notificationCategories: List<String> = emptyList(),
+    val notificationBreakingOnly: Boolean = false,
+    val notificationSoundEnabled: Boolean = true,
+    val notificationVibrationEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class UpgradeRequest(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val userEmail: String = "",
+    val displayName: String = "",
+    val avatarDataUrl: String = "",
+    val requestedRole: String = "reporter",
+    val reason: String = "",
+    val portfolioUrl: String = "",
+    val status: String = "pending",
+    val reviewNote: String = "",
+    val reviewedByUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun roleLabel(isEnglish: Boolean): String = when (requestedRole.lowercase()) {
+        "editor" -> if (isEnglish) "News Editor" else "محرر أخبار"
+        "moderator" -> if (isEnglish) "Moderator" else "مشرف"
+        else -> if (isEnglish) "Field Reporter" else "مراسل صحفي"
+    }
+
+    fun statusLabel(isEnglish: Boolean): String = when (status.lowercase()) {
+        "approved" -> if (isEnglish) "Approved" else "تمت الموافقة"
+        "rejected" -> if (isEnglish) "Rejected" else "مرفوض"
+        else -> if (isEnglish) "Pending Owner Review" else "قيد مراجعة المالك"
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

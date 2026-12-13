@@ -1,6 +1,5 @@
 package com.example.service
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -8,13 +7,18 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.local.AppLanguage
+import com.example.data.local.PreferencesStore
+import com.example.data.local.UserPreferences
 import com.example.data.model.DEEP_LINK_HOST
+import com.example.util.NewsNotificationHelper
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -31,6 +35,18 @@ class NegmMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
         val newsId = remoteMessage.data["newsId"].orEmpty()
+        val categoryId = remoteMessage.data["categoryId"].orEmpty()
+        val isBreaking = remoteMessage.data["breaking"] == "true" || categoryId == "breaking"
+        val isUpdatePush = remoteMessage.data["topic"] == "app_updates" ||
+            remoteMessage.data["downloadUrl"].orEmpty().isNotBlank()
+
+        val prefs = runCatching {
+            runBlocking { PreferencesStore(applicationContext).preferences.first() }
+        }.getOrDefault(UserPreferences())
+
+        if (!prefs.notificationsEnabled) return
+        if (!isUpdatePush && !prefs.matchesPushPayloadFilter(categoryId, isBreaking)) return
+
         val deepLink = remoteMessage.data["deepLink"]
             ?: if (newsId.isNotBlank()) "$DEEP_LINK_HOST/news/$newsId" else "$DEEP_LINK_HOST/breaking"
 
@@ -43,49 +59,93 @@ class NegmMessagingService : FirebaseMessagingService() {
         val imageUrl = remoteMessage.notification?.imageUrl?.toString()
             ?: remoteMessage.data["imageUrl"].orEmpty()
 
-        showNotification(title = title, body = body, deepLink = deepLink, imageUrl = imageUrl)
+        showNotification(
+            newsId = newsId,
+            title = title,
+            body = body,
+            deepLink = deepLink,
+            imageUrl = imageUrl,
+            prefs = prefs
+        )
     }
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
     }
 
-    private fun showNotification(title: String, body: String, deepLink: String, imageUrl: String) {
-        val channelId = "negm_breaking_channel"
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private fun showNotification(
+        newsId: String,
+        title: String,
+        body: String,
+        deepLink: String,
+        imageUrl: String,
+        prefs: UserPreferences
+    ) {
+        val manager = NewsNotificationHelper.ensureLatestChannel(this)
+        val channelId = NewsNotificationHelper.resolveLatestChannelId(
+            soundEnabled = prefs.notificationSoundEnabled,
+            vibrationEnabled = prefs.notificationVibrationEnabled
+        )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "الأخبار العاجلة - نجم نيوز",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "إشعارات الأخبار العاجلة والتغطيات المباشرة من NEGM NEWS"
-            }
-            manager.createNotificationChannel(channel)
-        }
-
+        val notifId = ((newsId.ifBlank { deepLink }).hashCode() and 0x0FFFFFFF).coerceAtLeast(201)
         val intent = Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse(deepLink)
+            if (newsId.isNotBlank()) {
+                putExtra(NewsNotificationHelper.EXTRA_OPEN_MINI_BUBBLE, newsId)
+            }
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         val pendingIntent = PendingIntent.getActivity(
             this,
-            deepLink.hashCode(),
+            notifId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val isEn = prefs.appLanguage == AppLanguage.EN
         val bitmap = fetchPushBitmap(imageUrl)
         val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setGroup(NewsNotificationHelper.GROUP_KEY_BREAKING)
+            .setSilent(!prefs.notificationSoundEnabled && !prefs.notificationVibrationEnabled)
+            .setPriority(
+                if (!prefs.notificationSoundEnabled && !prefs.notificationVibrationEnabled) {
+                    NotificationCompat.PRIORITY_DEFAULT
+                } else {
+                    NotificationCompat.PRIORITY_HIGH
+                }
+            )
             .setContentIntent(pendingIntent)
+
+        if (newsId.isNotBlank()) {
+            builder
+                .addAction(
+                    0,
+                    if (isEn) "Listen" else "استماع",
+                    NewsNotificationHelper.buildActionPendingIntent(
+                        this, newsId, NewsNotificationHelper.ACTION_LISTEN, notifId * 10 + 1
+                    )
+                )
+                .addAction(
+                    0,
+                    if (isEn) "Save" else "حفظ",
+                    NewsNotificationHelper.buildActionPendingIntent(
+                        this, newsId, NewsNotificationHelper.ACTION_SAVE, notifId * 10 + 2
+                    )
+                )
+                .addAction(
+                    0,
+                    if (isEn) "Share" else "مشاركة",
+                    NewsNotificationHelper.buildActionPendingIntent(
+                        this, newsId, NewsNotificationHelper.ACTION_SHARE, notifId * 10 + 3
+                    )
+                )
+        }
 
         if (bitmap != null) {
             builder.setLargeIcon(bitmap)
@@ -100,7 +160,7 @@ class NegmMessagingService : FirebaseMessagingService() {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
         }
 
-        manager.notify(System.currentTimeMillis().toInt(), builder.build())
+        manager.notify(notifId, builder.build())
     }
 
     private fun fetchPushBitmap(imageUrl: String): Bitmap? {

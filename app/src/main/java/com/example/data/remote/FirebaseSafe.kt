@@ -110,7 +110,6 @@ object FirebaseSafe {
 
     fun getDefaultWebClientId(context: Context): String? =
         resolveString(context, "default_web_client_id", "negm_default_web_client_id")
-            ?: runCatching { context.getString(R.string.negm_default_web_client_id).takeIf { it.isNotBlank() } }.getOrNull()
 
     fun getFirestoreDatabaseId(context: Context): String =
         runCatching { context.getString(R.string.firestore_database_id).takeIf { it.isNotBlank() } }.getOrNull()
@@ -118,20 +117,6 @@ object FirebaseSafe {
             ?: DEFAULT_DB_ID
 
     private fun resolveString(context: Context, vararg resNames: String): String? {
-        // Direct typed R.string fast-paths for fallback keys that are guaranteed compiled
-        for (name in resNames) {
-            val direct = when (name) {
-                "negm_google_app_id" -> runCatching { context.getString(R.string.negm_google_app_id) }.getOrNull()
-                "negm_google_api_key" -> runCatching { context.getString(R.string.negm_google_api_key) }.getOrNull()
-                "negm_project_id" -> runCatching { context.getString(R.string.negm_project_id) }.getOrNull()
-                "negm_gcm_sender_id" -> runCatching { context.getString(R.string.negm_gcm_sender_id) }.getOrNull()
-                "negm_storage_bucket" -> runCatching { context.getString(R.string.negm_storage_bucket) }.getOrNull()
-                "negm_default_web_client_id" -> runCatching { context.getString(R.string.negm_default_web_client_id) }.getOrNull()
-                else -> null
-            }?.trim()
-            if (!direct.isNullOrBlank()) return direct
-        }
-
         val res = context.resources
         val rPkg = runCatching { res.getResourcePackageName(R.string.app_name) }.getOrNull()
         val candidatePackages = listOfNotNull(
