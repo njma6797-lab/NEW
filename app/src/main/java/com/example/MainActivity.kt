@@ -1066,6 +1066,7 @@ fun NegmNewsAppRoot(
                                 isSigningInModal = false
                                 showSignInSheet = false
                                 modalAuthMessage = null
+                                viewModel.ensureAuthSessionSynced()
                                 viewModel.postStatusMessage(if (strings.isEnglish) "Welcome to NEGM NEWS" else "مرحباً بك في NEGM NEWS")
                             },
                             onAuthError = { err ->
@@ -1107,6 +1108,7 @@ fun NegmNewsAppRoot(
                                 isSigningInModal = false
                                 showSignInSheet = false
                                 modalAuthMessage = null
+                                viewModel.ensureAuthSessionSynced()
                                 viewModel.postStatusMessage(if (strings.isEnglish) "Welcome to NEGM NEWS" else "مرحباً بك في NEGM NEWS")
                             },
                             onAuthError = { err ->

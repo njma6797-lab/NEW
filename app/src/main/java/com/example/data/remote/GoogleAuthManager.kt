@@ -256,7 +256,8 @@ object GoogleAuthManager {
         onAuthError: (String) -> Unit
     ) {
         val auth = FirebaseSafe.getAuth(context) ?: run {
-            onAuthError("تعذر تهيئة خدمة تسجيل الدخول السحابية حالياً.")
+            val detail = FirebaseSafe.lastInitError?.let { " ($it)" }.orEmpty()
+            onAuthError("تعذر تهيئة خدمة تسجيل الدخول السحابية حالياً$detail.")
             return
         }
         val cleanEmail = email.trim()
@@ -285,7 +286,8 @@ object GoogleAuthManager {
         onAuthError: (String) -> Unit
     ) {
         val auth = FirebaseSafe.getAuth(context) ?: run {
-            onAuthError("تعذر تهيئة خدمة إنشاء الحساب حالياً.")
+            val detail = FirebaseSafe.lastInitError?.let { " ($it)" }.orEmpty()
+            onAuthError("تعذر تهيئة خدمة إنشاء الحساب حالياً$detail.")
             return
         }
         val cleanEmail = email.trim()

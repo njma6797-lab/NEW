@@ -628,34 +628,45 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
+    fun ensureAuthSessionSynced() {
+        attachAuthListener()
+        val user = FirebaseSafe.getAuth(getApplication())?.currentUser ?: return
+        syncSignedInUserSession(user)
+    }
+
     private fun attachAuthListener() {
+        if (authListener != null) return
         val auth = FirebaseSafe.getAuth(getApplication()) ?: return
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
             if (user == null) {
                 _session.value = null
             } else {
-                viewModelScope.launch {
-                    val verification = newsRepository.verifyServerAdminRole(user)
-                    _session.value = AuthUserSession(
-                        uid = user.uid,
-                        email = user.email.orEmpty(),
-                        displayName = user.displayName ?: "قارئ نجم نيوز",
-                        photoUrl = user.photoUrl?.toString().orEmpty(),
-                        isEmailVerified = user.isEmailVerified,
-                        isAdminVerified = verification.isAdmin,
-                        isPrimaryOwner = verification.isPrimaryOwner,
-                        staffRole = verification.staffRole
-                    )
-                    userRepository.syncUserProfileOnSignIn(
-                        user,
-                        preferences.value.favoriteCategories.toList()
-                    )
-                }
+                syncSignedInUserSession(user)
             }
         }
         authListener = listener
         auth.addAuthStateListener(listener)
+    }
+
+    private fun syncSignedInUserSession(user: com.google.firebase.auth.FirebaseUser) {
+        viewModelScope.launch {
+            val verification = newsRepository.verifyServerAdminRole(user)
+            _session.value = AuthUserSession(
+                uid = user.uid,
+                email = user.email.orEmpty(),
+                displayName = user.displayName ?: "قارئ نجم نيوز",
+                photoUrl = user.photoUrl?.toString().orEmpty(),
+                isEmailVerified = user.isEmailVerified,
+                isAdminVerified = verification.isAdmin,
+                isPrimaryOwner = verification.isPrimaryOwner,
+                staffRole = verification.staffRole
+            )
+            userRepository.syncUserProfileOnSignIn(
+                user,
+                preferences.value.favoriteCategories.toList()
+            )
+        }
     }
 
     fun refreshNewsFeed(notifyOnDone: Boolean = false) {

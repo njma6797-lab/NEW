@@ -64,6 +64,7 @@ import com.example.ui.components.NegmEditorialDrawerSheet
 import com.example.ui.components.NegmFloatingNotificationBubble
 import com.example.ui.components.NegmTopAppBar
 import com.example.ui.components.NewsHeroCard
+import com.example.ui.components.NewsListCard
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AdminNewsEditorScreen
@@ -2226,5 +2227,41 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("breaking_badge_pulsing", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_tts_btn").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `news list card exposes copy link and formatted snippet quick-share buttons`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(context.getString(R.string.google_app_id).isNotBlank())
+        assertTrue(context.getString(R.string.google_api_key).isNotBlank())
+        assertTrue(context.getString(R.string.project_id).isNotBlank())
+        assertTrue(context.getString(R.string.default_web_client_id).isNotBlank())
+
+        val item = NewsArticle(
+            id = "list_brk_1",
+            title = "خبر اقتصادي عاجل للبطاقة",
+            summary = "ملخص تفصيلي جاهز للمشاركة السريعة",
+            categoryId = "economy",
+            categoryName = "الاقتصاد والأسواق",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        var copiedLink = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NewsListCard(
+                    article = item,
+                    isBookmarked = false,
+                    onClick = {},
+                    onBookmarkClick = {},
+                    onShareClick = {},
+                    onCopyLinkClick = { copiedLink = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("list_copy_link_btn_${item.id}").assertIsDisplayed().performClick()
+        assertTrue(copiedLink)
+        composeTestRule.onNodeWithTag("list_snippet_btn_${item.id}").assertIsDisplayed().performClick()
     }
 }

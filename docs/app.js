@@ -1256,6 +1256,16 @@ function renderArticleCardHtml(art) {
           <h3 class="card-title">${escapeHtml(art.title)}</h3>
         </a>
         <p class="card-summary">${escapeHtml(art.summary || (art.content || "").slice(0, 120))}</p>
+        <div class="news-card-quick-share">
+          <button class="news-card-quick-btn copy-link" data-copy-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Copy story link" : "نسخ رابط الخبر مباشرة"}">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span>${state.lang === "en" ? "Copy Link" : "نسخ الرابط"}</span>
+          </button>
+          <button class="news-card-quick-btn share-snippet" data-snippet-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Copy or share formatted snippet" : "مشاركة أو نسخ مقتطف منسق"}">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>${state.lang === "en" ? "Share Snippet" : "مقتطف منسق"}</span>
+          </button>
+        </div>
         <div class="card-footer">
           <span class="journalist-mini">${escapeHtml(art.sourceName || "نجم نيوز")}</span>
           <div class="card-actions">
@@ -1586,6 +1596,16 @@ function renderVideoBulletins() {
             <h3 class="card-title">${escapeHtml(v.title)}</h3>
           </a>
           <p class="card-summary video-card-desc">${escapeHtml(descText)}</p>
+          <div class="news-card-quick-share">
+            <button class="news-card-quick-btn copy-link" data-copy-video-id="${escapeHtml(v.videoId)}" type="button" title="${state.lang === "en" ? "Copy video link" : "نسخ رابط الفيديو مباشرة"}">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <span>${state.lang === "en" ? "Copy Link" : "نسخ الرابط"}</span>
+            </button>
+            <button class="news-card-quick-btn share-snippet" data-snippet-video-id="${escapeHtml(v.videoId)}" type="button" title="${state.lang === "en" ? "Copy or share formatted snippet" : "مشاركة أو نسخ مقتطف منسق"}">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>${state.lang === "en" ? "Share Snippet" : "مقتطف منسق"}</span>
+            </button>
+          </div>
           <div class="card-footer">
             ${ownerPubHtml}
             <div class="card-actions">
@@ -3437,6 +3457,66 @@ async function buildShareImageFile(imageUrl, filename = "negm-share.jpg") {
   }
 }
 
+function buildFormattedNewsSnippet(art) {
+  if (!art) return "";
+  const shareUrl = buildArticleUrl(art.id);
+  const catLabel = getCategoryLabel(art.categoryId, art.categoryName);
+  const source = art.sourceName || (state.lang === "en" ? "NEGM NEWS" : "نجم نيوز");
+  const desc = buildFullShareDescription(art, 260);
+  const prefix = art.breaking
+    ? (state.lang === "en" ? "🚨 BREAKING" : "🚨 عاجل")
+    : `📰 ${catLabel}`;
+  const lines = [`${prefix} | ${art.title}`];
+  if (desc && desc !== art.title) {
+    lines.push(desc);
+  }
+  lines.push(
+    state.lang === "en"
+      ? `📡 ${source} • NEGM NEWS\n🔗 ${shareUrl}`
+      : `📡 ${source} • نجم نيوز\n🔗 ${shareUrl}`
+  );
+  return lines.join("\n\n");
+}
+
+function buildFormattedVideoSnippet(v) {
+  if (!v) return "";
+  const vidUrl = buildVideoUrl(v.videoId);
+  const desc = (v.description || "").trim();
+  const lines = [`🎬 ${v.channelName || "NEGM NEWS"} | ${v.title}`];
+  if (desc) lines.push(desc.slice(0, 240));
+  lines.push(`🔗 ${vidUrl}`);
+  return lines.join("\n\n");
+}
+
+function flashNewsCardQuickBtn(btn, doneText) {
+  if (!btn || !btn.classList?.contains("news-card-quick-btn")) return;
+  const label = btn.querySelector("span");
+  if (!label) return;
+  if (!btn.dataset.origLabel) btn.dataset.origLabel = label.textContent || "";
+  btn.classList.add("copied");
+  label.textContent = doneText;
+  clearTimeout(btn._copyResetTimer);
+  btn._copyResetTimer = setTimeout(() => {
+    btn.classList.remove("copied");
+    label.textContent = btn.dataset.origLabel || label.textContent;
+  }, 1600);
+}
+
+async function shareFormattedSnippetPayload({ title, snippet, url, btn }) {
+  if (!snippet) return;
+  await copyTextWithFeedback(
+    snippet,
+    "تم نسخ المقتطف المنسق والرابط جاهزاً للمشاركة.",
+    "Formatted snippet & link copied."
+  );
+  flashNewsCardQuickBtn(btn, state.lang === "en" ? "✓ Copied" : "✓ تم النسخ");
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text: snippet, url });
+    } catch (_) {}
+  }
+}
+
 async function shareArticlePayload(art) {
   if (!art) return;
   const shareUrl = buildArticleUrl(art.id);
@@ -4046,7 +4126,27 @@ function initEvents() {
       e.preventDefault();
       e.stopPropagation();
       const id = copyNewsBtn.getAttribute("data-copy-news-id");
-      if (id) copyTextWithFeedback(buildArticleUrl(id), "تم نسخ رابط الخبر.", "Article link copied.");
+      if (id) {
+        copyTextWithFeedback(buildArticleUrl(id), "تم نسخ رابط الخبر.", "Article link copied.");
+        flashNewsCardQuickBtn(copyNewsBtn, state.lang === "en" ? "✓ Copied" : "✓ تم النسخ");
+      }
+      return;
+    }
+
+    const snippetNewsBtn = e.target.closest("[data-snippet-news-id]");
+    if (snippetNewsBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = snippetNewsBtn.getAttribute("data-snippet-news-id");
+      const art = id ? findArticleById(id) : null;
+      if (art) {
+        shareFormattedSnippetPayload({
+          title: art.title,
+          snippet: buildFormattedNewsSnippet(art),
+          url: buildArticleUrl(art.id),
+          btn: snippetNewsBtn
+        });
+      }
       return;
     }
 
@@ -4055,7 +4155,27 @@ function initEvents() {
       e.preventDefault();
       e.stopPropagation();
       const vid = copyVidBtn.getAttribute("data-copy-video-id");
-      if (vid) copyTextWithFeedback(buildVideoUrl(vid), "تم نسخ رابط الفيديو.", "Video link copied.");
+      if (vid) {
+        copyTextWithFeedback(buildVideoUrl(vid), "تم نسخ رابط الفيديو.", "Video link copied.");
+        flashNewsCardQuickBtn(copyVidBtn, state.lang === "en" ? "✓ Copied" : "✓ تم النسخ");
+      }
+      return;
+    }
+
+    const snippetVidBtn = e.target.closest("[data-snippet-video-id]");
+    if (snippetVidBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const vid = snippetVidBtn.getAttribute("data-snippet-video-id");
+      const v = state.videoBulletins.find((item) => item.videoId === vid);
+      if (v) {
+        shareFormattedSnippetPayload({
+          title: v.title,
+          snippet: buildFormattedVideoSnippet(v),
+          url: buildVideoUrl(v.videoId),
+          btn: snippetVidBtn
+        });
+      }
       return;
     }
 

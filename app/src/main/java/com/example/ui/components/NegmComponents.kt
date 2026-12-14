@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
@@ -1644,25 +1645,54 @@ fun NewsListCard(
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val localCtx = androidx.compose.ui.platform.LocalContext.current
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (onCopyLinkClick != null) {
                         IconButton(
                             onClick = onCopyLinkClick,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(40.dp)
                                 .testTag("list_copy_link_btn_${article.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = strings.copyLink,
                                 tint = NegmCyanAccent,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                     IconButton(
+                        onClick = {
+                            val snippet = com.example.util.ShareHelper.buildArticleShareText(
+                                article = article,
+                                isEnglish = lang == com.example.data.local.AppLanguage.EN
+                            )
+                            com.example.util.ShareHelper.copyPlainText(localCtx, article.title, snippet)
+                            android.widget.Toast.makeText(
+                                localCtx,
+                                if (lang == com.example.data.local.AppLanguage.EN) {
+                                    "Formatted snippet & link copied"
+                                } else {
+                                    "تم نسخ المقتطف المنسق ورابط الخبر"
+                                },
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("list_snippet_btn_${article.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Description,
+                            contentDescription = if (lang == com.example.data.local.AppLanguage.EN) "Copy formatted snippet" else "نسخ مقتطف منسق",
+                            tint = NegmGoldAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = onBookmarkClick,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -1673,7 +1703,7 @@ fun NewsListCard(
                     }
                     IconButton(
                         onClick = onShareClick,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Share,
