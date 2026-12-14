@@ -50,6 +50,7 @@ import com.example.util.PosterStylePreset
 import com.example.util.ProcessedWatermarkResult
 import com.example.util.ReelVideoEncoder
 import com.example.util.ShareHelper
+import com.example.widget.NegmLiveNewsWidgetProvider
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
@@ -394,6 +395,7 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             publishedNews.collect { list ->
                 if (list.isEmpty()) return@collect
+                NegmLiveNewsWidgetProvider.updateAllWidgets(getApplication())
 
                 if (_floatingBubbleState.value.article == null) {
                     val topStory = list.firstOrNull { it.breaking || it.pinned } ?: list.first()
@@ -573,6 +575,7 @@ class NegmMainViewModel @JvmOverloads constructor(
         val res = newsRepository.refreshLiveWireNews(lang)
         res.onSuccess { count ->
             preferencesStore.setLastSyncEpochMs(System.currentTimeMillis())
+            NegmLiveNewsWidgetProvider.updateAllWidgets(getApplication())
             if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
                 val unseen = newsRepository.getRecentPublishedArticlesOnce(lang, limit = 25)
                     .filter { !prefs.hasAlreadyNotified(it.id) && prefs.matchesNotificationFilter(it) }

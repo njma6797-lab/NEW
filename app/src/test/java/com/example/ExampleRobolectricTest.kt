@@ -91,6 +91,7 @@ import com.example.util.PosterAspectMode
 import com.example.util.PosterStylePreset
 import com.example.util.ReelVideoEncoder
 import com.example.util.ShareHelper
+import com.example.widget.NegmLiveNewsWidgetProvider
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuthException
@@ -2232,10 +2233,8 @@ class ExampleRobolectricTest {
     @Test
     fun `news list card exposes copy link and formatted snippet quick-share buttons`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertTrue(context.getString(R.string.google_app_id).isNotBlank())
-        assertTrue(context.getString(R.string.google_api_key).isNotBlank())
-        assertTrue(context.getString(R.string.project_id).isNotBlank())
-        assertTrue(context.getString(R.string.default_web_client_id).isNotBlank())
+        assertTrue(FirebaseSafe.isAvailable(context))
+        assertFalse(FirebaseSafe.getDefaultWebClientId(context).isNullOrBlank())
 
         val item = NewsArticle(
             id = "list_brk_1",
@@ -2263,5 +2262,68 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("list_copy_link_btn_${item.id}").assertIsDisplayed().performClick()
         assertTrue(copiedLink)
         composeTestRule.onNodeWithTag("list_snippet_btn_${item.id}").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("breaking_badge_compact_pulsing", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `live news home widget and firebase fallback resources initialize cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(FirebaseSafe.isAvailable(context))
+        assertNotNull(FirebaseSafe.ensureFirebaseApp(context))
+        assertFalse(FirebaseSafe.getDefaultWebClientId(context).isNullOrBlank())
+
+        // Verify fallback XML strings exist so CI builds without google-services.json still work
+        assertTrue(context.getString(R.string.negm_project_id).isNotBlank())
+        assertTrue(context.getString(R.string.negm_google_app_id).isNotBlank())
+        assertTrue(context.getString(R.string.negm_google_api_key).isNotBlank())
+        assertTrue(context.getString(R.string.negm_default_web_client_id).isNotBlank())
+
+        // Verify widget deep links and updateAllWidgets run cleanly
+        assertEquals(NegmRoutes.BREAKING, NegmRoutes.resolveDeepLinkRoute(Uri.parse("negmnews://breaking")))
+        assertEquals(NegmRoutes.newsDetail("brk_42"), NegmRoutes.resolveDeepLinkRoute(Uri.parse("negmnews://news/brk_42")))
+        NegmLiveNewsWidgetProvider.updateAllWidgets(context)
+
+        var drawerPinnedClicked = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NegmEditorialDrawerSheet(
+                    currentRoute = NegmRoutes.HOME,
+                    session = null,
+                    categories = DefaultCategories.canonical,
+                    articleCountsByCategory = emptyMap(),
+                    todayCount = 5,
+                    onNavigateRoute = {},
+                    onOpenAccount = {},
+                    onPinLiveWidget = { drawerPinnedClicked = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_pin_widget_item").assertIsDisplayed().performClick()
+        assertTrue(drawerPinnedClicked)
+    }
+
+    @Test
+    fun `settings screen shows live news widget pin button`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                SettingsScreen(
+                    session = null,
+                    preferences = UserPreferences(),
+                    categories = DefaultCategories.canonical,
+                    isFirebaseConfigured = true,
+                    onToggleDarkTheme = {},
+                    onSelectFontScale = {},
+                    onToggleNotifications = {},
+                    onToggleFavoriteCategory = {},
+                    onSignOut = {},
+                    onAuthFeedback = {},
+                    onNavigate = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_pin_widget_btn"))
+        composeTestRule.onNodeWithTag("settings_pin_widget_btn").assertIsDisplayed().performClick()
     }
 }

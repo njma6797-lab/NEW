@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -150,6 +151,7 @@ import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 import com.example.util.ShareHelper
+import com.example.widget.NegmLiveNewsWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1459,8 +1461,6 @@ fun SettingsScreen(
                             )
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1474,6 +1474,83 @@ fun SettingsScreen(
                                 text = if (lang == AppLanguage.EN) strings.englishOptionLabel else strings.arabicOptionLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = NegmCrimson
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3B. Home Screen Live Broadcast Clock & Breaking Ticker Widget
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Widgets, contentDescription = null, tint = NegmCrimson)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (strings.isEnglish)
+                                        "Home Screen Live News & Clock Widget"
+                                    else
+                                        "أيقونة البث الإخباري المباشر على الخلفية (Widget)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (strings.isEnglish)
+                                        "Displays a live clock, latest breaking headline, and scrolling urgent ticker directly on your wallpaper."
+                                    else
+                                        "تعرض الساعة مع آخر خبر عاجل وشريط أخبار متحرك مباشرة على خلفية الهاتف مثل أيقونة الساعة.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                NegmLiveNewsWidgetProvider.updateAllWidgets(context)
+                                val pinned = NegmLiveNewsWidgetProvider.requestPinLiveNewsWidget(context)
+                                onAuthFeedback(
+                                    if (pinned) {
+                                        if (strings.isEnglish)
+                                            "Confirm adding the NEGM NEWS live widget to your home screen."
+                                        else
+                                            "أكّد إضافة أيقونة البث الإخباري المباشر إلى الشاشة الرئيسية."
+                                    } else {
+                                        if (strings.isEnglish)
+                                            "Long-press your home screen -> Widgets -> choose NEGM NEWS to place the live clock & ticker widget."
+                                        else
+                                            "اضغط مطولاً على خلفية الشاشة الرئيسية -> الأدوات (Widgets) -> اختر NEGM NEWS لإضافة أيقونة البث المباشر والساعة."
+                                    }
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_pin_widget_btn")
+                        ) {
+                            Icon(Icons.Default.Widgets, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (strings.isEnglish)
+                                    "Add Live News Widget to Home Screen"
+                                else
+                                    "إضافة أيقونة البث المباشر للشاشة الرئيسية",
+                                color = NegmWhite,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

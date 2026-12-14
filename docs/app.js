@@ -1227,6 +1227,8 @@ function renderArticleCardHtml(art) {
   const isSaved = state.bookmarksMap.has(safeDocId(art.id));
   const hasPhoto = Boolean(art.imageUrl && art.imageUrl.trim());
   const articleHref = buildArticleUrl(art.id);
+  const ageMs = Math.max(0, Date.now() - (Number(art.publishedMs) || 0));
+  const isUrgentGridItem = Boolean(art.breaking || (art.pinned && ageMs < 6 * 3600 * 1000));
   const mediaHtml = hasPhoto
     ? `<img class="cover" loading="lazy" src="${escapeHtml(art.imageUrl)}" alt="${escapeHtml(art.title)}" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" />
        <div class="card-typo-fallback hidden">
@@ -1239,7 +1241,7 @@ function renderArticleCardHtml(art) {
        </div>`;
 
   return `
-    <article class="news-card">
+    <article class="news-card${isUrgentGridItem ? " is-breaking" : ""}">
       <a class="card-media" href="${escapeHtml(articleHref)}" data-open-id="${escapeHtml(art.id)}">
         ${mediaHtml}
         <img class="img-watermark-badge" src="./assets/logo.png" alt="NEGM NEWS" />
@@ -1247,7 +1249,7 @@ function renderArticleCardHtml(art) {
       <div class="card-body">
         <div class="card-top-row">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            ${art.breaking ? `<span class="breaking-pill sm"><span class="pulse-dot white"></span><span>${state.lang === "en" ? "LIVE" : "عاجل"}</span></span>` : ""}
+            ${isUrgentGridItem ? `<span class="breaking-pill sm urgent-glow"><span class="pulse-dot white"></span><span>${state.lang === "en" ? "BREAKING" : "عاجل"}</span></span>` : ""}
             <a class="cat-badge" href="${escapeHtml(buildCategoryUrl(art.categoryId))}" data-cat="${escapeHtml(art.categoryId)}">${escapeHtml(getCategoryLabel(art.categoryId, art.categoryName))}</a>
           </div>
           <span class="card-time">${formatTimeAgo(art.publishedMs)}</span>

@@ -108,6 +108,7 @@ import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.NegmMainViewModel
 import com.example.util.NewsNotificationHelper
 import com.example.util.ShareHelper
+import com.example.widget.NegmLiveNewsWidgetProvider
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -448,7 +449,25 @@ fun NegmNewsAppRoot(
                 onDecreaseFontScale = { viewModel.stepFontScale(-1) },
                 onIncreaseFontScale = { viewModel.stepFontScale(1) },
                 canDecreaseFontScale = preferences.fontScale.ordinal > 0,
-                canIncreaseFontScale = preferences.fontScale.ordinal < FontScaleOption.entries.lastIndex
+                canIncreaseFontScale = preferences.fontScale.ordinal < FontScaleOption.entries.lastIndex,
+                onPinLiveWidget = {
+                    scope.launch { drawerState.close() }
+                    NegmLiveNewsWidgetProvider.updateAllWidgets(context)
+                    val pinned = NegmLiveNewsWidgetProvider.requestPinLiveNewsWidget(context)
+                    viewModel.postStatusMessage(
+                        if (pinned) {
+                            if (strings.isEnglish)
+                                "Confirm adding the NEGM NEWS live widget to your home screen."
+                            else
+                                "أكّد إضافة أيقونة البث الإخباري المباشر إلى الشاشة الرئيسية."
+                        } else {
+                            if (strings.isEnglish)
+                                "Long-press your home screen -> Widgets -> select NEGM NEWS live widget."
+                            else
+                                "اضغط مطولاً على خلفية الهاتف -> الأدوات (Widgets) -> اختر أيقونة NEGM NEWS."
+                        }
+                    )
+                }
             )
         }
     ) {

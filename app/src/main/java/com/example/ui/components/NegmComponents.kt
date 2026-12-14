@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
@@ -1540,7 +1541,7 @@ fun NewsListCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (article.breaking) {
+                        if (article.breaking || article.pinned) {
                             PulsingBreakingBadge(label = strings.breakingLabel, compact = true)
                         } else {
                             Box(
@@ -2039,7 +2040,8 @@ fun NegmEditorialDrawerSheet(
     onDecreaseFontScale: (() -> Unit)? = null,
     onIncreaseFontScale: (() -> Unit)? = null,
     canDecreaseFontScale: Boolean = true,
-    canIncreaseFontScale: Boolean = true
+    canIncreaseFontScale: Boolean = true,
+    onPinLiveWidget: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -2320,6 +2322,39 @@ fun NegmEditorialDrawerSheet(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+
+            if (onPinLiveWidget != null) {
+                Surface(
+                    color = NegmCrimson.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onPinLiveWidget)
+                        .testTag("drawer_pin_widget_item")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.Widgets, contentDescription = null, tint = NegmCrimson)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isEnglish) "Home Screen Live Widget" else "أيقونة البث المباشر على الشاشة",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NegmCrimson
+                            )
+                            Text(
+                                text = if (strings.isEnglish) "Live clock + latest breaking ticker" else "ساعة حية + آخر خبر + شريط عاجل",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

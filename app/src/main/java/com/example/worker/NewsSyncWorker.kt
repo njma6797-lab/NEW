@@ -23,6 +23,7 @@ import androidx.work.WorkerParameters
 import com.example.data.local.PreferencesStore
 import com.example.data.repository.NewsRepository
 import com.example.util.NewsNotificationHelper
+import com.example.widget.NegmLiveNewsWidgetProvider
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +40,7 @@ class NewsSyncWorker(
             val wireResult = repository.refreshLiveWireNews(prefs.appLanguage)
             if (wireResult.isSuccess) {
                 prefsStore.setLastSyncEpochMs(System.currentTimeMillis())
+                NegmLiveNewsWidgetProvider.updateAllWidgets(applicationContext)
                 if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(applicationContext)) {
                     val candidates = repository.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 30)
                         .filter { !prefs.hasAlreadyNotified(it.id) && prefs.matchesNotificationFilter(it) }

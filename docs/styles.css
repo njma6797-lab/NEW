@@ -969,30 +969,47 @@ html[data-theme="light"] .news-card .cat-badge {
 }
 
 .breaking-pill {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: linear-gradient(135deg, #d91434, #9c0a22);
+  background: linear-gradient(135deg, #e11d48, #9c0a22);
   color: #fff;
   padding: 3px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.38);
   font-size: 0.74rem;
   font-weight: 900;
   letter-spacing: 0.2px;
-  box-shadow: 0 0 0 0 rgba(200, 16, 46, 0.7), 0 4px 14px rgba(200, 16, 46, 0.45);
-  animation: breakingBadgeGlow 1.9s ease-in-out infinite;
+  box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.75), 0 4px 16px rgba(200, 16, 46, 0.5);
+  animation: breakingBadgeGlow 1.8s ease-in-out infinite;
 }
 
 .breaking-pill.sm {
-  padding: 2px 8px;
-  font-size: 0.68rem;
+  padding: 2px 9px;
+  font-size: 0.69rem;
   gap: 5px;
+}
+
+.breaking-pill.urgent-glow {
+  border-color: rgba(254, 215, 170, 0.72);
+  animation: breakingUrgentGlow 1.55s ease-in-out infinite;
+}
+
+.breaking-pill.urgent-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.38) 50%, transparent 80%);
+  transform: translateX(-120%);
+  animation: breakingBadgeShimmer 2.6s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .pulse-dot.white {
   background: #ffffff;
-  box-shadow: 0 0 6px #ffffff;
+  box-shadow: 0 0 8px #ffffff;
 }
 
 @keyframes breakingBadgeGlow {
@@ -1001,6 +1018,26 @@ html[data-theme="light"] .news-card .cat-badge {
   }
   50% {
     box-shadow: 0 0 0 8px rgba(217, 20, 52, 0), 0 0 22px rgba(255, 90, 110, 0.78);
+  }
+}
+
+@keyframes breakingUrgentGlow {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.8), 0 0 12px rgba(245, 158, 11, 0.35);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 7px rgba(225, 29, 72, 0), 0 0 20px rgba(255, 86, 112, 0.88);
+  }
+}
+
+@keyframes breakingBadgeShimmer {
+  0%, 55% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
   }
 }
 
@@ -1195,6 +1232,11 @@ html[data-theme="light"] .news-card .cat-badge {
   flex-direction: column;
   transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   box-shadow: var(--shadow);
+}
+
+.news-card.is-breaking {
+  border-color: rgba(225, 29, 72, 0.48);
+  box-shadow: 0 10px 24px rgba(200, 16, 46, 0.15), var(--shadow);
 }
 
 .news-card:hover {

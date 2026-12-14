@@ -46,17 +46,12 @@ object FirebaseSafe {
                     return autoInitApp
                 }
 
-                // Explicit FirebaseOptions initialization from compile-time R.string first, then dynamic lookup
-                val appId = directString(appCtx, R.string.google_app_id)
-                    ?: resolveString(appCtx, "google_app_id", "negm_google_app_id")
-                val apiKey = directString(appCtx, R.string.google_api_key)
-                    ?: resolveString(appCtx, "google_api_key", "negm_google_api_key")
-                val projectId = directString(appCtx, R.string.project_id)
-                    ?: resolveString(appCtx, "project_id", "negm_project_id")
-                val gcmSenderId = directString(appCtx, R.string.gcm_defaultSenderId)
-                    ?: resolveString(appCtx, "gcm_defaultSenderId", "negm_gcm_sender_id")
-                val storageBucket = directString(appCtx, R.string.google_storage_bucket)
-                    ?: resolveString(appCtx, "google_storage_bucket", "negm_storage_bucket")
+                // Explicit FirebaseOptions initialization from google-services or bundled negm_* fallback XML
+                val appId = resolveString(appCtx, "google_app_id", "negm_google_app_id")
+                val apiKey = resolveString(appCtx, "google_api_key", "negm_google_api_key")
+                val projectId = resolveString(appCtx, "project_id", "negm_project_id")
+                val gcmSenderId = resolveString(appCtx, "gcm_defaultSenderId", "negm_gcm_sender_id")
+                val storageBucket = resolveString(appCtx, "google_storage_bucket", "negm_storage_bucket")
 
                 if (!appId.isNullOrBlank() && !apiKey.isNullOrBlank() && !projectId.isNullOrBlank()) {
                     val builder = FirebaseOptions.Builder()
@@ -143,8 +138,7 @@ object FirebaseSafe {
     }
 
     fun getDefaultWebClientId(context: Context): String? =
-        directString(context, R.string.default_web_client_id)
-            ?: resolveString(context, "default_web_client_id", "negm_default_web_client_id")
+        resolveString(context, "default_web_client_id", "negm_default_web_client_id")
 
     fun getFirestoreDatabaseId(context: Context): String =
         directString(context, R.string.firestore_database_id)
