@@ -20,24 +20,30 @@ object FirebaseSafe {
         private set
 
     fun ensureFirebaseApp(context: Context): FirebaseApp? {
-        val appCtx = context.applicationContext
+        val appCtx = context.applicationContext ?: context
         return try {
             FirebaseApp.getApps(appCtx).firstOrNull()?.also {
                 lastInitError = null
                 return it
             }
 
-            FirebaseApp.initializeApp(appCtx)?.also {
+            // Try standard Firebase auto-config first if google-services resources exist
+            runCatching { FirebaseApp.initializeApp(appCtx) }.getOrNull()?.also {
                 lastInitError = null
                 return it
             }
 
-            // Fallback to generated google-services strings or bundled firebase_applet_config strings
+            // Explicit FirebaseOptions initialization from google-services or bundled fallback resources
             val appId = resolveString(appCtx, "google_app_id", "negm_google_app_id")
+                ?: directString(appCtx, R.string.negm_google_app_id)
             val apiKey = resolveString(appCtx, "google_api_key", "negm_google_api_key")
+                ?: directString(appCtx, R.string.negm_google_api_key)
             val projectId = resolveString(appCtx, "project_id", "negm_project_id")
+                ?: directString(appCtx, R.string.negm_project_id)
             val gcmSenderId = resolveString(appCtx, "gcm_defaultSenderId", "negm_gcm_sender_id")
+                ?: directString(appCtx, R.string.negm_gcm_sender_id)
             val storageBucket = resolveString(appCtx, "google_storage_bucket", "negm_storage_bucket")
+                ?: directString(appCtx, R.string.negm_storage_bucket)
 
             if (!appId.isNullOrBlank() && !apiKey.isNullOrBlank() && !projectId.isNullOrBlank()) {
                 val builder = FirebaseOptions.Builder()
@@ -54,13 +60,13 @@ object FirebaseSafe {
                     lastInitError = null
                 }
             } else {
-                lastInitError = "موارد Firebase غير مكتملة داخل الحزمة (appId=${!appId.isNullOrBlank()})."
-                Log.w(TAG, lastInitError!!)
+                lastInitError = "مفاتيح الاتصال السحابي غير مكتملة داخل هذه النسخة من التطبيق."
+                Log.w(TAG, "Incomplete Firebase options: appId=${!appId.isNullOrBlank()}, apiKey=${!apiKey.isNullOrBlank()}, projectId=${!projectId.isNullOrBlank()}")
                 null
             }
         } catch (t: Throwable) {
-            lastInitError = t.localizedMessage ?: t::class.java.simpleName
-            Log.w(TAG, "Firebase initialization fallback error: $lastInitError", t)
+            lastInitError = "تعذّر تهيئة الاتصال السحابي حالياً، يُرجى إعادة المحاولة."
+            Log.w(TAG, "Firebase initialization fallback error: ${t.localizedMessage}", t)
             null
         }
     }
@@ -110,11 +116,15 @@ object FirebaseSafe {
 
     fun getDefaultWebClientId(context: Context): String? =
         resolveString(context, "default_web_client_id", "negm_default_web_client_id")
+            ?: directString(context, R.string.negm_default_web_client_id)
 
     fun getFirestoreDatabaseId(context: Context): String =
-        runCatching { context.getString(R.string.firestore_database_id).takeIf { it.isNotBlank() } }.getOrNull()
+        directString(context, R.string.firestore_database_id)
             ?: resolveString(context, "firestore_database_id")
             ?: DEFAULT_DB_ID
+
+    private fun directString(context: Context, resId: Int): String? =
+        runCatching { context.getString(resId).trim().takeIf { it.isNotBlank() } }.getOrNull()
 
     private fun resolveString(context: Context, vararg resNames: String): String? {
         val res = context.resources

@@ -1,9 +1,11 @@
 package com.example.data.remote
 
+import android.content.Context
 import android.util.Log
 import com.example.data.local.AppLanguage
 import com.example.data.model.NewsArticle
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -19,6 +21,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
+enum class AiAnalysisMode {
+    INSTANT,
+    DEEP
+}
+
 sealed interface NegmAiUiState {
     data object Idle : NegmAiUiState
     data object Loading : NegmAiUiState
@@ -27,13 +34,15 @@ sealed interface NegmAiUiState {
     data class Error(val message: String) : NegmAiUiState
 }
 
-class NegmAiRepository {
+class NegmAiRepository(context: Context) {
+    private val appContext: Context = context.applicationContext ?: context
 
     companion object {
         private const val TAG = "NegmAiRepository"
         private const val PRIMARY_MODEL = "gemini-4-hydrogen"
         private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
-        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val PRIMARY_TIMEOUT_MS = 28_000L
+        private const val DEEP_TIMEOUT_MS = 45_000L
         private const val FALLBACK_TIMEOUT_MS = 35_000L
 
         private val TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|503|504)\\b")
@@ -51,38 +60,43 @@ class NegmAiRepository {
         )
     }
 
-    private fun buildSystemInstruction() = content {
+    private fun buildSystemInstruction(mode: AiAnalysisMode) = content {
+        val depthHint = if (mode == AiAnalysisMode.DEEP) {
+            "Provide deep multi-dimensional editorial analysis: Executive Summary, Strategic & Economic Implications, Regional/Global Context, and Key Scenarios to Watch Next."
+        } else {
+            "Deliver a sharp, high-clarity newsroom briefing: Executive Summary, Key Verified Facts, and Why It Matters Now."
+        }
         text(
             """
-            You are the NEGM NEWS (نجم نيوز) Editorial Intelligence Desk.
-            - Respond clearly, factually, and concisely in the user's language (Arabic by default for Arabic prompts; English for English prompts).
-            - When an article context is provided, anchor every point to its verified facts, source attribution, and practical impact for readers.
-            - Never invent facts, never claim to be a chatbot, and never add generic disclaimers.
-            - Structure analytical answers with clean headings or concise bullet points so readers can scan quickly.
+            You are the Senior Editorial Intelligence Desk of NEGM NEWS (نجم نيوز) — an authoritative Arab & international news network.
+            - Language: Write in crisp, eloquent journalistic Modern Standard Arabic for Arabic prompts (and polished editorial English for English prompts). Avoid awkward literal translations.
+            - Grounding: When an article or headline digest is attached, anchor every point strictly to its facts, named sources, dates, and real-world impact for readers. Never fabricate quotes, numbers, or events.
+            - Formatting: Use clear visual headings and concise bullet points (•) so readers can scan rapidly on mobile.
+            - Style: $depthHint
+            - Identity: Never refer to yourself as a chatbot or AI model, and never add generic disclaimers.
             """.trimIndent()
         )
     }
 
-    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
-        Firebase.ai.generativeModel(
+    private fun ensureFirebaseAppOrNull(): FirebaseApp? =
+        FirebaseSafe.ensureFirebaseApp(appContext)
+
+    private fun createModel(
+        app: FirebaseApp,
+        modelName: String,
+        level: ThinkingLevel,
+        mode: AiAnalysisMode
+    ): GenerativeModel =
+        Firebase.ai(app = app).generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
-                maxOutputTokens = 2048
+                maxOutputTokens = if (mode == AiAnalysisMode.DEEP) 4096 else 2048
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
                 }
             },
-            systemInstruction = buildSystemInstruction()
+            systemInstruction = buildSystemInstruction(mode)
         )
-
-    private val primaryModel: GenerativeModel by lazy {
-        // gemini-4-hydrogen supports LOW/MEDIUM/HIGH (MINIMAL returns HTTP 400).
-        createModel(PRIMARY_MODEL, ThinkingLevel.LOW)
-    }
-
-    private val fallbackModel: GenerativeModel by lazy {
-        createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL)
-    }
 
     private fun isTransientFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
@@ -100,14 +114,20 @@ class NegmAiRepository {
     }
 
     private suspend fun <T> runWithFallback(
+        app: FirebaseApp,
+        mode: AiAnalysisMode,
         block: suspend (GenerativeModel, String) -> T
     ): Pair<T, String> {
+        val primaryLevel = if (mode == AiAnalysisMode.DEEP) ThinkingLevel.MEDIUM else ThinkingLevel.LOW
+        val timeoutMs = if (mode == AiAnalysisMode.DEEP) DEEP_TIMEOUT_MS else PRIMARY_TIMEOUT_MS
+        val primary = createModel(app, PRIMARY_MODEL, primaryLevel, mode)
+
         try {
-            val result = withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel, PRIMARY_MODEL) }
+            val result = withTimeout(timeoutMs) { block(primary, PRIMARY_MODEL) }
             return result to PRIMARY_MODEL
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary AI model timed out after ${PRIMARY_TIMEOUT_MS}ms; switching to fallback", e)
+            Log.w(TAG, "Primary AI model timed out after ${timeoutMs}ms; switching to fallback", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -117,7 +137,8 @@ class NegmAiRepository {
             Log.w(TAG, "Primary AI model transient failure; switching to fallback", e)
         }
 
-        val fallbackResult = withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel, FALLBACK_MODEL) }
+        val fallback = createModel(app, FALLBACK_MODEL, ThinkingLevel.MINIMAL, mode)
+        val fallbackResult = withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, FALLBACK_MODEL) }
         return fallbackResult to FALLBACK_MODEL
     }
 
@@ -126,14 +147,30 @@ class NegmAiRepository {
         attachedArticle: NewsArticle? = null,
         headlineDigest: List<NewsArticle> = emptyList(),
         language: AppLanguage = AppLanguage.AR,
+        analysisMode: AiAnalysisMode = AiAnalysisMode.INSTANT,
         onState: (NegmAiUiState) -> Unit
     ) {
         val cleanPrompt = userPrompt.trim()
         if (cleanPrompt.isBlank()) {
             onState(
                 NegmAiUiState.Error(
-                    if (language == AppLanguage.EN) "Enter a question or select a quick prompt first."
-                    else "اكتب سؤالك أو اختر أحد الأوامر السريعة أولاً."
+                    if (language == AppLanguage.EN) "Enter a question or choose a quick editorial prompt first."
+                    else "اكتب سؤالك الصحفي أو اختر أحد التحليلات السريعة أولاً."
+                )
+            )
+            return
+        }
+
+        val fbApp = ensureFirebaseAppOrNull()
+        if (fbApp == null) {
+            val detail = FirebaseSafe.lastInitError?.let { "\n$it" }.orEmpty()
+            onState(
+                NegmAiUiState.Error(
+                    if (language == AppLanguage.EN) {
+                        "Cloud AI service could not be initialized on this device.$detail"
+                    } else {
+                        "تعذّر تهيئة خدمة الذكاء الاصطناعي السحابية على هذا الجهاز.$detail"
+                    }
                 )
             )
             return
@@ -151,25 +188,31 @@ class NegmAiRepository {
                     appendLine("Summary: ${attachedArticle.summary}")
                 }
                 if (attachedArticle.content.isNotBlank()) {
-                    appendLine("Full Details: ${attachedArticle.content.take(4500)}")
+                    appendLine("Full Details: ${attachedArticle.content.take(5000)}")
                 }
                 appendLine("Link: ${attachedArticle.permanentLink()}")
                 appendLine("=== END STORY ===")
                 appendLine()
             } else if (headlineDigest.isNotEmpty()) {
                 appendLine("=== LATEST LIVE HEADLINES ON NEGM NEWS ===")
-                headlineDigest.take(8).forEachIndexed { idx, item ->
-                    appendLine("${idx + 1}. [${item.categoryName}] ${item.title} (${item.sourceName})")
+                headlineDigest.take(10).forEachIndexed { idx, item ->
+                    val breakingTag = if (item.breaking) "[عاجل] " else ""
+                    appendLine("${idx + 1}. $breakingTag[${item.categoryName}] ${item.title} (${item.sourceName})")
+                    if (item.summary.isNotBlank()) {
+                        appendLine("   Summary: ${item.summary.take(180)}")
+                    }
                 }
                 appendLine("=== END HEADLINES ===")
                 appendLine()
             }
+            append("Analysis Depth: ")
+            appendLine(if (analysisMode == AiAnalysisMode.DEEP) "DEEP EDITORIAL INTELLIGENCE" else "CONCISE BRIEFING")
             append("Reader Request: ")
             append(cleanPrompt)
         }
 
         try {
-            val (finalText, usedModel) = runWithFallback { model, modelLabel ->
+            val (finalText, usedModel) = runWithFallback(fbApp, analysisMode) { model, modelLabel ->
                 val buffer = StringBuilder()
                 model.generateContentStream(composedPrompt).collect { chunk ->
                     val delta = chunk.text
@@ -186,7 +229,7 @@ class NegmAiRepository {
                 onState(
                     NegmAiUiState.Error(
                         if (language == AppLanguage.EN) "No response returned. Please retry."
-                        else "لم يصل نص من المساعد؛ يُرجى المحاولة مجدداً."
+                        else "لم يرد نص من المحرر الذكي؛ يُرجى المحاولة مجدداً."
                     )
                 )
             }
@@ -195,7 +238,7 @@ class NegmAiRepository {
             onState(
                 NegmAiUiState.Error(
                     if (language == AppLanguage.EN) "Request timed out. Check connection and try again."
-                    else "انتهت مهلة الاتصال بمساعد نجم نيوز. تأكد من الإنترنت وأعد المحاولة."
+                    else "انتهت مهلة الاتصال بغرفة التحليل الذكي. تأكد من الإنترنت وأعد المحاولة."
                 )
             )
         } catch (e: CancellationException) {
@@ -207,7 +250,7 @@ class NegmAiRepository {
                     e.localizedMessage ?: if (language == AppLanguage.EN) {
                         "Unable to complete AI analysis right now."
                     } else {
-                        "تعذّر إتمام التحليل الذكي حالياً."
+                        "تعذّر إتمام التحليل الذكي حالياً؛ يُرجى المحاولة بعد قليل."
                     }
                 )
             )

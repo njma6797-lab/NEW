@@ -236,6 +236,7 @@ fun NegmNewsAppRoot(
     val showAiSheet by viewModel.showAiSheet.collectAsStateWithLifecycle()
     val aiAttachedArticle by viewModel.aiAttachedArticle.collectAsStateWithLifecycle()
     val aiUiState by viewModel.aiUiState.collectAsStateWithLifecycle()
+    val aiAnalysisMode by viewModel.aiAnalysisMode.collectAsStateWithLifecycle()
     val autoListenArticleId by viewModel.autoListenArticleId.collectAsStateWithLifecycle()
     val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
     val liveVideos by viewModel.liveVideos.collectAsStateWithLifecycle()
@@ -434,7 +435,12 @@ fun NegmNewsAppRoot(
                 onOpenAiAssistant = {
                     scope.launch { drawerState.close() }
                     viewModel.openAiAssistant(null)
-                }
+                },
+                unreadNotificationsCount = notifications.size,
+                onDecreaseFontScale = { viewModel.stepFontScale(-1) },
+                onIncreaseFontScale = { viewModel.stepFontScale(1) },
+                canDecreaseFontScale = preferences.fontScale.ordinal > 0,
+                canIncreaseFontScale = preferences.fontScale.ordinal < FontScaleOption.entries.lastIndex
             )
         }
     ) {
@@ -450,21 +456,13 @@ fun NegmNewsAppRoot(
                         onMenuClick = { scope.launch { drawerState.open() } },
                         onBackClick = { navController.popBackStack() },
                         onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
-                        onAiAssistantClick = { viewModel.openAiAssistant(null) },
-                        onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
-                        onNotificationsClick = { navigateSingleTop(NegmRoutes.NOTIFICATIONS) },
                         onAccountClick = {
                             if (session == null) {
                                 showSignInSheet = true
                             } else {
                                 navigateSingleTop(NegmRoutes.PROFILE)
                             }
-                        },
-                        unreadNotificationsCount = notifications.size,
-                        onDecreaseFontScale = { viewModel.stepFontScale(-1) },
-                        onIncreaseFontScale = { viewModel.stepFontScale(1) },
-                        canDecreaseFontScale = preferences.fontScale.ordinal > 0,
-                        canIncreaseFontScale = preferences.fontScale.ordinal < FontScaleOption.entries.lastIndex
+                        }
                     )
                     BreakingNewsTicker(
                         items = effectiveBreakingTicker,
@@ -1200,6 +1198,8 @@ fun NegmNewsAppRoot(
         NegmAiAssistantSheet(
             uiState = aiUiState,
             attachedArticle = aiAttachedArticle,
+            analysisMode = aiAnalysisMode,
+            onSelectAnalysisMode = viewModel::setAiAnalysisMode,
             onAskPrompt = viewModel::askNegmAi,
             onDetachArticle = viewModel::detachAiArticle,
             onCopyResponse = { text ->

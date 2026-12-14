@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
   getAuth,
   GoogleAuthProvider,
@@ -8,7 +8,7 @@ import {
   updateProfile,
   signOut,
   onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   getFirestore,
   collection,
@@ -24,13 +24,18 @@ import {
   onSnapshot,
   serverTimestamp,
   increment
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {
   getStorage,
   ref as storageRef,
   uploadBytes,
   getDownloadURL
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js";
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
+import {
+  getAI,
+  getGenerativeModel,
+  GoogleAIBackend
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-ai.js";
 
 // --- FIREBASE CONFIG (SYNCS WITH NEGM NEWS ANDROID APP) ---
 const FIREBASE_CONFIG = {
@@ -195,6 +200,7 @@ const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app, FIRESTORE_DB_ID);
 const storage = getStorage(app);
+const aiService = getAI(app, { backend: new GoogleAIBackend() });
 
 // --- CANONICAL CATEGORIES ---
 const DEFAULT_CATEGORIES = [
@@ -355,7 +361,11 @@ const state = {
   myUpgradeRequest: null,
   ownerUpgradeRequests: [],
   ttsRate: 1,
-  ttsSpeakingId: ""
+  ttsSpeakingId: "",
+  aiMode: "instant",
+  aiAttachedArticle: null,
+  aiBusy: false,
+  aiLastResponse: ""
 };
 
 function syncBrowserUrl() {
@@ -832,6 +842,24 @@ function applyThemeAndLang() {
     ? {
         on_air: "LIVE 24/7",
         on_air_short: "LIVE",
+        drawer_ai_desk: "Editorial Intelligence Desk",
+        ai_desk_title: "NEGM NEWS Smart AI",
+        ai_desk_sub: "Instant briefing & deep news analysis",
+        drawer_search: "Search News",
+        drawer_live_bubble: "Quick Live Feed",
+        modal_ask_ai_btn: "AI Story Analysis",
+        ai_desk_intro: "Instant editorial analysis and concise newsroom briefings grounded in live NEGM NEWS coverage.",
+        ai_mode_instant: "Instant Brief",
+        ai_mode_deep: "Deep Intelligence",
+        ai_attached_label: "Attached Story",
+        ai_chip_brief: "Summarize the key developments in 3 clear points",
+        ai_chip_context: "Explain background, stakes & regional impact",
+        ai_chip_bulletin: "Draft a broadcast-ready breaking news anchor script",
+        ai_hint_note: "Grounded directly in live NEGM NEWS coverage",
+        ai_send_btn: "Analyze Now",
+        ai_response_heading: "Smart Editorial Analysis",
+        ai_copy_btn: "Copy Analysis",
+        ai_loading_text: "Synthesizing briefing from the NEGM NEWS desk...",
         drawer_sections: "Portal Sections",
         drawer_tools: "Reading & Weather",
         drawer_preferences: "Preferences & Alerts",
@@ -884,6 +912,24 @@ function applyThemeAndLang() {
     : {
         on_air: "بث مباشر 24/7",
         on_air_short: "مباشر",
+        drawer_ai_desk: "غرفة الذكاء التحريري",
+        ai_desk_title: "مساعد نجم نيوز الذكي",
+        ai_desk_sub: "موجز فوري وتحليل إخباري عميق",
+        drawer_search: "بحث الأخبار",
+        drawer_live_bubble: "موجز عاجل",
+        modal_ask_ai_btn: "تحليل ذكي للخبر",
+        ai_desk_intro: "تحليل تحريري فوري للأحداث وتلخيص الأخبار بصياغة إخبارية رصينة انطلاقاً من تغطية نجم نيوز الحية.",
+        ai_mode_instant: "موجز فوري",
+        ai_mode_deep: "تحليل عميق فائق",
+        ai_attached_label: "الخبر المرفق للتحليل",
+        ai_chip_brief: "لخّص أهم التطورات الآن في 3 نقاط واضحة",
+        ai_chip_context: "اشرح الخلفية والتداعيات الاستراتيجية للخبر",
+        ai_chip_bulletin: "صِغ نشرة إخبارية عاجلة جاهزة للبث",
+        ai_hint_note: "يدعم القراءة المباشرة من تغطية نجم نيوز الحالية",
+        ai_send_btn: "تحليل الآن",
+        ai_response_heading: "التحليل الإخباري الذكي",
+        ai_copy_btn: "نسخ النتيجة",
+        ai_loading_text: "جاري صياغة التحليل من غرفة أخبار نجم نيوز...",
         drawer_sections: "أقسام البوابة",
         drawer_tools: "أدوات القراءة والطقس",
         drawer_preferences: "التفضيلات والإشعارات",
@@ -891,24 +937,24 @@ function applyThemeAndLang() {
         drawer_profile_cta: "الملف الشخصي والترقية",
         share_portal_cta: "مشاركة موقع وتطبيق نجم نيوز",
         notif_prefs_title: "تخصيص أقسام وصوت الإشعارات الفورية",
-        notif_prefs_desc: "اختر الأقسام التي ترغب باستلام تنبيهات لها (أو اترك «كل الأقسام» مفعّلاً) وتحكم في الصوت والعاجل فقط.",
+        notif_prefs_desc: "اختر الأقسام التي ترغب باستلام تنبيهات لها أو اترك «كل الأقسام» مفعّلاً مع ضبط الصوت والتنبيه العاجل.",
         weather_label: "حالة الطقس",
         enable_push: "تفعيل الإشعارات",
         settings_btn: "الإعدادات",
         install_banner_title: "تطبيق NEGM NEWS الرسمي",
         install_optional_badge: "اختياري",
-        install_banner_desc: "ثبّت التطبيق الآن لتصلك الأخبار العاجلة وتُفتح أي مقالة مباشرة داخل التطبيق، أو تابع التصفح عبر الويب.",
+        install_banner_desc: "ثبّت التطبيق لتصلك التنبيهات العاجلة وتُفتح الأخبار مباشرة داخله، أو واصل التصفح عبر الويب بمرونة كاملة.",
         install_app_cta: "تثبيت التطبيق",
         open_in_app_cta: "فتح في التطبيق",
         settings_modal_title: "إعدادات البوابة والتطبيق",
         no_app_label: "No App — التصفح بالويب فقط",
-        no_app_desc: "عند إيقاف هذا الخيار (الافتراضي): إذا كان تطبيق NEGM NEWS مثبتاً سيتم فتح أي خبر داخل التطبيق تلقائياً. فعّل \"No App\" إذا كنت تفضل التصفح دائماً عبر المتصفح فقط.",
+        no_app_desc: "عند إيقاف هذا الخيار (الافتراضي): تُفتح الروابط داخل تطبيق NEGM NEWS المثبّت تلقائياً. فعّل \"No App\" للبقاء دائماً داخل المتصفح.",
         settings_app_install_title: "تطبيق NEGM NEWS | نجم نيوز",
-        settings_app_install_desc: "ثبّت التطبيق كاختصار فوري أو افتح التطبيق المثبت على هاتفك.",
+        settings_app_install_desc: "ثبّت التطبيق كاختصار فوري أو افتح النسخة المثبتة على جهازك.",
         settings_font_title: "حجم خط المقالات",
         settings_font_desc: "تحكم في حجم قراءة العناوين وتفاصيل الأخبار.",
         settings_display_title: "اللغة والمظهر والإشعارات",
-        settings_display_desc: "بدّل بين العربية والإنجليزية أو الوضع الليلي والنهاري وتنبيهات الأخبار العاجلة.",
+        settings_display_desc: "بدّل بين العربية والإنجليزية، الوضع الليلي والنهاري، وتنبيهات الأخبار العاجلة.",
         toggle_theme_btn: "المظهر",
         brand_tagline: "شبكة نجم نيوز الإخبارية",
         sign_in: "دخول",
@@ -923,7 +969,7 @@ function applyThemeAndLang() {
         trending_title: "أهم العناوين الآن",
         latest_reports: "آخر الأخبار والتقارير",
         auth_modal_title: "حساب القارئ والمالك",
-        auth_modal_desc: "التصفح متاح للجميع بدون تسجيل. يمكنك الدخول بحساب Google أو إنشاء حساب عادي اختياري لحفظ الأخبار والتعليق. النشر وإدارة الأخبار للمالك فقط.",
+        auth_modal_desc: "التصفح متاح للجميع دون تسجيل. يمكنك الدخول بحساب Google أو إنشاء حساب قارئ لحفظ الأخبار والتعليق، بينما يقتصر النشر والإدارة على المالك.",
         google_login_btn: "تسجيل الدخول بحساب Google",
         or_email_account: "أو حساب عادي بالبريد (اختياري)",
         email_login_tab: "دخول بحساب",
@@ -942,6 +988,11 @@ function applyThemeAndLang() {
   $("searchInput").placeholder = state.lang === "en"
     ? "Search headlines, reports, categories..."
     : "ابحث في العناوين، التقارير، الأقسام...";
+  if ($("aiPromptInput")) {
+    $("aiPromptInput").placeholder = state.lang === "en"
+      ? "Ask about current headlines or request an editorial summary..."
+      : "اطرح سؤالك الإخباري أو اطلب تلخيصاً وتحليلاً لأي حدث...";
+  }
 
   updateLiveDate();
   updatePushButtonUI();
@@ -2974,6 +3025,238 @@ function toggleNavDrawer(forceOpen) {
   btn?.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
+// --- NEGM NEWS SMART AI DESK (FIREBASE AI LOGIC • GEMINI) ---
+function setAiMode(mode) {
+  state.aiMode = mode === "deep" ? "deep" : "instant";
+  $("aiModeInstantBtn")?.classList.toggle("active", state.aiMode === "instant");
+  $("aiModeDeepBtn")?.classList.toggle("active", state.aiMode === "deep");
+  const badge = $("aiModelBadge");
+  if (badge) {
+    badge.textContent = state.aiMode === "deep"
+      ? (state.lang === "en" ? "Gemini • Deep Intelligence" : "Gemini • تحليل عميق فائق")
+      : (state.lang === "en" ? "Gemini • Instant Briefing" : "Gemini • موجز فوري");
+  }
+}
+
+function updateAiAttachedArticleUI() {
+  const card = $("aiAttachedCard");
+  const titleEl = $("aiAttachedTitle");
+  if (!card || !titleEl) return;
+  if (state.aiAttachedArticle) {
+    titleEl.textContent = state.aiAttachedArticle.title || "";
+    card.classList.remove("hidden");
+  } else {
+    titleEl.textContent = "";
+    card.classList.add("hidden");
+  }
+}
+
+function openAiDesk(articleOverride = null) {
+  state.aiAttachedArticle = articleOverride || null;
+  setAiMode(state.aiMode);
+  updateAiAttachedArticleUI();
+  $("aiErrorBanner")?.classList.add("hidden");
+  $("aiModal")?.classList.remove("hidden");
+  setTimeout(() => $("aiPromptInput")?.focus(), 80);
+}
+
+function closeAiDesk() {
+  $("aiModal")?.classList.add("hidden");
+}
+
+function resolveQuickPromptText(kind) {
+  const hasArt = Boolean(state.aiAttachedArticle);
+  if (state.lang === "en") {
+    if (kind === "brief") {
+      return hasArt
+        ? "Summarize this article into 3 sharp, factual bullet points and a clear one-sentence takeaway."
+        : "Summarize today's top breaking and world headlines from NEGM NEWS into 3 clear bullet points.";
+    }
+    if (kind === "context") {
+      return hasArt
+        ? "Provide strategic background, key stakeholders, and likely next developments for this story."
+        : "Analyze the key geopolitical and economic themes driving today's top headlines.";
+    }
+    return hasArt
+      ? "Write an authoritative 30-second broadcast anchor script based strictly on this story."
+      : "Write an authoritative 45-second breaking news bulletin script summarizing today's top headlines.";
+  }
+  if (kind === "brief") {
+    return hasArt
+      ? "لخّص هذا الخبر في 3 نقاط واضحة ومباشرة مع خلاصة صحفية دقيقة."
+      : "لخّص أبرز التطورات والأخبار العاجلة الآن على نجم نيوز في 3 نقاط واضحة.";
+  }
+  if (kind === "context") {
+    return hasArt
+      ? "اشرح الخلفية التاريخية والسياق والأطراف المؤثرة والتداعيات المحتملة لهذا الخبر."
+      : "قدّم تحليلاً للسياق العام وأبرز التداعيات السياسية والاقتصادية وراء عناوين اليوم.";
+  }
+  return hasArt
+    ? "صِغ نص نشرة إخبارية عاجلة رصينة وجاهزة للإلقاء بصوت المذيع اعتماداً على هذا الخبر."
+    : "صِغ موجز نشرة إخبارية متكاملة بصوت المذيع تغطي أهم عناوين الساعة في نجم نيوز.";
+}
+
+function buildWebAiSystemInstruction() {
+  if (state.lang === "en") {
+    return "You are the senior editorial analyst at NEGM NEWS (نجم نيوز), a flagship international newsroom. Respond in crisp, authoritative broadcast journalism English. Never invent facts, figures, or quotes beyond the provided context or clearly stated general background. Structure answers with concise headings or bullet points.";
+  }
+  return "أنت كبير المحررين والمحللين الإخباريين في غرفة أخبار نجم نيوز (NEGM NEWS). اكتب بلغة عربية فصحى إخبارية رصينة وواضحة وبأسلوب وكالات الأنباء والقنوات الإخبارية الكبرى. اعتمد بدقة على الوقائع الواردة في التغطية المرفقة ولا تختلق أرقاماً أو تصريحات. نظّم الإجابة بعناوين قصيرة ونقاط واضحة.";
+}
+
+function buildWebAiFullPrompt(userQuestion) {
+  const parts = [];
+  if (state.aiAttachedArticle) {
+    const a = state.aiAttachedArticle;
+    parts.push("=== الخبر المرفق من نجم نيوز ===");
+    parts.push(`العنوان: ${a.title}`);
+    parts.push(`القسم: ${getCategoryLabel(a.categoryId, a.categoryName)} | المصدر: ${a.sourceName || "نجم نيوز"}`);
+    if (a.summary) parts.push(`الملخص: ${String(a.summary).slice(0, 1200)}`);
+    if (a.content) parts.push(`التفاصيل: ${String(a.content).slice(0, 3600)}`);
+  } else {
+    const topHeadlines = getAllDisplayArticles().slice(0, 10);
+    if (topHeadlines.length > 0) {
+      parts.push("=== أبرز العناوين المنشورة الآن على نجم نيوز ===");
+      topHeadlines.forEach((h, idx) => {
+        const line = `${idx + 1}. [${getCategoryLabel(h.categoryId, h.categoryName)}${h.breaking ? " • عاجل" : ""}] ${h.title}${h.summary ? " — " + String(h.summary).slice(0, 160) : ""}`;
+        parts.push(line);
+      });
+    }
+  }
+  parts.push(`=== طلب القارئ ===\n${userQuestion}`);
+  return parts.join("\n\n");
+}
+
+function isRetryableAiError(err) {
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    msg.includes("429") ||
+    msg.includes("503") ||
+    msg.includes("500") ||
+    msg.includes("unavailable") ||
+    msg.includes("not found") ||
+    msg.includes("quota") ||
+    msg.includes("overloaded") ||
+    msg.includes("thinking") ||
+    msg.includes("unsupported")
+  );
+}
+
+async function runGeminiModelWithConfig(modelName, fullPrompt, systemInstruction, isDeep, includeThinkingConfig, onChunk) {
+  const genCfg = {
+    temperature: isDeep ? 0.35 : 0.25,
+    maxOutputTokens: isDeep ? 4096 : 2048
+  };
+  if (includeThinkingConfig) {
+    genCfg.thinkingConfig = {
+      thinkingLevel: modelName === "gemini-4-hydrogen" ? (isDeep ? "MEDIUM" : "LOW") : "MINIMAL"
+    };
+  }
+  const model = getGenerativeModel(aiService, {
+    model: modelName,
+    systemInstruction,
+    generationConfig: genCfg
+  });
+  let assembled = "";
+  try {
+    const streamRes = await model.generateContentStream(fullPrompt);
+    for await (const chunk of streamRes.stream) {
+      const piece = typeof chunk.text === "function" ? chunk.text() : "";
+      if (piece) {
+        assembled += piece;
+        onChunk(assembled);
+      }
+    }
+    if (!assembled.trim()) {
+      const finalResp = await streamRes.response;
+      assembled = finalResp?.text?.() || "";
+      if (assembled) onChunk(assembled);
+    }
+  } catch (streamErr) {
+    if (assembled.trim()) return assembled;
+    // Fallback to non-streaming call if streaming failed mid-handshake
+    const res = await model.generateContent(fullPrompt);
+    assembled = res?.response?.text?.() || "";
+    if (assembled) onChunk(assembled);
+    else throw streamErr;
+  }
+  return assembled.trim();
+}
+
+async function askNegmWebAi(promptOverride = null) {
+  if (state.aiBusy) return;
+  const input = $("aiPromptInput");
+  let question = (promptOverride !== null ? promptOverride : (input?.value || "")).trim();
+  if (!question) {
+    if (state.aiAttachedArticle) {
+      question = resolveQuickPromptText("brief");
+      if (input) input.value = question;
+    } else {
+      showToast(state.lang === "en" ? "Enter a news question or pick a quick prompt." : "اكتب سؤالك الإخباري أو اختر أحد الأنماط السريعة.");
+      input?.focus();
+      return;
+    }
+  }
+
+  state.aiBusy = true;
+  const sendBtn = $("aiSendBtn");
+  const errBox = $("aiErrorBanner");
+  const respBox = $("aiResponseBox");
+  const loadingRow = $("aiLoadingIndicator");
+  const respText = $("aiResponseText");
+
+  if (sendBtn) sendBtn.disabled = true;
+  errBox?.classList.add("hidden");
+  respBox?.classList.remove("hidden");
+  loadingRow?.classList.remove("hidden");
+  if (respText) respText.textContent = "";
+
+  const isDeep = state.aiMode === "deep";
+  const systemInstruction = buildWebAiSystemInstruction();
+  const fullPrompt = buildWebAiFullPrompt(question);
+  const updateLiveText = (txt) => {
+    if (respText) respText.textContent = txt;
+    state.aiLastResponse = txt;
+  };
+
+  try {
+    let result = "";
+    try {
+      result = await runGeminiModelWithConfig("gemini-4-hydrogen", fullPrompt, systemInstruction, isDeep, true, updateLiveText);
+    } catch (primaryErr) {
+      if (!isRetryableAiError(primaryErr)) throw primaryErr;
+      try {
+        result = await runGeminiModelWithConfig("gemini-4-hydrogen", fullPrompt, systemInstruction, isDeep, false, updateLiveText);
+      } catch (noThinkErr) {
+        if (!isRetryableAiError(noThinkErr)) throw noThinkErr;
+        result = await runGeminiModelWithConfig("gemini-3.5-flash-lite", fullPrompt, systemInstruction, false, false, updateLiveText);
+      }
+    }
+    if (!result) {
+      throw new Error(state.lang === "en" ? "Empty response returned from Gemini." : "لم تصل نتيجة نصية من خدمة الذكاء الاصطناعي.");
+    }
+    updateLiveText(result);
+  } catch (err) {
+    console.error("NEGM Web AI error:", err);
+    const rawMsg = String(err?.message || err || "");
+    const friendly = state.lang === "en"
+      ? `AI Desk could not complete this request (${rawMsg.slice(0, 140)}).`
+      : `تعذر إتمام التحليل الذكي حالياً: ${rawMsg.includes("API") || rawMsg.includes("permission") || rawMsg.includes("403")
+          ? "تحقق من تفعيل Firebase AI Logic في لوحة المشروع ثم أعد المحاولة."
+          : rawMsg.slice(0, 140)}`;
+    if (errBox) {
+      errBox.textContent = friendly;
+      errBox.classList.remove("hidden");
+    }
+    if (!respText?.textContent?.trim()) {
+      respBox?.classList.add("hidden");
+    }
+  } finally {
+    state.aiBusy = false;
+    loadingRow?.classList.add("hidden");
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
 async function buildShareImageFile(imageUrl, filename = "negm-share.jpg") {
   try {
     const img = (await loadImageSafe(imageUrl || "./assets/og-banner.jpg")) || (await loadImageSafe("./assets/og-banner.jpg"));
@@ -3044,7 +3327,10 @@ function initEvents() {
     triggerAppInstallFlow();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") toggleNavDrawer(false);
+    if (e.key === "Escape") {
+      toggleNavDrawer(false);
+      closeAiDesk();
+    }
   });
 
   $("downloadUpdateBtn")?.addEventListener("click", () => {
@@ -3146,9 +3432,54 @@ function initEvents() {
   $("settingsFontDecBtn")?.addEventListener("click", () => stepFontScale(-1));
   $("settingsFontIncBtn")?.addEventListener("click", () => stepFontScale(1));
 
-  $("searchToggleBtn").addEventListener("click", () => {
+  $("searchToggleBtn")?.addEventListener("click", () => {
     $("searchDrawer").classList.toggle("hidden");
     if (!$("searchDrawer").classList.contains("hidden")) $("searchInput").focus();
+  });
+
+  $("drawerSearchBtn")?.addEventListener("click", () => {
+    toggleNavDrawer(false);
+    $("searchDrawer")?.classList.remove("hidden");
+    $("searchInput")?.focus();
+  });
+
+  $("drawerAiBtn")?.addEventListener("click", () => {
+    toggleNavDrawer(false);
+    openAiDesk(state.openArticle || null);
+  });
+
+  $("modalAskAiBtn")?.addEventListener("click", () => {
+    openAiDesk(state.openArticle || null);
+  });
+
+  $("closeAiModalBtn")?.addEventListener("click", closeAiDesk);
+  $("aiModal")?.addEventListener("click", (e) => {
+    if (e.target === $("aiModal")) closeAiDesk();
+  });
+  $("aiModeInstantBtn")?.addEventListener("click", () => setAiMode("instant"));
+  $("aiModeDeepBtn")?.addEventListener("click", () => setAiMode("deep"));
+  $("aiClearArticleBtn")?.addEventListener("click", () => {
+    state.aiAttachedArticle = null;
+    updateAiAttachedArticleUI();
+  });
+  $("aiQuickPrompts")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-ai-prompt]");
+    if (!chip) return;
+    const text = resolveQuickPromptText(chip.getAttribute("data-ai-prompt"));
+    if ($("aiPromptInput")) $("aiPromptInput").value = text;
+    askNegmWebAi(text);
+  });
+  $("aiSendBtn")?.addEventListener("click", () => askNegmWebAi());
+  $("aiPromptInput")?.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      askNegmWebAi();
+    }
+  });
+  $("aiCopyBtn")?.addEventListener("click", () => {
+    const txt = $("aiResponseText")?.textContent?.trim();
+    if (!txt) return;
+    copyTextWithFeedback(txt, "تم نسخ التحليل الإخباري بنجاح.", "Analysis copied.");
   });
 
   $("drawerProfileBtn")?.addEventListener("click", () => {
@@ -3443,7 +3774,10 @@ function initEvents() {
   });
 
   $("floatingNewsBubble")?.addEventListener("click", () => openMiniAppPopup());
-  $("openBubbleFromLiveBtn")?.addEventListener("click", () => openMiniAppPopup());
+  $("openBubbleFromLiveBtn")?.addEventListener("click", () => {
+    toggleNavDrawer(false);
+    openMiniAppPopup();
+  });
   $("closeMiniPopupBtn")?.addEventListener("click", () => $("miniAppPopup").classList.add("hidden"));
   $("miniAppPopup")?.addEventListener("click", (e) => {
     if (e.target === $("miniAppPopup")) $("miniAppPopup").classList.add("hidden");

@@ -49,8 +49,10 @@ import com.example.data.model.ArticleStatus
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.hasNewerUpdate
 import com.example.data.model.sortedByEditorialStrength
+import com.example.data.remote.AiAnalysisMode
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
+import com.example.data.remote.NegmAiRepository
 import com.example.data.remote.RssFeedSource
 import com.example.data.remote.RssWireClient
 import com.example.data.remote.YouTubeVideoFeedSource
@@ -58,6 +60,7 @@ import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.FacebookPostStudioDialog
 import com.example.ui.components.NegmAppUpdateBanner
 import com.example.ui.components.NegmCenteredMiniAppPopup
+import com.example.ui.components.NegmEditorialDrawerSheet
 import com.example.ui.components.NegmFloatingNotificationBubble
 import com.example.ui.components.NegmTopAppBar
 import com.example.ui.components.NewsHeroCard
@@ -2037,6 +2040,69 @@ class ExampleRobolectricTest {
         )
         assertTrue(videoItem.isPromoOrSpotlight())
         assertTrue(videoItem.resolvedDescription(isEnglish = false).contains("الجزيرة"))
+    }
+
+    @Test
+    fun `firebase safe initializes from bundled fallback resources and ai repository constructs cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fbApp = FirebaseSafe.ensureFirebaseApp(context)
+        assertNotNull(fbApp)
+        assertTrue(FirebaseSafe.isAvailable(context))
+        assertEquals(null, FirebaseSafe.lastInitError)
+
+        val aiRepo = NegmAiRepository(context)
+        assertNotNull(aiRepo)
+        assertEquals(2, AiAnalysisMode.entries.size)
+        assertTrue(AiAnalysisMode.entries.contains(AiAnalysisMode.INSTANT))
+        assertTrue(AiAnalysisMode.entries.contains(AiAnalysisMode.DEEP))
+    }
+
+    @Test
+    fun `editorial side drawer exposes search alerts font controls and ai assistant item while top bar stays uncluttered`() {
+        var openedRoute = ""
+        var openedAi = false
+        var fontDelta = 0
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    NegmTopAppBar(
+                        pageTitle = null,
+                        showBack = false,
+                        session = null,
+                        onMenuClick = {},
+                        onAccountClick = {}
+                    )
+                    NegmEditorialDrawerSheet(
+                        currentRoute = NegmRoutes.HOME,
+                        session = null,
+                        categories = DefaultCategories.canonical,
+                        articleCountsByCategory = mapOf("world" to 12),
+                        todayCount = 24,
+                        onNavigateRoute = { openedRoute = it },
+                        onOpenAccount = {},
+                        onOpenAiAssistant = { openedAi = true },
+                        unreadNotificationsCount = 3,
+                        onDecreaseFontScale = { fontDelta -= 1 },
+                        onIncreaseFontScale = { fontDelta += 1 }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_menu_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("top_account_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_search_btn").assertIsDisplayed().performClick()
+        assertEquals(NegmRoutes.SEARCH, openedRoute)
+        composeTestRule.onNodeWithTag("drawer_notifications_btn").assertIsDisplayed().performClick()
+        assertEquals(NegmRoutes.NOTIFICATIONS, openedRoute)
+        composeTestRule.onNodeWithTag("drawer_font_control").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_font_increase_btn").assertIsDisplayed().performClick()
+        assertEquals(1, fontDelta)
+        composeTestRule.onNodeWithTag("drawer_font_decrease_btn").assertIsDisplayed().performClick()
+        assertEquals(0, fontDelta)
+        composeTestRule.onNodeWithTag("drawer_ai_assistant_item").assertIsDisplayed().performClick()
+        assertTrue(openedAi)
     }
 }
 

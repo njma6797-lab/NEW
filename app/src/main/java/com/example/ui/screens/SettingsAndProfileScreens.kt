@@ -284,7 +284,7 @@ fun SettingsScreen(
                                 text = if (strings.isEnglish)
                                     "All live stories and TV streams are open without sign-in. Sign in with Google or create an optional reader account to sync bookmarks & comments. Publishing is Owner-Only."
                                 else
-                                    "يمكنك قراءة كافة الأخبار أونلاين دون تسجيل دخول. سجّل الدخول بحساب Google أو أنشئ حساباً عادياً اختيارياً لمزامنة المحفوظات والتعليقات (النشر للمالك فقط).",
+                                    "التصفح متاح للجميع دون تسجيل دخول. يمكنك تسجيل الدخول بحساب Google أو إنشاء حساب قارئ لمزامنة المحفوظات والتعليقات، بينما يقتصر النشر على المالك فقط.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -457,7 +457,7 @@ fun SettingsScreen(
                                                 selected = isCreateAccountMode,
                                                 onClick = { isCreateAccountMode = true },
                                                 label = {
-                                                    Text(if (strings.isEnglish) "Create Account" else "إنشاء حساب عادي")
+                                                    Text(if (strings.isEnglish) "Create Account" else "إنشاء حساب قارئ")
                                                 },
                                                 colors = FilterChipDefaults.filterChipColors(
                                                     selectedContainerColor = NegmCrimson,
@@ -519,7 +519,7 @@ fun SettingsScreen(
                                             text = if (strings.isEnglish)
                                                 "Reader accounts sync bookmarks & comments only. Publishing is Owner-Only."
                                             else
-                                                "الحساب العادي مخصص لحفظ الأخبار والتعليقات فقط — النشر للمالك فقط.",
+                                                "حساب القارئ مخصص لحفظ الأخبار والمشاركة بالتعليقات فقط، بينما يقتصر النشر على المالك.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

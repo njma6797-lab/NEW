@@ -158,6 +158,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
+import com.example.data.remote.AiAnalysisMode
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.NegmAiUiState
 import com.example.ui.navigation.NegmRoutes
@@ -310,8 +311,8 @@ fun NegmTopAppBar(
     onBackClick: () -> Unit = {},
     onLogoClick: () -> Unit = {},
     onAiAssistantClick: (() -> Unit)? = null,
-    onSearchClick: () -> Unit = {},
-    onNotificationsClick: () -> Unit = {},
+    onSearchClick: (() -> Unit)? = null,
+    onNotificationsClick: (() -> Unit)? = null,
     onAccountClick: () -> Unit = {},
     unreadNotificationsCount: Int = 0,
     onDecreaseFontScale: (() -> Unit)? = null,
@@ -499,58 +500,62 @@ fun NegmTopAppBar(
                         }
                     }
 
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        IconButton(
-                            onClick = onSearchClick,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .minimumInteractiveComponentSize()
-                                .testTag("top_search_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = strings.searchTitle,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-
-                    Box {
+                    if (onSearchClick != null) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             IconButton(
-                                onClick = onNotificationsClick,
+                                onClick = onSearchClick,
                                 modifier = Modifier
                                     .size(38.dp)
                                     .minimumInteractiveComponentSize()
-                                    .testTag("top_notifications_button")
+                                    .testTag("top_search_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Notifications,
-                                    contentDescription = strings.notificationsTitle,
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = strings.searchTitle,
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
-                        if (unreadNotificationsCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 6.dp, end = 6.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(NegmCrimson)
-                                    .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
-                            )
+                    }
+
+                    if (onNotificationsClick != null) {
+                        Box {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                IconButton(
+                                    onClick = onNotificationsClick,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("top_notifications_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = strings.notificationsTitle,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                            if (unreadNotificationsCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 6.dp, end = 6.dp)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(NegmCrimson)
+                                        .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
+                                )
+                            }
                         }
                     }
 
@@ -1875,14 +1880,19 @@ fun NegmEditorialDrawerSheet(
     onNavigateRoute: (String) -> Unit,
     onOpenAccount: () -> Unit,
     userProfile: UserProfile? = null,
-    onOpenAiAssistant: () -> Unit = {}
+    onOpenAiAssistant: () -> Unit = {},
+    unreadNotificationsCount: Int = 0,
+    onDecreaseFontScale: (() -> Unit)? = null,
+    onIncreaseFontScale: (() -> Unit)? = null,
+    canDecreaseFontScale: Boolean = true,
+    canIncreaseFontScale: Boolean = true
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
     ModalDrawerSheet(
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier
-            .width(305.dp)
+            .width(310.dp)
             .testTag("editorial_navigation_drawer")
     ) {
         Column(
@@ -1890,7 +1900,7 @@ fun NegmEditorialDrawerSheet(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -1905,7 +1915,7 @@ fun NegmEditorialDrawerSheet(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = if (strings.isEnglish) "LIVE 15m" else "مباشر 15د",
+                        text = if (strings.isEnglish) "LIVE 24/7" else "مباشر 24/7",
                         style = MaterialTheme.typography.labelSmall,
                         color = NegmLiveEmerald,
                         fontWeight = FontWeight.Bold,
@@ -1921,7 +1931,7 @@ fun NegmEditorialDrawerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenAccount)
-                    .padding(bottom = 4.dp)
+                    .padding(bottom = 2.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
@@ -1954,7 +1964,7 @@ fun NegmEditorialDrawerSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = session?.email ?: (if (strings.isEnglish) "Tap for optional sign-in & cloud sync" else "اضغط للدخول الاختياري ومزامنة المحفوظات"),
+                            text = session?.email ?: (if (strings.isEnglish) "Tap for optional sign-in & cloud sync" else "اضغط لتسجيل الدخول ومزامنة محفوظاتك"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1987,6 +1997,137 @@ fun NegmEditorialDrawerSheet(
                 }
             }
 
+            // Quick Utility Strip inside 3-Bar Side Drawer (Search, Alerts, Font Scale)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onNavigateRoute(NegmRoutes.SEARCH) }
+                                .testTag("drawer_search_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = strings.searchTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onNavigateRoute(NegmRoutes.NOTIFICATIONS) }
+                                .testTag("drawer_notifications_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.Notifications, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (unreadNotificationsCount > 0) "${strings.navBookmarks.let { if (strings.isEnglish) "Alerts" else "الإشعارات" }} ($unreadNotificationsCount)"
+                                    else if (strings.isEnglish) "Alerts" else "الإشعارات",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (onDecreaseFontScale != null && onIncreaseFontScale != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Reading Text Size" else "حجم خط القراءة",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.testTag("drawer_font_control")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .clickable(enabled = canDecreaseFontScale, onClick = onDecreaseFontScale)
+                                            .padding(horizontal = 12.dp)
+                                            .testTag("drawer_font_decrease_btn")
+                                    ) {
+                                        Text(
+                                            text = "A-",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (canDecreaseFontScale) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(16.dp)
+                                            .background(MaterialTheme.colorScheme.outline)
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .clickable(enabled = canIncreaseFontScale, onClick = onIncreaseFontScale)
+                                            .padding(horizontal = 12.dp)
+                                            .testTag("drawer_font_increase_btn")
+                                    ) {
+                                        Text(
+                                            text = "A+",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (canIncreaseFontScale) NegmCrimson else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
 
             val drawerItemColors = NavigationDrawerItemDefaults.colors(
@@ -1998,25 +2139,36 @@ fun NegmEditorialDrawerSheet(
                 unselectedTextColor = MaterialTheme.colorScheme.onSurface
             )
 
-            NavigationDrawerItem(
-                label = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+            Surface(
+                color = NegmGold.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenAiAssistant)
+                    .testTag("drawer_ai_assistant_item")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmGold)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (strings.isEnglish) "NEGM NEWS AI Assistant" else "مساعد نجم نيوز الذكي (AI)",
-                            fontWeight = FontWeight.Bold,
+                            text = if (strings.isEnglish) "NEGM NEWS Smart Desk (AI)" else "غرفة التحليل الذكي • نجم نيوز AI",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
                             color = NegmGold
                         )
+                        Text(
+                            text = if (strings.isEnglish) "Instant news summary & deep analysis" else "تلخيص فوري وتحليل عميق للأخبار",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                },
-                selected = false,
-                onClick = onOpenAiAssistant,
-                icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmGold) },
-                colors = drawerItemColors,
-                modifier = Modifier.testTag("drawer_ai_assistant_item")
-            )
+                }
+            }
 
             NavigationDrawerItem(
                 label = { Text(strings.navHome, fontWeight = FontWeight.Bold) },
@@ -3134,6 +3286,8 @@ fun NegmUserAvatar(
 fun NegmAiAssistantSheet(
     uiState: NegmAiUiState,
     attachedArticle: NewsArticle?,
+    analysisMode: AiAnalysisMode = AiAnalysisMode.INSTANT,
+    onSelectAnalysisMode: (AiAnalysisMode) -> Unit = {},
     onAskPrompt: (String) -> Unit,
     onDetachArticle: () -> Unit,
     onCopyResponse: (String) -> Unit,
@@ -3148,13 +3302,13 @@ fun NegmAiAssistantSheet(
             listOf(
                 "Summarize this story in 3 crisp bullet points",
                 "Why does this news matter to readers right now?",
-                "Provide background context & key questions to watch next"
+                "Analyze geopolitical & economic implications and what to watch next"
             )
         } else {
             listOf(
                 "لخّص هذا الخبر في 3 نقاط سريعة وواضحة",
                 "لماذا يهم القارئ هذا الخبر وما تأثيره المباشر؟",
-                "اشرح الخلفية والسياق وما المتوقع في الخطوة التالية"
+                "قدّم تحليلاً عميقاً للخلفية والتداعيات وما المتوقع تالياً"
             )
         }
     } else {
@@ -3162,13 +3316,13 @@ fun NegmAiAssistantSheet(
             listOf(
                 "Give me an executive briefing of today's top live headlines",
                 "Highlight the most urgent breaking developments right now",
-                "Summarize the key economic & regional trends from the feed"
+                "Deep analysis of today's major economic & political shifts"
             )
         } else {
             listOf(
                 "أعطني موجزاً تحريرياً لأهم أخبار اليوم العاجلة",
-                "ما أبرز التطورات المتسارعة الآن في الأخبار المنشورة؟",
-                "حلّل أهم العناوين الاقتصادية والسياسية في النشرة"
+                "ما أبرز التطورات المتسارعة الآن في المشهد العربي والعالمي؟",
+                "تحليل عميق لأهم العناوين الاقتصادية والسياسية اليوم"
             )
         }
     }
@@ -3210,12 +3364,12 @@ fun NegmAiAssistantSheet(
                     }
                     Column {
                         Text(
-                            text = if (strings.isEnglish) "NEGM NEWS Smart Desk" else "مساعد نجم نيوز الذكي",
+                            text = if (strings.isEnglish) "NEGM NEWS Smart Desk" else "غرفة التحليل الذكي • نجم نيوز",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = if (strings.isEnglish) "Instant news briefing, fact context & impact" else "تلخيص فوري وتحليل خلفيات الأخبار والأهمية",
+                            text = if (strings.isEnglish) "Executive newsroom briefings & deep context" else "إيجاز تحريري فوري وتحليل عميق للخلفيات والأثر",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3227,6 +3381,32 @@ fun NegmAiAssistantSheet(
                         contentDescription = if (strings.isEnglish) "Close" else "إغلاق"
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = analysisMode == AiAnalysisMode.INSTANT,
+                    onClick = { onSelectAnalysisMode(AiAnalysisMode.INSTANT) },
+                    label = { Text(if (strings.isEnglish) "⚡ Fast Briefing" else "⚡ موجز فوري") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = NegmCrimson,
+                        selectedLabelColor = NegmWhite
+                    ),
+                    modifier = Modifier.weight(1f).testTag("ai_mode_instant_chip")
+                )
+                FilterChip(
+                    selected = analysisMode == AiAnalysisMode.DEEP,
+                    onClick = { onSelectAnalysisMode(AiAnalysisMode.DEEP) },
+                    label = { Text(if (strings.isEnglish) "✨ Deep Intelligence" else "✨ تحليل عميق فائق") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = NegmGold,
+                        selectedLabelColor = Color(0xFF0A0C10)
+                    ),
+                    modifier = Modifier.weight(1f).testTag("ai_mode_deep_chip")
+                )
             }
 
             if (attachedArticle != null) {

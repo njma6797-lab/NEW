@@ -32,6 +32,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.localizedName
+import com.example.data.remote.AiAnalysisMode
 import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.NegmAiRepository
@@ -166,7 +167,7 @@ class NegmMainViewModel @JvmOverloads constructor(
     private val newsRepository: NewsRepository = NewsRepository(application),
     private val userRepository: UserRepository = UserRepository(application),
     private val preferencesStore: PreferencesStore = PreferencesStore(application),
-    private val negmAiRepository: NegmAiRepository = NegmAiRepository()
+    private val negmAiRepository: NegmAiRepository = NegmAiRepository(application)
 ) : AndroidViewModel(application) {
 
     private val _session = MutableStateFlow<AuthUserSession?>(null)
@@ -205,6 +206,9 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     private val _aiUiState = MutableStateFlow<NegmAiUiState>(NegmAiUiState.Idle)
     val aiUiState: StateFlow<NegmAiUiState> = _aiUiState.asStateFlow()
+
+    private val _aiAnalysisMode = MutableStateFlow(AiAnalysisMode.INSTANT)
+    val aiAnalysisMode: StateFlow<AiAnalysisMode> = _aiAnalysisMode.asStateFlow()
 
     private val _autoListenArticleId = MutableStateFlow<String?>(null)
     val autoListenArticleId: StateFlow<String?> = _autoListenArticleId.asStateFlow()
@@ -1033,14 +1037,19 @@ class NegmMainViewModel @JvmOverloads constructor(
         _showAiSheet.value = false
     }
 
+    fun setAiAnalysisMode(mode: AiAnalysisMode) {
+        _aiAnalysisMode.value = mode
+    }
+
     fun askNegmAi(prompt: String) {
         aiStreamJob?.cancel()
         aiStreamJob = viewModelScope.launch {
             negmAiRepository.streamEditorialAnswer(
                 userPrompt = prompt,
                 attachedArticle = _aiAttachedArticle.value,
-                headlineDigest = publishedNews.value.take(8),
-                language = preferences.value.appLanguage
+                headlineDigest = publishedNews.value.take(10),
+                language = preferences.value.appLanguage,
+                analysisMode = _aiAnalysisMode.value
             ) { nextState ->
                 _aiUiState.value = nextState
             }
