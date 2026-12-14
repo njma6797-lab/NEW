@@ -77,7 +77,8 @@ fun SearchScreen(
     onOpenArticle: (NewsArticle) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit,
-    onFacebookPost: (NewsArticle) -> Unit = {}
+    onFacebookPost: (NewsArticle) -> Unit = {},
+    onCopyArticleLink: ((NewsArticle) -> Unit)? = null
 ) {
     val strings = LocalNegmStrings.current
     var query by remember { mutableStateOf("") }
@@ -166,7 +167,8 @@ fun SearchScreen(
                         onBookmarkClick = { onToggleBookmark(article) },
                         onShareClick = { onShareArticle(article) },
                         isOwnerStaff = isOwnerStaff,
-                        onFacebookPostClick = { onFacebookPost(article) }
+                        onFacebookPostClick = { onFacebookPost(article) },
+                        onCopyLinkClick = onCopyArticleLink?.let { cb -> { cb(article) } }
                     )
                 }
             }
@@ -409,7 +411,10 @@ fun NotificationsScreen(
     onClearNotificationCategoryFilters: () -> Unit = {},
     onToggleNotificationBreakingOnly: (Boolean) -> Unit = {},
     onToggleNotificationSound: (Boolean) -> Unit = {},
-    onToggleNotificationVibration: (Boolean) -> Unit = {}
+    onToggleNotificationVibration: (Boolean) -> Unit = {},
+    hasNotificationPermission: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
+    onSendTestNotification: () -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -529,6 +534,45 @@ fun NotificationsScreen(
                                 checked = preferences.notificationVibrationEnabled,
                                 onCheckedChange = onToggleNotificationVibration,
                                 modifier = Modifier.testTag("notif_vibration_switch")
+                            )
+                        }
+
+                        if (!hasNotificationPermission) {
+                            androidx.compose.material3.Button(
+                                onClick = onRequestNotificationPermission,
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("notif_grant_permission_btn")
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Allow System Notifications" else "السماح بإذن الإشعارات على الجهاز",
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onSendTestNotification,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, NegmCyanAccent.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("notif_send_test_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = NegmCyanAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (strings.isEnglish) "Send Test Breaking Notification Now" else "اختبار وصول الإشعارات الآن",
+                                color = NegmCyanAccent,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }

@@ -373,6 +373,14 @@ fun NegmNewsAppRoot(
         ShareHelper.shareArticleWithWatermarkedImage(context, article, scope)
     }
 
+    val copyArticleLink: (NewsArticle) -> Unit = { article ->
+        viewModel.recordArticleLinkCopy(article)
+        ShareHelper.copyArticleLink(context, article)
+        viewModel.postStatusMessage(
+            if (strings.isEnglish) "Story link copied" else "تم نسخ رابط الخبر"
+        )
+    }
+
     val openFacebookPostStudio: (NewsArticle) -> Unit = { article ->
         viewModel.openFacebookPostStudio(article)
     }
@@ -515,6 +523,7 @@ fun NegmNewsAppRoot(
                         onToggleBookmark = { viewModel.toggleBookmark(it) },
                         onShareArticle = shareArticle,
                         onFacebookPost = openFacebookPostStudio,
+                        onCopyArticleLink = copyArticleLink,
                         appSettings = publicSettings,
                         currentVersionCode = BuildConfig.VERSION_CODE,
                         dismissedUpdateVersionCode = preferences.dismissedUpdateVersionCode,
@@ -564,7 +573,8 @@ fun NegmNewsAppRoot(
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
-                    onFacebookPost = openFacebookPostStudio
+                    onFacebookPost = openFacebookPostStudio,
+                    onCopyArticleLink = copyArticleLink
                 )
             }
 
@@ -583,7 +593,8 @@ fun NegmNewsAppRoot(
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
-                    onFacebookPost = openFacebookPostStudio
+                    onFacebookPost = openFacebookPostStudio,
+                    onCopyArticleLink = copyArticleLink
                 )
             }
 
@@ -599,7 +610,8 @@ fun NegmNewsAppRoot(
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
-                    onFacebookPost = openFacebookPostStudio
+                    onFacebookPost = openFacebookPostStudio,
+                    onCopyArticleLink = copyArticleLink
                 )
             }
 
@@ -614,7 +626,8 @@ fun NegmNewsAppRoot(
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
-                    onFacebookPost = openFacebookPostStudio
+                    onFacebookPost = openFacebookPostStudio,
+                    onCopyArticleLink = copyArticleLink
                 )
             }
 
@@ -645,7 +658,8 @@ fun NegmNewsAppRoot(
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
-                    onFacebookPost = openFacebookPostStudio
+                    onFacebookPost = openFacebookPostStudio,
+                    onCopyArticleLink = copyArticleLink
                 )
             }
 
@@ -731,7 +745,8 @@ fun NegmNewsAppRoot(
                     onOpenArticle = openArticle,
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
-                    onFacebookPost = openFacebookPostStudio
+                    onFacebookPost = openFacebookPostStudio,
+                    onCopyArticleLink = copyArticleLink
                 )
             }
 
@@ -766,7 +781,10 @@ fun NegmNewsAppRoot(
                     onClearNotificationCategoryFilters = viewModel::clearNotificationCategoryFilters,
                     onToggleNotificationBreakingOnly = viewModel::setNotificationBreakingOnly,
                     onToggleNotificationSound = viewModel::setNotificationSoundEnabled,
-                    onToggleNotificationVibration = viewModel::setNotificationVibrationEnabled
+                    onToggleNotificationVibration = viewModel::setNotificationVibrationEnabled,
+                    hasNotificationPermission = notificationsPermissionGranted,
+                    onRequestNotificationPermission = requestNotificationPermission,
+                    onSendTestNotification = viewModel::sendTestRichNotification
                 )
             }
 

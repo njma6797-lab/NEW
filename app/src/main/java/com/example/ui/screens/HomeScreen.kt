@@ -115,7 +115,8 @@ fun HomeScreen(
     onOpenArticle: (NewsArticle) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit,
-    onFacebookPost: (NewsArticle) -> Unit = {}
+    onFacebookPost: (NewsArticle) -> Unit = {},
+    onCopyArticleLink: (NewsArticle) -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -153,8 +154,9 @@ fun HomeScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(14.dp),
+                            shadowElevation = 2.dp,
+                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("home_newsroom_masthead")
@@ -162,7 +164,16 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                NegmCrimson.copy(alpha = 0.14f),
+                                                MaterialTheme.colorScheme.surface,
+                                                NegmGoldAccent.copy(alpha = 0.08f)
+                                            )
+                                        )
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -173,14 +184,14 @@ fun HomeScreen(
                                 ) {
                                     Surface(
                                         color = NegmCrimson,
-                                        shape = RoundedCornerShape(4.dp)
+                                        shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
                                             text = if (strings.isEnglish) "ON AIR" else "على الهواء",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = NegmWhite,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                         )
                                     }
                                     Text(
@@ -197,9 +208,9 @@ fun HomeScreen(
                                     )
                                 }
                                 Surface(
-                                    color = NegmGoldAccent.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(0.7.dp, NegmGoldAccent.copy(alpha = 0.6f))
+                                    color = NegmGoldAccent.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(0.8.dp, NegmGoldAccent.copy(alpha = 0.7f))
                                 ) {
                                     Text(
                                         text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
@@ -215,8 +226,9 @@ fun HomeScreen(
                         // Live Regional Weather Forecast Card
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(14.dp),
+                            shadowElevation = 2.dp,
+                            border = BorderStroke(0.9.dp, NegmCyanAccent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("weather_header_card")
@@ -334,13 +346,14 @@ fun HomeScreen(
                             val isSelected = selectedCategoryId == "all"
                             Surface(
                                 color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                shadowElevation = if (isSelected) 3.dp else 0.dp,
                                 border = BorderStroke(
-                                    0.9.dp,
+                                    1.dp,
                                     if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable { selectedCategoryId = "all" }
                                     .testTag("home_cat_chip_all")
                             ) {
@@ -357,13 +370,14 @@ fun HomeScreen(
                             val isSelected = selectedCategoryId == cat.id
                             Surface(
                                 color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                shadowElevation = if (isSelected) 3.dp else 0.dp,
                                 border = BorderStroke(
-                                    0.9.dp,
+                                    1.dp,
                                     if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         selectedCategoryId = if (isSelected) "all" else cat.id
                                     }
@@ -414,7 +428,8 @@ fun HomeScreen(
                                 onBookmarkClick = { onToggleBookmark(heroArticle) },
                                 onShareClick = { onShareArticle(heroArticle) },
                                 isOwnerStaff = isOwnerStaff,
-                                onFacebookPostClick = { onFacebookPost(heroArticle) }
+                                onFacebookPostClick = { onFacebookPost(heroArticle) },
+                                onCopyLinkClick = { onCopyArticleLink(heroArticle) }
                             )
                         }
                     }
@@ -740,7 +755,8 @@ fun HomeScreen(
                                 onBookmarkClick = { onToggleBookmark(article) },
                                 onShareClick = { onShareArticle(article) },
                                 isOwnerStaff = isOwnerStaff,
-                                onFacebookPostClick = { onFacebookPost(article) }
+                                onFacebookPostClick = { onFacebookPost(article) },
+                                onCopyLinkClick = { onCopyArticleLink(article) }
                             )
                         }
                     }

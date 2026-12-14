@@ -388,10 +388,14 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
+    private var hasEstablishedNotificationBaseline = false
+
     private fun observeBreakingBubbleArrivals() {
         viewModelScope.launch {
             publishedNews.collect { list ->
-                if (list.isNotEmpty() && _floatingBubbleState.value.article == null) {
+                if (list.isEmpty()) return@collect
+
+                if (_floatingBubbleState.value.article == null) {
                     val topStory = list.firstOrNull { it.breaking || it.pinned } ?: list.first()
                     _floatingBubbleState.value = FloatingBubbleState(
                         article = topStory,
@@ -400,6 +404,39 @@ class NegmMainViewModel @JvmOverloads constructor(
                         isVisible = true,
                         queueIndex = 0
                     )
+                }
+
+                val prefs = preferencesStore.preferences.first()
+                if (!hasEstablishedNotificationBaseline) {
+                    hasEstablishedNotificationBaseline = true
+                    if (prefs.lastNotifiedArticleId.isBlank()) {
+                        // Seed lastNotifiedArticleId only for existing baseline unless a breaking item arrives later
+                        return@collect
+                    }
+                }
+
+                if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
+                    val newDispatch = list
+                        .filter { !prefs.hasAlreadyNotified(it.id) && prefs.matchesNotificationFilter(it) }
+                        .sortedWith(
+                            compareByDescending<NewsArticle> { it.breaking || it.pinned }
+                                .thenByDescending { it.effectivePublishedMs() }
+                        )
+                        .firstOrNull()
+
+                    if (newDispatch != null && newDispatch.id != prefs.lastNotifiedArticleId) {
+                        triggerFloatingBubbleForArticle(newDispatch)
+                        val shown = NewsNotificationHelper.showLatestNewsNotification(
+                            context = getApplication(),
+                            article = newDispatch,
+                            language = prefs.appLanguage,
+                            soundEnabled = prefs.notificationSoundEnabled,
+                            vibrationEnabled = prefs.notificationVibrationEnabled
+                        )
+                        if (shown) {
+                            preferencesStore.setLastNotifiedArticleId(newDispatch.id)
+                        }
+                    }
                 }
             }
         }
@@ -937,23 +974,45 @@ class NegmMainViewModel @JvmOverloads constructor(
             userRepository.updateTopicSubscription("breaking_news", enabled)
             syncNotificationPreferencesToCloud()
             if (enabled) {
-                val prefs = preferences.value
+                val prefs = preferencesStore.preferences.first()
                 val lang = prefs.appLanguage
-                NewsNotificationHelper.ensureLatestChannel(getApplication())
-                NewsSyncScheduler.schedulePeriodicSync(getApplication())
-                val latest = publishedNews.value.firstOrNull { prefs.matchesNotificationFilter(it) }
-                    ?: publishedNews.value.firstOrNull()
-                    ?: newsRepository.getLatestPublishedArticleOnce(lang)
-                if (latest != null && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
+                val app = getApplication<Application>()
+                NewsNotificationHelper.ensureLatestChannel(app)
+                NewsSyncScheduler.schedulePeriodicSync(app)
+                if (NewsNotificationHelper.hasNotificationPermission(app)) {
+                    val candidate = publishedNews.value.firstOrNull { prefs.matchesNotificationFilter(it) }
+                        ?: publishedNews.value.firstOrNull()
+                        ?: newsRepository.getRecentPublishedArticlesOnce(lang, limit = 10)
+                            .firstOrNull { prefs.matchesNotificationFilter(it) }
+                        ?: newsRepository.getLatestPublishedArticleOnce(lang)
+                        ?: NewsArticle(
+                            id = "breaking_live_welcome",
+                            title = if (lang == AppLanguage.EN) {
+                                "NEGM NEWS Alerts Active: Breaking & Live Coverage"
+                            } else {
+                                "تم تفعيل تنبيهات نجم نيوز: تصلك الأخبار العاجلة أولاً بأول"
+                            },
+                            summary = if (lang == AppLanguage.EN) {
+                                "Instant breaking news alerts and 15-minute picture briefings are active."
+                            } else {
+                                "تصلك إشعارات الأخبار العاجلة والموثقة بالصور فور صدورها."
+                            },
+                            categoryId = "breaking",
+                            categoryName = if (lang == AppLanguage.EN) "Breaking News" else "الأخبار العاجلة",
+                            sourceName = "NEGM NEWS",
+                            breaking = true,
+                            languageCode = lang.code
+                        )
+                    triggerFloatingBubbleForArticle(candidate)
                     if (NewsNotificationHelper.showLatestNewsNotification(
-                            context = getApplication(),
-                            article = latest,
+                            context = app,
+                            article = candidate,
                             language = lang,
                             soundEnabled = prefs.notificationSoundEnabled,
                             vibrationEnabled = prefs.notificationVibrationEnabled
                         )
                     ) {
-                        preferencesStore.setLastNotifiedArticleId(latest.id)
+                        preferencesStore.setLastNotifiedArticleId(candidate.id)
                     }
                 }
             }

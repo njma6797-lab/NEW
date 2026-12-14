@@ -71,6 +71,7 @@ import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveStreamsScreen
 import com.example.ui.screens.NewsDetailScreen
+import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.buildInAppStreamHtml
 import com.example.ui.screens.resolveMobileWatchUrl
@@ -2104,8 +2105,126 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_ai_assistant_item").assertIsDisplayed().performClick()
         assertTrue(openedAi)
     }
+
+    @Test
+    fun `hero card renders quick copy link button and glowing breaking badge`() {
+        val breakingHero = NewsArticle(
+            id = "hero_brk_1",
+            title = "تغطية عاجلة لقمة اقتصادية دولية",
+            summary = "ملخص التحليل الاقتصادي",
+            content = "تفاصيل القمة الاقتصادية وتداعياتها الإقليمية.",
+            categoryId = "breaking",
+            categoryName = "الأخبار العاجلة",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        var linkCopied = false
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NewsHeroCard(
+                        article = breakingHero,
+                        isBookmarked = false,
+                        onClick = {},
+                        onBookmarkClick = {},
+                        onShareClick = {},
+                        onCopyLinkClick = { linkCopied = true }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("breaking_badge_pulsing", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hero_copy_link_btn").assertIsDisplayed().performClick()
+        assertTrue(linkCopied)
+    }
+
+    @Test
+    fun `notifications screen exposes permission request and test alert triggers`() {
+        val breakingHero = NewsArticle(
+            id = "hero_brk_2",
+            title = "اختبار التنبيهات الفورية",
+            summary = "ملخص التنبيه",
+            categoryId = "breaking",
+            categoryName = "الأخبار العاجلة",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        var permRequested = false
+        var testAlertTriggered = false
+
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NotificationsScreen(
+                    notifications = emptyList(),
+                    categories = DefaultCategories.canonical,
+                    preferences = UserPreferences(),
+                    onToggleTopic = {},
+                    onOpenNews = {},
+                    hasNotificationPermission = false,
+                    onRequestNotificationPermission = { permRequested = true },
+                    onSendTestNotification = { testAlertTriggered = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("notifications_screen")
+            .performScrollToNode(hasTestTag("notif_grant_permission_btn"))
+        composeTestRule.onNodeWithTag("notif_grant_permission_btn").assertIsDisplayed().performClick()
+        assertTrue(permRequested)
+        composeTestRule.onNodeWithTag("notifications_screen")
+            .performScrollToNode(hasTestTag("notif_send_test_btn"))
+        composeTestRule.onNodeWithTag("notif_send_test_btn").assertIsDisplayed().performClick()
+        assertTrue(testAlertTriggered)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        runBlocking {
+            NewsNotificationHelper.showLatestNewsNotification(
+                context = context,
+                article = breakingHero,
+                language = AppLanguage.AR,
+                soundEnabled = true,
+                vibrationEnabled = true
+            )
+        }
+    }
+
+    @Test
+    fun `news detail screen exposes always clickable anchor voice button and glowing badge`() {
+        val breakingHero = NewsArticle(
+            id = "detail_brk_1",
+            title = "تفاصيل عاجلة لقراءة النشرة الصوتية",
+            summary = "ملخص الخبر التفصيلي",
+            content = "نص الخبر الكامل للقراءة الصوتية.",
+            categoryId = "breaking",
+            categoryName = "الأخبار العاجلة",
+            breaking = true,
+            localPublishedEpochMs = System.currentTimeMillis()
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO, appLanguage = AppLanguage.AR) {
+                NewsDetailScreen(
+                    article = breakingHero,
+                    relatedArticles = emptyList(),
+                    comments = emptyList(),
+                    commentsEnabled = true,
+                    isBookmarked = false,
+                    session = null,
+                    onRecordView = {},
+                    onToggleBookmark = {},
+                    onShareArticle = {},
+                    onCopyLink = {},
+                    onSubmitComment = { _, _, _, cb -> cb() },
+                    onDeleteComment = {},
+                    onOpenArticle = {},
+                    onOpenCategory = {},
+                    onNavigateToLogin = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("breaking_badge_pulsing", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_tts_btn").performScrollTo().assertIsDisplayed()
+    }
 }
-
-
-
-

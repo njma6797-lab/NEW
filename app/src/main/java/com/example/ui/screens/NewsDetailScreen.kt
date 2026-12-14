@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -87,6 +90,7 @@ import com.example.data.model.NewsArticle
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.NegmNewsImage
 import com.example.ui.components.NewsHorizontalCard
+import com.example.ui.components.PulsingBreakingBadge
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.VerifiedJournalistBadge
 import com.example.ui.theme.LocalAppLanguage
@@ -142,17 +146,35 @@ fun NewsDetailScreen(
     var ttsReady by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+    var activeLastUtteranceId by remember { mutableStateOf<String?>(null) }
+    var pendingAutoSpeak by remember { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val startAnchorSpeech: (NewsArticle, Float) -> Unit = { targetArticle, rate ->
         val tts = ttsInstance
-        if (tts != null) {
-            runCatching {
-                val isEnglishStory = targetArticle.languageCode == "en"
-                tts.language = if (isEnglishStory) Locale.US else Locale("ar")
-                tts.setSpeechRate(rate)
-                val script = buildAnchorBriefingScript(targetArticle, isEnglishStory)
-                tts.speak(script, TextToSpeech.QUEUE_FLUSH, null, "negm_${targetArticle.id}")
+        if (tts == null || !ttsReady) {
+            pendingAutoSpeak = true
+            Toast.makeText(
+                context,
+                if (strings.isEnglish) "Preparing voice engine..." else "جاري تجهيز محرك القراءة الصوتية...",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            val isEnglishStory = targetArticle.languageCode == "en"
+            resolveAndSetTtsLanguage(tts, isEnglishStory)
+            runCatching { tts.setSpeechRate(rate) }
+            val script = buildAnchorBriefingScript(targetArticle, isEnglishStory)
+            val lastId = speakChunkedScript(tts, script, "negm_${targetArticle.id}")
+            if (lastId != null) {
+                activeLastUtteranceId = lastId
                 isSpeaking = true
+            } else {
+                isSpeaking = false
+                Toast.makeText(
+                    context,
+                    if (strings.isEnglish) "Unable to start speech engine on this device." else "تعذّر تشغيل القراءة الصوتية على هذا الجهاز.",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -161,18 +183,28 @@ fun NewsDetailScreen(
         var localTts: TextToSpeech? = null
         runCatching {
             localTts = TextToSpeech(context) { status ->
-                ttsReady = (status == TextToSpeech.SUCCESS)
+                mainHandler.post {
+                    ttsReady = (status == TextToSpeech.SUCCESS)
+                }
             }.apply {
                 setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        isSpeaking = true
+                        mainHandler.post { isSpeaking = true }
                     }
                     override fun onDone(utteranceId: String?) {
-                        isSpeaking = false
+                        mainHandler.post {
+                            if (activeLastUtteranceId == null || utteranceId == activeLastUtteranceId) {
+                                isSpeaking = false
+                                activeLastUtteranceId = null
+                            }
+                        }
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        isSpeaking = false
+                        mainHandler.post {
+                            isSpeaking = false
+                            activeLastUtteranceId = null
+                        }
                     }
                 })
             }
@@ -184,7 +216,9 @@ fun NewsDetailScreen(
                 localTts?.shutdown()
             }
             ttsInstance = null
+            ttsReady = false
             isSpeaking = false
+            activeLastUtteranceId = null
         }
     }
 
@@ -194,10 +228,11 @@ fun NewsDetailScreen(
         }
     }
 
-    LaunchedEffect(ttsReady, autoListenRequested, article?.id) {
-        if (ttsReady && autoListenRequested && article != null) {
+    LaunchedEffect(ttsReady, autoListenRequested, pendingAutoSpeak, article?.id) {
+        if (ttsReady && (autoListenRequested || pendingAutoSpeak) && article != null) {
+            pendingAutoSpeak = false
             startAnchorSpeech(article, speechSpeed)
-            onConsumeAutoListen()
+            if (autoListenRequested) onConsumeAutoListen()
         }
     }
 
@@ -263,15 +298,7 @@ fun NewsDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (article.breaking) {
-                                Surface(color = NegmCrimson, shape = RoundedCornerShape(8.dp)) {
-                                    Text(
-                                        text = strings.breakingLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NegmWhite,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
+                                PulsingBreakingBadge(label = strings.breakingLabel)
                             }
                             Surface(
                                 color = Color(0xCC0F172A),
@@ -531,17 +558,19 @@ fun NewsDetailScreen(
                         // Broadcast Anchor Audio Studio (Speed + Equalizer)
                         OutlinedButton(
                             onClick = {
-                                val tts = ttsInstance ?: return@OutlinedButton
                                 if (isSpeaking) {
-                                    runCatching { tts.stop() }
+                                    runCatching { ttsInstance?.stop() }
                                     isSpeaking = false
+                                    activeLastUtteranceId = null
                                 } else {
                                     startAnchorSpeech(article, speechSpeed)
                                 }
                             },
-                            enabled = ttsReady || isSpeaking,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                1.2.dp,
+                                if (isSpeaking) NegmCrimson else NegmGoldAccent.copy(alpha = 0.65f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_tts_btn")
@@ -549,7 +578,7 @@ fun NewsDetailScreen(
                             Icon(
                                 imageVector = if (isSpeaking) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = null,
-                                tint = if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                tint = if (isSpeaking) NegmCrimson else NegmGoldAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -559,7 +588,7 @@ fun NewsDetailScreen(
                                 } else {
                                     if (strings.isEnglish) "Listen • Anchor Audio Briefing" else "استمع للنشرة الصوتية • أسلوب المذيع"
                                 },
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -1241,6 +1270,77 @@ private fun AnchorEqualizerBars() {
     }
 }
 
+internal fun resolveAndSetTtsLanguage(tts: TextToSpeech, isEnglishStory: Boolean): Boolean {
+    val candidates = if (isEnglishStory) {
+        listOfNotNull(
+            Locale.US,
+            Locale.UK,
+            Locale.ENGLISH,
+            runCatching { tts.defaultVoice?.locale }.getOrNull(),
+            Locale.getDefault()
+        )
+    } else {
+        listOfNotNull(
+            Locale("ar", "EG"),
+            Locale("ar", "SA"),
+            Locale("ar", "AE"),
+            Locale("ar"),
+            runCatching { tts.defaultVoice?.locale }.getOrNull(),
+            Locale.US,
+            Locale.getDefault()
+        )
+    }
+    for (loc in candidates.distinct()) {
+        val avail = runCatching { tts.isLanguageAvailable(loc) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (avail >= TextToSpeech.LANG_AVAILABLE) {
+            runCatching { tts.language = loc }
+            return true
+        }
+    }
+    runCatching { tts.language = if (isEnglishStory) Locale.US else Locale("ar") }
+    return false
+}
+
+internal fun speakChunkedScript(
+    tts: TextToSpeech,
+    script: String,
+    utterancePrefix: String
+): String? {
+    val clean = script.trim()
+    if (clean.isEmpty()) return null
+    val chunks = mutableListOf<String>()
+    var remaining = clean
+    val maxLen = 2800
+    while (remaining.isNotEmpty()) {
+        if (remaining.length <= maxLen) {
+            chunks.add(remaining)
+            break
+        }
+        val window = remaining.substring(0, maxLen)
+        val splitIdx = maxOf(
+            window.lastIndexOf('.'),
+            window.lastIndexOf('؟'),
+            window.lastIndexOf('!'),
+            window.lastIndexOf('\n'),
+            window.lastIndexOf(' ')
+        ).let { if (it > maxLen / 3) it + 1 else maxLen }
+        chunks.add(remaining.substring(0, splitIdx).trim())
+        remaining = remaining.substring(splitIdx).trim()
+    }
+    var lastUtteranceId: String? = null
+    chunks.forEachIndexed { idx, chunk ->
+        if (chunk.isNotBlank()) {
+            val uid = "${utterancePrefix}_$idx"
+            val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val code = runCatching { tts.speak(chunk, queueMode, null, uid) }.getOrDefault(TextToSpeech.ERROR)
+            if (code == TextToSpeech.SUCCESS) {
+                lastUtteranceId = uid
+            }
+        }
+    }
+    return lastUtteranceId
+}
+
 internal fun buildAnchorBriefingScript(article: NewsArticle, isEnglish: Boolean): String {
     val cleanTitle = article.title.trim()
     val cleanSummary = article.summary.trim()
@@ -1258,7 +1358,7 @@ internal fun buildAnchorBriefingScript(article: NewsArticle, isEnglish: Boolean)
         "NEGM NEWS Anchor Desk. Story in ${article.categoryName.ifBlank { "World" }}. $cleanTitle. $bodyPart"
     } else {
         "نشرة نجم نيوز الصوتية. من قسم ${article.categoryName.ifBlank { "الأخبار" }}. $cleanTitle. $bodyPart"
-    }.take(3900)
+    }.take(9000)
 }
 
 internal fun buildWhyStoryMatters(article: NewsArticle, isEnglish: Boolean): String {

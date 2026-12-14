@@ -173,7 +173,7 @@ object NewsNotificationHelper {
         }.getOrNull()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID_APP_UPDATES)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_negm_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setSubText("NEGM NEWS • Update")
@@ -182,7 +182,7 @@ object NewsNotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(downloadPendingIntent)
             .addAction(
-                R.mipmap.ic_launcher,
+                0,
                 if (isEn) "Download Update" else "تنزيل التحديث",
                 downloadPendingIntent
             )
@@ -272,7 +272,7 @@ object NewsNotificationHelper {
         val sharePi = buildActionPendingIntent(context, article.id, ACTION_SHARE, notifId * 10 + 3)
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_negm_notification)
             .setContentTitle(headerPrefix)
             .setContentText(article.title)
             .setSubText(article.sourceName.ifBlank { "NEGM NEWS" })

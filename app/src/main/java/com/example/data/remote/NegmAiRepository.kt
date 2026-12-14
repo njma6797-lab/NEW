@@ -84,15 +84,17 @@ class NegmAiRepository(context: Context) {
     private fun createModel(
         app: FirebaseApp,
         modelName: String,
-        level: ThinkingLevel,
+        level: ThinkingLevel?,
         mode: AiAnalysisMode
     ): GenerativeModel =
         Firebase.ai(app = app).generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
                 maxOutputTokens = if (mode == AiAnalysisMode.DEEP) 4096 else 2048
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
+                if (level != null) {
+                    thinkingConfig = thinkingConfig {
+                        thinkingLevel = level
+                    }
                 }
             },
             systemInstruction = buildSystemInstruction(mode)
@@ -102,15 +104,24 @@ class NegmAiRepository(context: Context) {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
             return true
         }
+        val msg = e.message.orEmpty().lowercase()
+        if ("app check" in msg || "unauthenticated" in msg || "401" in msg || "403" in msg) {
+            return false
+        }
         if (e is ServerException) {
-            val msg = e.message.orEmpty().lowercase()
-            if ("app check" in msg || NON_TRANSIENT_HTTP_REGEX.containsMatchIn(msg)) {
-                return false
+            if (NON_TRANSIENT_HTTP_REGEX.containsMatchIn(msg)) {
+                return "thinking" in msg || "model" in msg || "not found" in msg
             }
             return TRANSIENT_HTTP_REGEX.containsMatchIn(msg) ||
-                TRANSIENT_PHRASES.any { phrase -> phrase in msg }
+                TRANSIENT_PHRASES.any { phrase -> phrase in msg } ||
+                "not found" in msg ||
+                "unavailable" in msg
         }
-        return false
+        return "thinking" in msg ||
+            "404" in msg ||
+            "not found" in msg ||
+            TRANSIENT_HTTP_REGEX.containsMatchIn(msg) ||
+            TRANSIENT_PHRASES.any { phrase -> phrase in msg }
     }
 
     private suspend fun <T> runWithFallback(
@@ -134,12 +145,25 @@ class NegmAiRepository(context: Context) {
             if (!isTransientFailure(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary AI model transient failure; switching to fallback", e)
+            Log.w(TAG, "Primary AI model transient failure; switching to fallback: ${e.message}", e)
         }
 
         val fallback = createModel(app, FALLBACK_MODEL, ThinkingLevel.MINIMAL, mode)
-        val fallbackResult = withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, FALLBACK_MODEL) }
-        return fallbackResult to FALLBACK_MODEL
+        return try {
+            val fallbackResult = withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, FALLBACK_MODEL) }
+            fallbackResult to FALLBACK_MODEL
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val msg = e.message.orEmpty().lowercase()
+            if ("thinking" in msg || "400" in msg || "invalid" in msg) {
+                Log.w(TAG, "Retrying fallback AI model without thinkingConfig", e)
+                val plainFallback = createModel(app, FALLBACK_MODEL, null, mode)
+                val plainResult = withTimeout(FALLBACK_TIMEOUT_MS) { block(plainFallback, FALLBACK_MODEL) }
+                plainResult to FALLBACK_MODEL
+            } else {
+                throw e
+            }
+        }
     }
 
     suspend fun streamEditorialAnswer(

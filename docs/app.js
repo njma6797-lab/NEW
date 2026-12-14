@@ -200,7 +200,13 @@ const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app, FIRESTORE_DB_ID);
 const storage = getStorage(app);
-const aiService = getAI(app, { backend: new GoogleAIBackend() });
+let aiService = null;
+function ensureWebAiService() {
+  if (!aiService) {
+    aiService = getAI(app, { backend: new GoogleAIBackend() });
+  }
+  return aiService;
+}
 
 // --- CANONICAL CATEGORIES ---
 const DEFAULT_CATEGORIES = [
@@ -285,7 +291,10 @@ const state = {
   theme: localStorage.getItem("negm_theme") || "dark",
   fontScale: Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Number(localStorage.getItem("negm_font_scale")) || 1)),
   weatherCity: localStorage.getItem("negm_weather_city") || "cairo",
-  pushEnabled: localStorage.getItem("negm_push_enabled") === "1",
+  pushEnabled:
+    typeof Notification !== "undefined" && Notification.permission === "granted"
+      ? localStorage.getItem("negm_push_enabled") !== "0"
+      : localStorage.getItem("negm_push_enabled") === "1",
   noApp: localStorage.getItem("negm_no_app") === "1",
   installDismissed: localStorage.getItem("negm_install_dismissed") === "1",
   appMissingInSession: sessionStorage.getItem("negm_app_missing_session") === "1",
@@ -341,6 +350,7 @@ const state = {
   initialCloudReady: false,
   initialBreakingReady: false,
   seenBreakingKeys: new Set(),
+  seenWireIds: new Set(),
   notifCategories: (() => {
     try {
       const arr = JSON.parse(localStorage.getItem("negm_notif_categories") || "[]");
@@ -362,6 +372,7 @@ const state = {
   ownerUpgradeRequests: [],
   ttsRate: 1,
   ttsSpeakingId: "",
+  ttsToken: 0,
   aiMode: "instant",
   aiAttachedArticle: null,
   aiBusy: false,
@@ -531,7 +542,7 @@ function renderNotifPrefsUI() {
   if ($("settingNotifVibration")) $("settingNotifVibration").checked = state.notifVibrationEnabled;
 }
 
-async function requestWebPushPermission() {
+async function requestWebPushPermission({ sendTest = false } = {}) {
   if (typeof Notification === "undefined") {
     showToast(state.lang === "en" ? "Notifications are not supported in this browser." : "المتصفح لا يدعم الإشعارات الفورية.");
     return;
@@ -540,16 +551,30 @@ async function requestWebPushPermission() {
     showToast(state.lang === "en" ? "Switch to HTTPS to enable Web Push alerts." : "يجب فتح الموقع عبر HTTPS لتفعيل إشعارات الأخبار العاجلة.");
     return;
   }
-  const perm = await Notification.requestPermission();
+  const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
   if (perm === "granted") {
     state.pushEnabled = true;
     localStorage.setItem("negm_push_enabled", "1");
     updatePushButtonUI();
+    const topArt = state.cloudArticles[0] || state.wireArticles[0] || null;
     await dispatchBrowserNotification({
-      title: state.lang === "en" ? "NEGM NEWS Alerts Enabled" : "تم تفعيل إشعارات نجم نيوز العاجلة",
-      body: state.lang === "en" ? "You will be alerted instantly when breaking news is published." : "ستصلك تنبيهات فورية فور نشر أي خبر عاجل جديد.",
-      newsId: ""
+      title: sendTest
+        ? (state.lang === "en" ? "⚡ Breaking Test Alert • NEGM NEWS" : "⚡ اختبار إشعار عاجل • نجم نيوز")
+        : (state.lang === "en" ? "NEGM NEWS Alerts Enabled" : "تم تفعيل إشعارات نجم نيوز العاجلة"),
+      body:
+        sendTest && topArt?.title
+          ? topArt.title
+          : (state.lang === "en"
+              ? "You will receive live breaking alerts instantly across sections."
+              : "ستصلك تنبيهات الأخبار العاجلة فور صدورها حسب أقسامك المختارة."),
+      newsId: sendTest && topArt?.id ? topArt.id : "",
+      image: sendTest && topArt?.imageUrl ? topArt.imageUrl : ""
     });
+    showToast(
+      state.lang === "en"
+        ? "Notifications active & alert dispatched."
+        : "تم إرسال الإشعار وتفعيل التنبيهات بنجاح ✓"
+    );
     saveNotificationPrefsToCloud();
   } else {
     state.pushEnabled = false;
@@ -868,6 +893,7 @@ function applyThemeAndLang() {
         share_portal_cta: "Share NEGM NEWS Portal",
         notif_prefs_title: "Push Alert Sections & Sound",
         notif_prefs_desc: "Choose which news sections trigger alerts or keep All Sections selected.",
+        test_push_btn: "Send Test Alert",
         weather_label: "Weather",
         enable_push: "Enable Alerts",
         settings_btn: "Settings",
@@ -938,6 +964,7 @@ function applyThemeAndLang() {
         share_portal_cta: "مشاركة موقع وتطبيق نجم نيوز",
         notif_prefs_title: "تخصيص أقسام وصوت الإشعارات الفورية",
         notif_prefs_desc: "اختر الأقسام التي ترغب باستلام تنبيهات لها أو اترك «كل الأقسام» مفعّلاً مع ضبط الصوت والتنبيه العاجل.",
+        test_push_btn: "اختبار إشعار فوري",
         weather_label: "حالة الطقس",
         enable_push: "تفعيل الإشعارات",
         settings_btn: "الإعدادات",
@@ -1141,15 +1168,31 @@ function renderFeed() {
 
   const heroImg = hero.imageUrl || "./assets/studio.jpg";
   const heroHref = buildArticleUrl(hero.id);
+  const heroSaved = state.bookmarksMap.has(safeDocId(hero.id));
+  const copyHeroLabel = state.lang === "en" ? "Copy Link" : "نسخ الرابط";
+  const shareHeroTitle = state.lang === "en" ? "Share story" : "مشاركة الخبر";
+  const saveHeroTitle = state.lang === "en" ? "Save story" : "حفظ الخبر";
   heroBox.innerHTML = `
     <a class="hero-card" href="${escapeHtml(heroHref)}" data-open-id="${escapeHtml(hero.id)}">
       <img class="cover" src="${escapeHtml(heroImg)}" alt="${escapeHtml(hero.title)}" onerror="this.src='./assets/studio.jpg'" />
       <div class="hero-scrim"></div>
       <img class="img-watermark-badge" src="./assets/logo.png" alt="NEGM NEWS" />
+      <div class="hero-quick-actions">
+        <button class="hero-quick-btn hero-quick-copy" data-copy-news-id="${escapeHtml(hero.id)}" type="button" title="${escapeHtml(copyHeroLabel)}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>${escapeHtml(copyHeroLabel)}</span>
+        </button>
+        <button class="hero-quick-btn" data-share-news-id="${escapeHtml(hero.id)}" type="button" title="${escapeHtml(shareHeroTitle)}" aria-label="${escapeHtml(shareHeroTitle)}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        </button>
+        <button class="hero-quick-btn ${heroSaved ? "bookmarked" : ""}" data-bookmark-id="${escapeHtml(hero.id)}" type="button" title="${escapeHtml(saveHeroTitle)}" aria-label="${escapeHtml(saveHeroTitle)}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="${heroSaved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+        </button>
+      </div>
       <div class="hero-overlay-body">
         <div class="hero-badges">
           <span class="cat-badge">${escapeHtml(getCategoryLabel(hero.categoryId, hero.categoryName))}</span>
-          ${hero.breaking ? `<span class="breaking-pill">${state.lang === "en" ? "BREAKING" : "عاجل"}</span>` : ""}
+          ${hero.breaking ? `<span class="breaking-pill"><span class="pulse-dot white"></span><span>${state.lang === "en" ? "BREAKING" : "عاجل"}</span></span>` : ""}
         </div>
         <h1 class="hero-title">${escapeHtml(hero.title)}</h1>
         <p class="hero-summary">${escapeHtml(hero.summary || (hero.content || "").slice(0, 160))}</p>
@@ -1203,7 +1246,10 @@ function renderArticleCardHtml(art) {
       </a>
       <div class="card-body">
         <div class="card-top-row">
-          <a class="cat-badge" href="${escapeHtml(buildCategoryUrl(art.categoryId))}" data-cat="${escapeHtml(art.categoryId)}">${escapeHtml(getCategoryLabel(art.categoryId, art.categoryName))}</a>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${art.breaking ? `<span class="breaking-pill sm"><span class="pulse-dot white"></span><span>${state.lang === "en" ? "LIVE" : "عاجل"}</span></span>` : ""}
+            <a class="cat-badge" href="${escapeHtml(buildCategoryUrl(art.categoryId))}" data-cat="${escapeHtml(art.categoryId)}">${escapeHtml(getCategoryLabel(art.categoryId, art.categoryName))}</a>
+          </div>
           <span class="card-time">${formatTimeAgo(art.publishedMs)}</span>
         </div>
         <a class="card-title-link" href="${escapeHtml(articleHref)}" data-open-id="${escapeHtml(art.id)}">
@@ -1387,19 +1433,32 @@ async function fetchLiveWireFeeds() {
     })
   );
 
-  state.wireArticles = xmlBatches.flat().filter((a) => a.title);
+  const freshWire = xmlBatches.flat().filter((a) => a.title);
+  if (!state.wireLoadedOnce) {
+    freshWire.slice(0, 40).forEach((w) => state.seenWireIds.add(w.id));
+  } else {
+    const newest = freshWire.find(
+      (w) => !state.seenWireIds.has(w.id) && matchesNotificationPreferences(w)
+    );
+    freshWire.slice(0, 40).forEach((w) => state.seenWireIds.add(w.id));
+    if (newest && state.pushEnabled && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      handleIncomingBreakingAlert(`wire:${newest.id}`, {
+        title: newest.title,
+        newsId: newest.id,
+        imageUrl: newest.imageUrl || "",
+        categoryId: newest.categoryId,
+        breaking: true
+      });
+    }
+  }
+  state.wireArticles = freshWire;
   state.wireLoadedOnce = true;
   renderFeed();
   renderBreakingTicker();
   if (state.pendingDeepNewsId && !state.openArticle) {
     const pendingId = state.pendingDeepNewsId;
-    if (findArticleById(pendingId)) {
-      state.pendingDeepNewsId = "";
-      openArticleModal(pendingId);
-    } else {
-      state.pendingDeepNewsId = "";
-      openArticleModal(pendingId);
-    }
+    state.pendingDeepNewsId = "";
+    openArticleModal(pendingId);
   }
 }
 
@@ -1675,7 +1734,55 @@ function renderWhyThisMatters(art) {
   box.classList.toggle("hidden", bullets.length === 0);
 }
 
+let ttsStartTimer = null;
+
+function splitSpeechChunks(text, maxLen = 210) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const sentences = clean.split(/(?<=[.!?؟،\n])\s+/);
+  const chunks = [];
+  let buf = "";
+  for (const s of sentences) {
+    if (!s) continue;
+    if ((buf + " " + s).trim().length <= maxLen) {
+      buf = (buf ? buf + " " : "") + s;
+    } else {
+      if (buf) chunks.push(buf);
+      if (s.length <= maxLen) {
+        buf = s;
+      } else {
+        for (let i = 0; i < s.length; i += maxLen) {
+          chunks.push(s.slice(i, i + maxLen));
+        }
+        buf = "";
+      }
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks;
+}
+
+function pickBestSpeechVoice(isArabic) {
+  try {
+    const voices = window.speechSynthesis?.getVoices?.() || [];
+    if (!voices.length) return null;
+    const prefix = isArabic ? "ar" : "en";
+    return (
+      voices.find((v) => v.lang?.toLowerCase().startsWith(prefix) && v.localService) ||
+      voices.find((v) => v.lang?.toLowerCase().startsWith(prefix)) ||
+      null
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 function stopBroadcastVoice() {
+  state.ttsToken += 1;
+  if (ttsStartTimer) {
+    clearTimeout(ttsStartTimer);
+    ttsStartTimer = null;
+  }
   try {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -1692,7 +1799,7 @@ function stopBroadcastVoice() {
 }
 
 function speakBroadcastVoice(item, forceId = "") {
-  if (!("speechSynthesis" in window)) {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
     showToast(state.lang === "en" ? "Speech reader unavailable in this browser." : "القارئ الصوتي غير مدعوم في هذا المتصفح.");
     return;
   }
@@ -1701,21 +1808,59 @@ function speakBroadcastVoice(item, forceId = "") {
     stopBroadcastVoice();
     return;
   }
+  const wasBusy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
   stopBroadcastVoice();
+
+  const myToken = ++state.ttsToken;
   const isEn = state.lang === "en";
   const prefix = item.breaking ? (isEn ? "Breaking News from NEGM NEWS. " : "خبر عاجل من نجم نيوز. ") : (isEn ? "NEGM NEWS Report. " : "تقرير نجم نيوز. ");
-  const fullDesc = buildFullShareDescription(item, 900);
+  const fullDesc = buildFullShareDescription(item, 1400);
   const script = `${prefix}${item.title}. ${fullDesc || ""}`;
-  const utter = new SpeechSynthesisUtterance(script);
-  utter.lang = /[\u0600-\u06FF]/.test(script) ? "ar-SA" : "en-US";
-  utter.rate = state.ttsRate || 1;
+  const isArabic = /[\u0600-\u06FF]/.test(script);
+  const chunks = splitSpeechChunks(script, 210);
+  if (!chunks.length) return;
+
   state.ttsSpeakingId = itemId;
   if ($("modalListenIcon")) $("modalListenIcon").textContent = "⏹️";
   if ($("modalListenLabel")) $("modalListenLabel").textContent = isEn ? "Stop Anchor Voice" : "إيقاف القراءة الصوتية";
   if ($("modalAudioStatus")) $("modalAudioStatus").textContent = isEn ? `On Air • ${state.ttsRate}x speed` : `قيد البث الصوتي • سرعة ${state.ttsRate}x`;
-  utter.onend = () => stopBroadcastVoice();
-  utter.onerror = () => stopBroadcastVoice();
-  window.speechSynthesis.speak(utter);
+  if (forceId) {
+    showToast(isEn ? "🔊 Playing anchor voice..." : "🔊 جاري تشغيل القراءة الصوتية...");
+  }
+
+  const queueSpeak = () => {
+    if (state.ttsToken !== myToken) return;
+    try {
+      window.speechSynthesis.resume();
+    } catch (_) {}
+    const selectedVoice = pickBestSpeechVoice(isArabic);
+    let idx = 0;
+    const speakNext = () => {
+      if (state.ttsToken !== myToken) return;
+      if (idx >= chunks.length) {
+        stopBroadcastVoice();
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+      utter.lang = selectedVoice?.lang || (isArabic ? "ar-SA" : "en-US");
+      if (selectedVoice) utter.voice = selectedVoice;
+      utter.rate = state.ttsRate || 1;
+      utter.onend = () => {
+        if (state.ttsToken === myToken) speakNext();
+      };
+      utter.onerror = (ev) => {
+        if (state.ttsToken !== myToken) return;
+        if (ev?.error === "canceled" || ev?.error === "interrupted") return;
+        stopBroadcastVoice();
+        showToast(isEn ? "Voice reader error on device." : "تعذر تشغيل القارئ الصوتي على هذا المتصفح.");
+      };
+      window.speechSynthesis.speak(utter);
+    };
+    speakNext();
+  };
+
+  // Chromium silently drops utterances queued synchronously right after cancel()
+  ttsStartTimer = setTimeout(queueSpeak, wasBusy ? 75 : 15);
 }
 
 function closeArticleModal() {
@@ -3129,15 +3274,23 @@ function buildWebAiFullPrompt(userQuestion) {
 function isRetryableAiError(err) {
   const msg = String(err?.message || err || "").toLowerCase();
   return (
+    msg.includes("400") ||
     msg.includes("429") ||
     msg.includes("503") ||
     msg.includes("500") ||
+    msg.includes("invalid") ||
     msg.includes("unavailable") ||
     msg.includes("not found") ||
     msg.includes("quota") ||
     msg.includes("overloaded") ||
     msg.includes("thinking") ||
-    msg.includes("unsupported")
+    msg.includes("unsupported") ||
+    msg.includes("failed") ||
+    msg.includes("network") ||
+    msg.includes("fetch") ||
+    msg.includes("timeout") ||
+    msg.includes("model") ||
+    msg.includes("backend")
   );
 }
 
@@ -3151,7 +3304,7 @@ async function runGeminiModelWithConfig(modelName, fullPrompt, systemInstruction
       thinkingLevel: modelName === "gemini-4-hydrogen" ? (isDeep ? "MEDIUM" : "LOW") : "MINIMAL"
     };
   }
-  const model = getGenerativeModel(aiService, {
+  const model = getGenerativeModel(ensureWebAiService(), {
     model: modelName,
     systemInstruction,
     generationConfig: genCfg
@@ -3228,7 +3381,12 @@ async function askNegmWebAi(promptOverride = null) {
         result = await runGeminiModelWithConfig("gemini-4-hydrogen", fullPrompt, systemInstruction, isDeep, false, updateLiveText);
       } catch (noThinkErr) {
         if (!isRetryableAiError(noThinkErr)) throw noThinkErr;
-        result = await runGeminiModelWithConfig("gemini-3.5-flash-lite", fullPrompt, systemInstruction, false, false, updateLiveText);
+        try {
+          result = await runGeminiModelWithConfig("gemini-3.5-flash-lite", fullPrompt, systemInstruction, false, false, updateLiveText);
+        } catch (liteErr) {
+          if (!isRetryableAiError(liteErr)) throw liteErr;
+          result = await runGeminiModelWithConfig("gemini-2.5-flash", fullPrompt, systemInstruction, false, false, updateLiveText);
+        }
       }
     }
     if (!result) {
@@ -3425,7 +3583,8 @@ function initEvents() {
     fetchVideoBulletins();
   });
   $("settingsLangBtn")?.addEventListener("click", () => $("langToggleBtn").click());
-  $("settingsPushBtn")?.addEventListener("click", requestWebPushPermission);
+  $("settingsPushBtn")?.addEventListener("click", () => requestWebPushPermission({ sendTest: false }));
+  $("settingsTestPushBtn")?.addEventListener("click", () => requestWebPushPermission({ sendTest: true }));
 
   $("fontDecreaseBtn")?.addEventListener("click", () => stepFontScale(-1));
   $("fontIncreaseBtn")?.addEventListener("click", () => stepFontScale(1));
@@ -4493,6 +4652,7 @@ if (!redirectedToApp) {
   fetchLiveWeather();
   startPublicListeners();
   fetchLiveWireFeeds();
+  setInterval(() => fetchLiveWireFeeds(), 5 * 60 * 1000);
   onAuthStateChanged(auth, handleAuthChange);
 
   if (deepNewsId && !deepNewsId.startsWith("wire_")) {

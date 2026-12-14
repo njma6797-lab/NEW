@@ -82,7 +82,8 @@ fun ArticleFeedListScreen(
     onOpenArticle: (NewsArticle) -> Unit,
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit,
-    onFacebookPost: (NewsArticle) -> Unit = {}
+    onFacebookPost: (NewsArticle) -> Unit = {},
+    onCopyArticleLink: ((NewsArticle) -> Unit)? = null
 ) {
     val strings = LocalNegmStrings.current
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -125,7 +126,8 @@ fun ArticleFeedListScreen(
                         onBookmarkClick = { onToggleBookmark(article) },
                         onShareClick = { onShareArticle(article) },
                         isOwnerStaff = isOwnerStaff,
-                        onFacebookPostClick = { onFacebookPost(article) }
+                        onFacebookPostClick = { onFacebookPost(article) },
+                        onCopyLinkClick = onCopyArticleLink?.let { cb -> { cb(article) } }
                     )
                 }
                 if (showLoadMore) {

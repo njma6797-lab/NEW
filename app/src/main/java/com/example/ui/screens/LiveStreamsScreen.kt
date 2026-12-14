@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.View
@@ -15,6 +17,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -1374,21 +1377,33 @@ private fun VerticalSnapReelsOverlay(
     var speakingVideoId by remember { mutableStateOf<String?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+    var activeReelUtteranceId by remember { mutableStateOf<String?>(null) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     DisposableEffect(context) {
         var localTts: TextToSpeech? = null
         runCatching {
             localTts = TextToSpeech(context) { status ->
-                ttsReady = (status == TextToSpeech.SUCCESS)
+                mainHandler.post {
+                    ttsReady = (status == TextToSpeech.SUCCESS)
+                }
             }.apply {
                 setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
-                        speakingVideoId = null
+                        mainHandler.post {
+                            if (activeReelUtteranceId == null || utteranceId == activeReelUtteranceId) {
+                                speakingVideoId = null
+                                activeReelUtteranceId = null
+                            }
+                        }
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        speakingVideoId = null
+                        mainHandler.post {
+                            speakingVideoId = null
+                            activeReelUtteranceId = null
+                        }
                     }
                 })
             }
@@ -1400,7 +1415,9 @@ private fun VerticalSnapReelsOverlay(
                 localTts?.shutdown()
             }
             ttsInstance = null
+            ttsReady = false
             speakingVideoId = null
+            activeReelUtteranceId = null
         }
     }
 
@@ -1547,18 +1564,26 @@ private fun VerticalSnapReelsOverlay(
                             icon = if (isSpeakingHere) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                             label = if (lang == AppLanguage.EN) "Voice" else "استمع",
                             tint = if (isSpeakingHere) NegmCrimson else NegmWhite,
-                            enabled = ttsReady || isSpeakingHere,
+                            enabled = true,
                             testTag = "reel_tts_btn_${video.videoId}",
                             onClick = {
-                                val tts = ttsInstance ?: return@ReelRailActionButton
+                                val tts = ttsInstance
                                 if (isSpeakingHere) {
-                                    runCatching { tts.stop() }
+                                    runCatching { tts?.stop() }
                                     speakingVideoId = null
+                                    activeReelUtteranceId = null
+                                } else if (tts == null || !ttsReady) {
+                                    Toast.makeText(
+                                        context,
+                                        if (lang == AppLanguage.EN) "Voice engine initializing..." else "جاري تجهيز القراءة الصوتية...",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 } else {
-                                    runCatching {
-                                        tts.language = if (video.languageCode == "en") Locale.US else Locale("ar")
-                                        val script = "${video.channelName}. ${video.title}. ${video.resolvedDescription(video.languageCode == "en")}"
-                                        tts.speak(script.take(1500), TextToSpeech.QUEUE_FLUSH, null, "reel_${video.id}")
+                                    resolveAndSetTtsLanguage(tts, video.languageCode == "en")
+                                    val script = "${video.channelName}. ${video.title}. ${video.resolvedDescription(video.languageCode == "en")}"
+                                    val uid = speakChunkedScript(tts, script, "reel_${video.id}")
+                                    if (uid != null) {
+                                        activeReelUtteranceId = uid
                                         speakingVideoId = video.id
                                     }
                                 }

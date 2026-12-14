@@ -1140,6 +1140,76 @@ fun VerifiedJournalistBadge(
 }
 
 @Composable
+fun PulsingBreakingBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val transition = rememberInfiniteTransition(label = "breaking_badge_glow")
+    val haloAlpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+        label = "haloAlpha"
+    )
+    val badgeScale by transition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.045f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+        label = "badgeScale"
+    )
+    val dotScale by transition.animateFloat(
+        initialValue = 0.8f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+        label = "dotScale"
+    )
+
+    val corner = if (compact) 8.dp else 10.dp
+    Surface(
+        color = NegmCrimson,
+        shape = RoundedCornerShape(corner),
+        shadowElevation = if (compact) 4.dp else 8.dp,
+        border = BorderStroke(
+            width = if (compact) 1.dp else 1.4.dp,
+            color = NegmWhite.copy(alpha = haloAlpha)
+        ),
+        modifier = modifier
+            .scale(badgeScale)
+            .shadow(
+                elevation = if (compact) 6.dp else 12.dp,
+                shape = RoundedCornerShape(corner),
+                ambientColor = NegmCrimson.copy(alpha = haloAlpha),
+                spotColor = NegmCrimson.copy(alpha = haloAlpha)
+            )
+            .testTag(if (compact) "breaking_badge_compact_pulsing" else "breaking_badge_pulsing")
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (compact) 7.dp else 10.dp,
+                vertical = if (compact) 3.dp else 5.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 5.dp else 7.dp)
+                    .scale(dotScale)
+                    .clip(CircleShape)
+                    .background(NegmWhite)
+            )
+            Text(
+                text = label,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = NegmWhite
+            )
+        }
+    }
+}
+
+@Composable
 fun NewsHeroCard(
     article: NewsArticle,
     isBookmarked: Boolean,
@@ -1147,7 +1217,8 @@ fun NewsHeroCard(
     onBookmarkClick: () -> Unit,
     onShareClick: () -> Unit,
     isOwnerStaff: Boolean = false,
-    onFacebookPostClick: (() -> Unit)? = null
+    onFacebookPostClick: (() -> Unit)? = null,
+    onCopyLinkClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -1156,16 +1227,20 @@ fun NewsHeroCard(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag("hero_news_card"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        border = BorderStroke(
+            1.1.dp,
+            if (article.breaking) NegmCrimson.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
+        )
     ) {
         Column {
             // Full-Bleed Immersive Magazine Cover
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(312.dp)
+                    .height(316.dp)
             ) {
                 NegmNewsImage(
                     imageUrl = article.imageUrl,
@@ -1178,10 +1253,10 @@ fun NewsHeroCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color(0x40070C17),
+                                0.0f to Color(0x52070C17),
                                 0.35f to Color(0x1A070C17),
-                                0.65f to Color(0xB8070C17),
-                                1.0f to Color(0xF5070C17)
+                                0.62f to Color(0xBD070C17),
+                                1.0f to Color(0xF7070C17)
                             )
                         )
                 )
@@ -1195,72 +1270,92 @@ fun NewsHeroCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
                         if (article.breaking) {
-                            Surface(color = NegmCrimson, shape = RoundedCornerShape(10.dp)) {
-                                Text(
-                                    text = strings.breakingLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = NegmWhite,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
+                            PulsingBreakingBadge(label = strings.breakingLabel)
                         }
                         Surface(
-                            color = Color(0xBF0F172A),
+                            color = Color(0xCC0F172A),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.5f))
+                            border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.55f))
                         ) {
                             Text(
                                 text = article.categoryName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = NegmCyanAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            color = Color(0xB30F172A),
-                            shape = CircleShape,
-                            border = BorderStroke(0.8.dp, NegmWhite.copy(alpha = 0.25f))
-                        ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (onCopyLinkClick != null) {
                             IconButton(
-                                onClick = onBookmarkClick,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("hero_bookmark_btn")
+                                onClick = onCopyLinkClick,
+                                modifier = Modifier.testTag("hero_copy_link_btn")
                             ) {
-                                Icon(
-                                    imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    contentDescription = strings.save,
-                                    tint = if (isBookmarked) NegmGoldAccent else NegmWhite,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                                Surface(
+                                    color = Color(0xC70F172A),
+                                    shape = CircleShape,
+                                    border = BorderStroke(0.9.dp, NegmCyanAccent.copy(alpha = 0.6f)),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = strings.copyLink,
+                                            tint = NegmCyanAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
-                        Surface(
-                            color = Color(0xB30F172A),
-                            shape = CircleShape,
-                            border = BorderStroke(0.8.dp, NegmWhite.copy(alpha = 0.25f))
+                        IconButton(
+                            onClick = onBookmarkClick,
+                            modifier = Modifier.testTag("hero_bookmark_btn")
                         ) {
-                            IconButton(
-                                onClick = onShareClick,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("hero_share_btn")
+                            Surface(
+                                color = Color(0xC70F172A),
+                                shape = CircleShape,
+                                border = BorderStroke(0.9.dp, NegmWhite.copy(alpha = 0.28f)),
+                                modifier = Modifier.size(38.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = strings.share,
-                                    tint = NegmWhite,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        contentDescription = strings.save,
+                                        tint = if (isBookmarked) NegmGoldAccent else NegmWhite,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                        IconButton(
+                            onClick = onShareClick,
+                            modifier = Modifier.testTag("hero_share_btn")
+                        ) {
+                            Surface(
+                                color = Color(0xC70F172A),
+                                shape = CircleShape,
+                                border = BorderStroke(0.9.dp, NegmWhite.copy(alpha = 0.28f)),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = strings.share,
+                                        tint = NegmWhite,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1372,7 +1467,7 @@ fun NewsHeroCard(
                 Button(
                     onClick = onFacebookPostClick,
                     colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
-                    shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
+                    shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("owner_fb_post_btn_${article.id}")
@@ -1410,7 +1505,8 @@ fun NewsListCard(
     onShareClick: () -> Unit,
     modifier: Modifier = Modifier,
     isOwnerStaff: Boolean = false,
-    onFacebookPostClick: (() -> Unit)? = null
+    onFacebookPostClick: (() -> Unit)? = null,
+    onCopyLinkClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -1418,12 +1514,16 @@ fun NewsListCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(
+            0.9.dp,
+            if (article.breaking) NegmCrimson.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+        )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Reversed Asymmetric Layout: Editorial Text First, Rounded Thumbnail Trailing
@@ -1439,20 +1539,15 @@ fun NewsListCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (article.breaking) NegmCrimson else NegmCyanAccent)
-                        )
                         if (article.breaking) {
-                            Text(
-                                text = strings.breakingLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NegmCrimson,
-                                fontWeight = FontWeight.ExtraBold
+                            PulsingBreakingBadge(label = strings.breakingLabel, compact = true)
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(NegmCyanAccent)
                             )
-                            Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(
                             text = article.categoryName,
@@ -1500,8 +1595,8 @@ fun NewsListCard(
                     contentDescription = article.title,
                     showWatermarkChip = false,
                     modifier = Modifier
-                        .size(width = 104.dp, height = 104.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(width = 106.dp, height = 106.dp)
+                        .clip(RoundedCornerShape(10.dp))
                 )
             }
 
@@ -1550,6 +1645,21 @@ fun NewsListCard(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onCopyLinkClick != null) {
+                        IconButton(
+                            onClick = onCopyLinkClick,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .testTag("list_copy_link_btn_${article.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = strings.copyLink,
+                                tint = NegmCyanAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = onBookmarkClick,
                         modifier = Modifier.size(34.dp)
@@ -1625,11 +1735,15 @@ fun NewsHorizontalCard(
     // Flagship Editorial Archive Card
     Card(
         modifier = Modifier
-            .size(width = 236.dp, height = 212.dp)
+            .size(width = 238.dp, height = 214.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(
+            0.9.dp,
+            if (article.breaking) NegmCrimson.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline
+        )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             NegmNewsImage(
@@ -1643,27 +1757,37 @@ fun NewsHorizontalCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color(0x33070C17),
+                            0.0f to Color(0x3D070C17),
                             0.45f to Color(0x22070C17),
-                            1.0f to Color(0xF0070C17)
+                            1.0f to Color(0xF2070C17)
                         )
                     )
             )
-            Surface(
-                color = if (article.breaking) NegmCrimson else Color(0xCC0F172A),
-                shape = RoundedCornerShape(8.dp),
-                border = if (article.breaking) null else BorderStroke(0.7.dp, NegmCyanAccent.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = if (article.breaking) LocalNegmStrings.current.breakingLabel else article.categoryName,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (article.breaking) NegmWhite else NegmCyanAccent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            if (article.breaking) {
+                PulsingBreakingBadge(
+                    label = LocalNegmStrings.current.breakingLabel,
+                    compact = true,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
                 )
+            } else {
+                Surface(
+                    color = Color(0xCC0F172A),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(0.7.dp, NegmCyanAccent.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = article.categoryName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = NegmCyanAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
 
             Column(
@@ -3443,12 +3567,12 @@ fun NegmAiAssistantSheet(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 quickPrompts.forEachIndexed { idx, suggestion ->
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.9.dp, NegmGoldAccent.copy(alpha = 0.38f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = uiState !is NegmAiUiState.Loading) {
@@ -3457,12 +3581,25 @@ fun NegmAiAssistantSheet(
                             }
                             .testTag("ai_quick_prompt_$idx")
                     ) {
-                        Text(
-                            text = suggestion,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = NegmGoldAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = suggestion,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
