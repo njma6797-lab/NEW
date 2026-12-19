@@ -17,6 +17,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
@@ -210,6 +211,10 @@ class NegmLiveNewsWidgetProvider : AppWidgetProvider() {
                 ?.let { fetchRoundedThumbnailBitmap(it) }
 
             val views = RemoteViews(appCtx.packageName, R.layout.widget_negm_live_news)
+            views.setViewVisibility(
+                R.id.widget_clock,
+                if (prefs?.widgetShowClock != false) View.VISIBLE else View.GONE
+            )
             views.setTextViewText(R.id.widget_live_badge, if (isEn) "● LIVE" else "● مباشر")
             views.setTextViewText(R.id.widget_ticker_label, if (isEn) "BREAKING" else "عاجل")
 

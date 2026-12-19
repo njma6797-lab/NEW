@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,8 @@ import com.example.BuildConfig
 import com.example.data.local.AppLanguage
 import com.example.data.local.ImageQualityMode
 import com.example.data.local.InteractionType
+import com.example.data.local.InvoiceRecord
+import com.example.data.local.InvoiceStore
 import com.example.data.local.PreferencesStore
 import com.example.data.local.UserPreferences
 import com.example.data.model.AppNotification
@@ -50,6 +53,8 @@ import com.example.util.PosterStylePreset
 import com.example.util.ProcessedWatermarkResult
 import com.example.util.ReelVideoEncoder
 import com.example.util.ShareHelper
+import com.example.util.SplitVideoClip
+import com.example.util.VideoSplitterHelper
 import com.example.widget.NegmLiveNewsWidgetProvider
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
@@ -168,7 +173,8 @@ class NegmMainViewModel @JvmOverloads constructor(
     private val newsRepository: NewsRepository = NewsRepository(application),
     private val userRepository: UserRepository = UserRepository(application),
     private val preferencesStore: PreferencesStore = PreferencesStore(application),
-    private val negmAiRepository: NegmAiRepository = NegmAiRepository(application)
+    private val negmAiRepository: NegmAiRepository = NegmAiRepository(application),
+    private val invoiceStore: InvoiceStore = InvoiceStore(application)
 ) : AndroidViewModel(application) {
 
     private val _session = MutableStateFlow<AuthUserSession?>(null)
@@ -215,6 +221,18 @@ class NegmMainViewModel @JvmOverloads constructor(
     val autoListenArticleId: StateFlow<String?> = _autoListenArticleId.asStateFlow()
 
     private var aiStreamJob: Job? = null
+
+    private val _isSplittingVideo = MutableStateFlow(false)
+    val isSplittingVideo: StateFlow<Boolean> = _isSplittingVideo.asStateFlow()
+
+    private val _videoSplitProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val videoSplitProgress: StateFlow<Pair<Int, Int>?> = _videoSplitProgress.asStateFlow()
+
+    private val _splitVideoClips = MutableStateFlow<List<SplitVideoClip>>(emptyList())
+    val splitVideoClips: StateFlow<List<SplitVideoClip>> = _splitVideoClips.asStateFlow()
+
+    val invoices: StateFlow<List<InvoiceRecord>> = invoiceStore.invoicesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     private val weatherHttpClient by lazy {
         OkHttpClient.Builder()
@@ -980,6 +998,131 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     fun toggleFavoriteCategory(categoryId: String) {
         viewModelScope.launch { preferencesStore.toggleFavoriteCategory(categoryId) }
+    }
+
+    fun setPrintingEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPrintingEnabled(enabled) }
+    }
+
+    fun setCompactFeedMode(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCompactFeedMode(enabled) }
+    }
+
+    fun setShowReadingTime(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowReadingTime(enabled) }
+    }
+
+    fun setKeepScreenOnReading(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setKeepScreenOnReading(enabled) }
+    }
+
+    fun setAutoPlayCommercialBanner(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAutoPlayCommercialBanner(enabled) }
+    }
+
+    fun setConfirmExternalLinks(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setConfirmExternalLinks(enabled) }
+    }
+
+    fun setDefaultSpeechRate(rate: Float) {
+        viewModelScope.launch { preferencesStore.setDefaultSpeechRate(rate) }
+    }
+
+    fun setWidgetShowClock(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setWidgetShowClock(enabled)
+            NegmLiveNewsWidgetProvider.updateAllWidgets(getApplication())
+        }
+    }
+
+    fun resetUserPreferences() {
+        viewModelScope.launch {
+            preferencesStore.resetToDefaults()
+            NegmLiveNewsWidgetProvider.updateAllWidgets(getApplication())
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            _statusMessage.value = if (isEn) "Settings restored to defaults" else "تمت استعادة الإعدادات الافتراضية"
+        }
+    }
+
+    fun addInvoice(
+        clientName: String,
+        category: String,
+        amount: Double,
+        currency: String,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            val created = invoiceStore.addInvoice(
+                clientName = clientName,
+                category = category,
+                amount = amount,
+                currency = currency,
+                notes = notes
+            )
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            _statusMessage.value = if (isEn) {
+                "Invoice ${created.invoiceNumber} saved"
+            } else {
+                "تم تسجيل الفاتورة ${created.invoiceNumber} بنجاح"
+            }
+        }
+    }
+
+    fun toggleInvoicePaid(invoiceId: String) {
+        viewModelScope.launch { invoiceStore.togglePaid(invoiceId) }
+    }
+
+    fun deleteInvoice(invoiceId: String) {
+        viewModelScope.launch {
+            invoiceStore.deleteInvoice(invoiceId)
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            _statusMessage.value = if (isEn) "Invoice removed" else "تم حذف الفاتورة"
+        }
+    }
+
+    fun exportInvoicesCsv(context: Context) {
+        val current = invoices.value
+        val isEn = preferences.value.appLanguage == AppLanguage.EN
+        if (current.isEmpty()) {
+            _statusMessage.value = if (isEn) "No invoices recorded yet" else "لا توجد فواتير مسجلة للتصدير"
+            return
+        }
+        InvoiceStore.exportInvoicesCsv(context, current, launchChooser = true)
+            .onFailure {
+                _statusMessage.value = it.localizedMessage ?: (if (isEn) "CSV export failed" else "تعذر تصدير سجل الفواتير")
+            }
+    }
+
+    fun splitVideoInto15SecClips(context: Context, sourceUri: Uri) {
+        if (_isSplittingVideo.value) return
+        viewModelScope.launch {
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            _isSplittingVideo.value = true
+            _videoSplitProgress.value = 1 to 1
+            _splitVideoClips.value = emptyList()
+            val result = VideoSplitterHelper.splitVideoTo15SecClips(
+                context = context,
+                sourceUri = sourceUri,
+                onProgress = { cur, total -> _videoSplitProgress.value = cur to total }
+            )
+            _isSplittingVideo.value = false
+            _videoSplitProgress.value = null
+            result.onSuccess { clips ->
+                _splitVideoClips.value = clips
+                _statusMessage.value = if (isEn) {
+                    "Split complete: ${clips.size} clips (max 15s each)"
+                } else {
+                    "تم تقسيم الفيديو بنجاح إلى ${clips.size} مقاطع (كل مقطع حتى 15 ثانية)"
+                }
+            }.onFailure { err ->
+                _statusMessage.value = err.localizedMessage
+                    ?: if (isEn) "Could not split selected video" else "تعذر تقسيم الفيديو المختار"
+            }
+        }
+    }
+
+    fun clearSplitClips() {
+        _splitVideoClips.value = emptyList()
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {

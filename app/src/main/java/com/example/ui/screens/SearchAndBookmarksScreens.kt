@@ -78,7 +78,9 @@ fun SearchScreen(
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit,
     onFacebookPost: (NewsArticle) -> Unit = {},
-    onCopyArticleLink: ((NewsArticle) -> Unit)? = null
+    onCopyArticleLink: ((NewsArticle) -> Unit)? = null,
+    onWhatsAppShare: ((NewsArticle) -> Unit)? = null,
+    onOpenOwnerProfile: (() -> Unit)? = null
 ) {
     val strings = LocalNegmStrings.current
     var query by remember { mutableStateOf("") }
@@ -168,7 +170,9 @@ fun SearchScreen(
                         onShareClick = { onShareArticle(article) },
                         isOwnerStaff = isOwnerStaff,
                         onFacebookPostClick = { onFacebookPost(article) },
-                        onCopyLinkClick = onCopyArticleLink?.let { cb -> { cb(article) } }
+                        onCopyLinkClick = onCopyArticleLink?.let { cb -> { cb(article) } },
+                        onWhatsAppShareClick = onWhatsAppShare?.let { cb -> { cb(article) } },
+                        onOwnerClick = onOpenOwnerProfile
                     )
                 }
             }

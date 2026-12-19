@@ -83,6 +83,60 @@ object ShareHelper {
         return shareIntent
     }
 
+    fun buildWhatsAppShareUrl(text: String): String =
+        "https://wa.me/?text=${Uri.encode(text)}"
+
+    fun shareArticleToWhatsApp(
+        context: Context,
+        article: NewsArticle,
+        isEnglish: Boolean = article.languageCode == "en",
+        launchChooser: Boolean = true
+    ): Intent {
+        val shareText = buildArticleShareText(article, isEnglish)
+        val pm = context.packageManager
+        val whatsAppPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        for (pkg in whatsAppPackages) {
+            val targeted = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, article.title)
+                putExtra(Intent.EXTRA_TEXT, shareText)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (pm.resolveActivity(targeted, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+                if (launchChooser) {
+                    val launched = runCatching {
+                        context.startActivity(targeted)
+                        true
+                    }.getOrDefault(false)
+                    if (launched) return targeted
+                } else {
+                    return targeted
+                }
+            }
+        }
+        val webFallback = Intent(Intent.ACTION_VIEW, Uri.parse(buildWhatsAppShareUrl(shareText))).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (launchChooser) {
+            val openedWeb = runCatching {
+                context.startActivity(webFallback)
+                true
+            }.getOrDefault(false)
+            if (!openedWeb) {
+                val generic = Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    },
+                    if (isEnglish) "Share via WhatsApp" else "مشاركة عبر واتساب"
+                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                runCatching { context.startActivity(generic) }
+            }
+        }
+        return webFallback
+    }
+
     fun openDownloadUrl(context: Context, url: String): Boolean {
         val clean = url.trim()
         if (!clean.startsWith("http://") && !clean.startsWith("https://")) return false
@@ -665,6 +719,45 @@ object ShareHelper {
             if (isVideo) "نشر الفيديو MP4 على تيك توك / ريلز" else "نشر البوستر على تيك توك / ريلز"
         )
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+        return false
+    }
+
+    fun shareMediaFileToPlatform(
+        context: Context,
+        uri: Uri,
+        mimeType: String = "video/mp4",
+        caption: String = "",
+        targetPackage: String? = null
+    ): Boolean {
+        if (caption.isNotBlank()) {
+            copyPlainText(context, "NEGM NEWS Media Caption", caption)
+        }
+        val baseIntent = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
+        }
+        if (!targetPackage.isNullOrBlank()) {
+            val resolved = context.packageManager.resolveActivity(baseIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            if (resolved != null) {
+                return runCatching {
+                    context.startActivity(baseIntent)
+                    true
+                }.getOrDefault(false)
+            }
+        }
+        val generic = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(generic, "مشاركة المقطع عبر NEGM NEWS").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         context.startActivity(chooser)
         return false
     }

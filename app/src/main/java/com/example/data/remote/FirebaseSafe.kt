@@ -48,10 +48,15 @@ object FirebaseSafe {
 
                 // Explicit FirebaseOptions initialization from google-services or bundled negm_* fallback XML
                 val appId = resolveString(appCtx, "google_app_id", "negm_google_app_id")
+                    ?: directString(appCtx, R.string.negm_google_app_id)
                 val apiKey = resolveString(appCtx, "google_api_key", "negm_google_api_key")
+                    ?: directString(appCtx, R.string.negm_google_api_key)
                 val projectId = resolveString(appCtx, "project_id", "negm_project_id")
+                    ?: directString(appCtx, R.string.negm_project_id)
                 val gcmSenderId = resolveString(appCtx, "gcm_defaultSenderId", "negm_gcm_sender_id")
+                    ?: directString(appCtx, R.string.negm_gcm_sender_id)
                 val storageBucket = resolveString(appCtx, "google_storage_bucket", "negm_storage_bucket")
+                    ?: directString(appCtx, R.string.negm_storage_bucket)
 
                 if (!appId.isNullOrBlank() && !apiKey.isNullOrBlank() && !projectId.isNullOrBlank()) {
                     val builder = FirebaseOptions.Builder()
@@ -139,6 +144,7 @@ object FirebaseSafe {
 
     fun getDefaultWebClientId(context: Context): String? =
         resolveString(context, "default_web_client_id", "negm_default_web_client_id")
+            ?: directString(context, R.string.negm_default_web_client_id)
 
     fun getFirestoreDatabaseId(context: Context): String =
         directString(context, R.string.firestore_database_id)

@@ -76,8 +76,14 @@ import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.buildInAppStreamHtml
 import com.example.ui.screens.resolveMobileWatchUrl
+import com.example.data.local.InvoiceRecord
+import com.example.data.local.InvoiceStore
+import com.example.ui.screens.CommercialProfileScreen
+import com.example.ui.screens.StudioToolsScreen
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
+import com.example.util.NewsPrintHelper
+import com.example.util.VideoSplitterHelper
 import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
 import com.example.ui.theme.negmTypography
@@ -2325,5 +2331,179 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_pin_widget_btn"))
         composeTestRule.onNodeWithTag("settings_pin_widget_btn").assertIsDisplayed().performClick()
+    }
+
+    @Test
+    fun `iphone font, 10 poster presets, whatsapp url, splitter ranges, invoice csv, print html, and new deep links work`() {
+        // 1. iPhone font option
+        assertTrue(ArabicFontOption.entries.contains(ArabicFontOption.IPHONE_SF))
+        assertEquals("خط الآيفون", ArabicFontOption.IPHONE_SF.arabicName)
+
+        // 2. All 10 PosterStylePreset entries exist
+        assertEquals(10, PosterStylePreset.entries.size)
+        assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.NEON_TICKER_PRO))
+        assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.ROYAL_EMERALD))
+        assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.MASTHEAD_3D))
+        assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.URGENT_GOLD))
+
+        // 3. Direct WhatsApp share URL builder
+        val waUrl = ShareHelper.buildWhatsAppShareUrl("عاجل: نجم نيوز https://negmnews.duckdns.org/docs/")
+        assertTrue(waUrl.startsWith("https://wa.me/?text="))
+
+        // 4. 15-second video splitter segment range calculator
+        val ranges = VideoSplitterHelper.computeSegmentRangesMs(totalDurationMs = 37_000L, maxChunkMs = 15_000L)
+        assertEquals(3, ranges.size)
+        assertEquals(0L..15_000L, ranges[0])
+        assertEquals(15_000L..30_000L, ranges[1])
+        assertEquals(30_000L..37_000L, ranges[2])
+
+        // 5. InvoiceStore JSON & CSV round-trip
+        val sampleInvoices = listOf(
+            InvoiceRecord(
+                id = "inv_1",
+                invoiceNumber = "NEGM-2026-001",
+                clientName = "شركة النور",
+                category = "إعلان بانر",
+                amount = 5000.0,
+                currency = "EGP",
+                isPaid = true,
+                notes = "حملة رمضانية"
+            )
+        )
+        val encoded = InvoiceStore.encodeInvoicesJson(sampleInvoices)
+        val decoded = InvoiceStore.decodeInvoicesJson(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals("شركة النور", decoded[0].clientName)
+        assertTrue(decoded[0].isPaid)
+        val csv = InvoiceStore.buildInvoicesCsv(decoded)
+        assertTrue(csv.contains("NEGM-2026-001"))
+        assertTrue(csv.contains("شركة النور"))
+
+        // 6. Printable article & invoice HTML
+        val sampleArticle = NewsArticle(
+            id = "print_1",
+            title = "خبر تجريبي للطباعة",
+            summary = "ملخص تجريبي",
+            content = "فقرة أولى\n\nفقرة ثانية",
+            categoryId = "world",
+            categoryName = "الأخبار العالمية"
+        )
+        val articleHtml = NewsPrintHelper.buildPrintableArticleHtml(sampleArticle, isEnglish = false)
+        assertTrue(articleHtml.contains("خبر تجريبي للطباعة"))
+        assertTrue(articleHtml.contains("Mohamed negm"))
+        val invoiceHtml = NewsPrintHelper.buildPrintableInvoiceHtml(sampleInvoices, isEnglish = false)
+        assertTrue(invoiceHtml.contains("NEGM-2026-001"))
+
+        // 7. New deep link routes
+        assertEquals(NegmRoutes.COMMERCIAL_PROFILE, NegmRoutes.resolveDeepLinkRoute(Uri.parse("negmnews://channel")))
+        assertEquals(NegmRoutes.STUDIO_TOOLS, NegmRoutes.resolveDeepLinkRoute(Uri.parse("negmnews://studio")))
+        assertEquals(
+            NegmRoutes.COMMERCIAL_PROFILE,
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=channel"))
+        )
+        assertEquals(
+            NegmRoutes.STUDIO_TOOLS,
+            NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=studio"))
+        )
+    }
+
+    @Test
+    fun `news detail screen toggles print button according to printingEnabled setting`() {
+        val article = NewsArticle(
+            id = "print_det_1",
+            title = "تغطية خاصة للطباعة",
+            summary = "ملخص الخبر",
+            content = "نص الخبر الكامل.",
+            categoryId = "world",
+            categoryName = "الأخبار العالمية"
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                NewsDetailScreen(
+                    article = article,
+                    relatedArticles = emptyList(),
+                    comments = emptyList(),
+                    commentsEnabled = true,
+                    isBookmarked = false,
+                    session = null,
+                    printingEnabled = true,
+                    onRecordView = {},
+                    onToggleBookmark = {},
+                    onShareArticle = {},
+                    onCopyLink = {},
+                    onWhatsAppShare = {},
+                    onPrintArticle = {},
+                    onSubmitComment = { _, _, _, cb -> cb() },
+                    onDeleteComment = {},
+                    onOpenArticle = {},
+                    onOpenCategory = {},
+                    onNavigateToLogin = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("detail_print_btn").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_whatsapp_btn").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings screen shows printing toggle and commercial profile and studio tools render core controls`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                SettingsScreen(
+                    session = null,
+                    preferences = UserPreferences(),
+                    categories = DefaultCategories.canonical,
+                    isFirebaseConfigured = true,
+                    onToggleDarkTheme = {},
+                    onSelectFontScale = {},
+                    onToggleNotifications = {},
+                    onToggleFavoriteCategory = {},
+                    onSignOut = {},
+                    onAuthFeedback = {},
+                    onNavigate = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_printing_switch"))
+        composeTestRule.onNodeWithTag("settings_printing_switch").assertIsDisplayed()
+    }
+
+    @Test
+    fun `commercial profile screen shows 100m badge and muted video banner`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                CommercialProfileScreen(
+                    publishedNews = listOf(
+                        NewsArticle(
+                            id = "own_1",
+                            title = "تقرير خاص باسم المالك",
+                            categoryId = "world",
+                            categoryName = "الأخبار العالمية"
+                        )
+                    ),
+                    autoPlayBanner = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("commercial_muted_video_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("commercial_profile_screen").performScrollToNode(hasTestTag("commercial_100m_badge"))
+        composeTestRule.onNodeWithTag("commercial_100m_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `studio tools screen renders video splitter and invoice registry tabs`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                StudioToolsScreen()
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("studio_pick_video_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("studio_tab_invoices").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("invoice_add_btn").performScrollTo().assertIsDisplayed()
     }
 }

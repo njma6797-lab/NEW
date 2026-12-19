@@ -64,7 +64,11 @@ enum class PosterStylePreset(val labelAr: String, val labelEn: String) {
     ROYAL_GOLD("إطار ذهبي", "Royal Gold"),
     SPLIT_EDITORIAL("البطاقة المنقسمة", "Split Editorial"),
     MAGAZINE_COVER("غلاف صحفي", "Magazine Cover"),
-    DARK_STUDIO_GLASS("استوديو زجاجي", "Studio Glass")
+    DARK_STUDIO_GLASS("استوديو زجاجي", "Studio Glass"),
+    NEON_TICKER_PRO("نيون مباشر", "Neon Ticker Pro"),
+    ROYAL_EMERALD("زمردي موثق", "Royal Emerald"),
+    MASTHEAD_3D("عنوان ثلاثي الأبعاد", "3D Masthead"),
+    URGENT_GOLD("ذهبي عاجل", "Urgent Gold")
 }
 
 object ImageWatermarkProcessor {
@@ -274,6 +278,9 @@ object ImageWatermarkProcessor {
             val brass = Color.rgb(198, 147, 58)
             val cyanGlow = Color.rgb(56, 189, 248)
 
+            val emeraldGlow = Color.rgb(16, 185, 129)
+            val neonAmber = Color.rgb(250, 204, 21)
+
             val primaryAccent = when (stylePreset) {
                 PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(74, 144, 217)
                 PosterStylePreset.BREAKING_CRIMSON -> crimson
@@ -281,6 +288,10 @@ object ImageWatermarkProcessor {
                 PosterStylePreset.SPLIT_EDITORIAL -> brass
                 PosterStylePreset.MAGAZINE_COVER -> Color.rgb(248, 250, 252)
                 PosterStylePreset.DARK_STUDIO_GLASS -> cyanGlow
+                PosterStylePreset.NEON_TICKER_PRO -> Color.rgb(34, 211, 238)
+                PosterStylePreset.ROYAL_EMERALD -> emeraldGlow
+                PosterStylePreset.MASTHEAD_3D -> Color.rgb(244, 63, 94)
+                PosterStylePreset.URGENT_GOLD -> neonAmber
             }
             val studioBgHex = when (stylePreset) {
                 PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(10, 12, 16)
@@ -289,6 +300,10 @@ object ImageWatermarkProcessor {
                 PosterStylePreset.SPLIT_EDITORIAL -> Color.rgb(11, 16, 26)
                 PosterStylePreset.MAGAZINE_COVER -> Color.rgb(15, 17, 22)
                 PosterStylePreset.DARK_STUDIO_GLASS -> Color.rgb(9, 15, 28)
+                PosterStylePreset.NEON_TICKER_PRO -> Color.rgb(7, 13, 24)
+                PosterStylePreset.ROYAL_EMERALD -> Color.rgb(6, 20, 16)
+                PosterStylePreset.MASTHEAD_3D -> Color.rgb(14, 10, 20)
+                PosterStylePreset.URGENT_GOLD -> Color.rgb(22, 12, 8)
             }
             canvas.drawColor(studioBgHex)
 
@@ -503,6 +518,61 @@ object ImageWatermarkProcessor {
 
                 PosterStylePreset.MAGAZINE_COVER -> {
                     canvas.drawRect(0f, 0f, posterW.toFloat(), 10f * s, Paint().apply { color = brass })
+                }
+
+                PosterStylePreset.NEON_TICKER_PRO -> {
+                    canvas.drawRect(
+                        0f, 0f, posterW.toFloat(), 14f * s,
+                        Paint().apply {
+                            shader = LinearGradient(0f, 0f, posterW.toFloat(), 0f, cyanGlow, crimson, Shader.TileMode.CLAMP)
+                        }
+                    )
+                    canvas.drawRect(
+                        16f * s, 16f * s, posterW - 16f * s, posterH - 16f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 3f * s
+                            color = cyanGlow
+                        }
+                    )
+                }
+
+                PosterStylePreset.ROYAL_EMERALD -> {
+                    canvas.drawRect(0f, 0f, posterW.toFloat(), 14f * s, Paint().apply { color = emeraldGlow })
+                    canvas.drawRect(
+                        20f * s, 20f * s, posterW - 20f * s, posterH - 20f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2.6f * s
+                            color = emeraldGlow
+                        }
+                    )
+                }
+
+                PosterStylePreset.MASTHEAD_3D -> {
+                    canvas.drawRect(0f, 0f, posterW.toFloat(), 20f * s, Paint().apply { color = crimson })
+                    canvas.drawRect(0f, 20f * s, posterW.toFloat(), 26f * s, Paint().apply { color = Color.WHITE })
+                    canvas.drawRect(
+                        22f * s, 26f * s, posterW - 14f * s, posterH - 14f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 4f * s
+                            color = Color.argb(140, 244, 63, 94)
+                        }
+                    )
+                }
+
+                PosterStylePreset.URGENT_GOLD -> {
+                    canvas.drawRect(0f, 0f, posterW.toFloat(), 18f * s, Paint().apply { color = neonAmber })
+                    canvas.drawRect(0f, 18f * s, posterW.toFloat(), 25f * s, Paint().apply { color = crimson })
+                    canvas.drawRect(
+                        16f * s, 16f * s, posterW - 16f * s, posterH - 16f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 3.5f * s
+                            color = neonAmber
+                        }
+                    )
                 }
 
                 else -> {
@@ -746,6 +816,57 @@ object ImageWatermarkProcessor {
                         chyronRect.left + 8f * s, chyronRect.top + 16f * s,
                         chyronRect.left + 15f * s, chyronRect.bottom - 16f * s,
                         Paint().apply { color = cyanGlow }
+                    )
+                }
+
+                PosterStylePreset.NEON_TICKER_PRO -> {
+                    canvas.drawRoundRect(
+                        chyronRect, 14f * s, 14f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(226, 8, 16, 30) }
+                    )
+                    canvas.drawRoundRect(
+                        chyronRect, 14f * s, 14f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2.6f * s
+                            color = cyanGlow
+                        }
+                    )
+                }
+
+                PosterStylePreset.ROYAL_EMERALD -> {
+                    canvas.drawRoundRect(
+                        chyronRect, 12f * s, 12f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(228, 7, 24, 18) }
+                    )
+                    canvas.drawRoundRect(
+                        chyronRect, 12f * s, 12f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2.2f * s
+                            color = emeraldGlow
+                        }
+                    )
+                }
+
+                PosterStylePreset.MASTHEAD_3D -> {
+                    val shadowRect = RectF(chyronRect.left + 8f * s, chyronRect.top + 8f * s, chyronRect.right + 8f * s, chyronRect.bottom + 8f * s)
+                    canvas.drawRoundRect(shadowRect, 10f * s, 10f * s, Paint().apply { color = crimson })
+                    canvas.drawRoundRect(chyronRect, 10f * s, 10f * s, Paint().apply { color = Color.rgb(16, 18, 28) })
+                }
+
+                PosterStylePreset.URGENT_GOLD -> {
+                    canvas.drawRoundRect(
+                        chyronRect, 10f * s, 10f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(232, 26, 14, 10) }
+                    )
+                    canvas.drawRoundRect(
+                        chyronRect, 10f * s, 10f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2.6f * s
+                            color = neonAmber
+                        }
                     )
                 }
 

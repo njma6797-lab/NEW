@@ -52,7 +52,9 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
@@ -64,6 +66,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInNew
@@ -1220,7 +1223,9 @@ fun NewsHeroCard(
     onShareClick: () -> Unit,
     isOwnerStaff: Boolean = false,
     onFacebookPostClick: (() -> Unit)? = null,
-    onCopyLinkClick: (() -> Unit)? = null
+    onCopyLinkClick: (() -> Unit)? = null,
+    onWhatsAppShareClick: (() -> Unit)? = null,
+    onOwnerClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -1298,6 +1303,28 @@ fun NewsHeroCard(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (onWhatsAppShareClick != null) {
+                            IconButton(
+                                onClick = onWhatsAppShareClick,
+                                modifier = Modifier.testTag("hero_whatsapp_btn")
+                            ) {
+                                Surface(
+                                    color = Color(0xD915803D),
+                                    shape = CircleShape,
+                                    border = BorderStroke(0.9.dp, Color(0xFF4ADE80).copy(alpha = 0.75f)),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Chat,
+                                            contentDescription = strings.shareWhatsApp,
+                                            tint = NegmWhite,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         if (onCopyLinkClick != null) {
                             IconButton(
                                 onClick = onCopyLinkClick,
@@ -1415,7 +1442,12 @@ fun NewsHeroCard(
                             Surface(
                                 color = Color(0xCC0F172A),
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.6.dp, NegmLiveEmerald.copy(alpha = 0.6f))
+                                border = BorderStroke(0.6.dp, NegmLiveEmerald.copy(alpha = 0.6f)),
+                                modifier = if (onOwnerClick != null) {
+                                    Modifier.clickable(onClick = onOwnerClick)
+                                } else {
+                                    Modifier
+                                }
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1508,19 +1540,22 @@ fun NewsListCard(
     modifier: Modifier = Modifier,
     isOwnerStaff: Boolean = false,
     onFacebookPostClick: (() -> Unit)? = null,
-    onCopyLinkClick: (() -> Unit)? = null
+    onCopyLinkClick: (() -> Unit)? = null,
+    onWhatsAppShareClick: (() -> Unit)? = null,
+    onOwnerClick: (() -> Unit)? = null
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
+    val isCompact = com.example.ui.theme.LocalCompactFeedMode.current
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(if (isCompact) 12.dp else 14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isCompact) 1.dp else 2.dp),
         border = BorderStroke(
             0.9.dp,
             if (article.breaking) NegmCrimson.copy(alpha = 0.45f)
@@ -1532,8 +1567,8 @@ fun NewsListCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(if (isCompact) 10.dp else 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 12.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1588,7 +1623,12 @@ fun NewsListCard(
                     Spacer(Modifier.height(6.dp))
                     VerifiedJournalistBadge(
                         journalistName = article.verifiedJournalistDisplay(),
-                        compact = true
+                        compact = true,
+                        modifier = if (onOwnerClick != null) {
+                            Modifier.clickable(onClick = onOwnerClick)
+                        } else {
+                            Modifier
+                        }
                     )
                 }
 
@@ -1597,7 +1637,10 @@ fun NewsListCard(
                     contentDescription = article.title,
                     showWatermarkChip = false,
                     modifier = Modifier
-                        .size(width = 106.dp, height = 106.dp)
+                        .size(
+                            width = if (isCompact) 82.dp else 106.dp,
+                            height = if (isCompact) 82.dp else 106.dp
+                        )
                         .clip(RoundedCornerShape(10.dp))
                 )
             }
@@ -1648,6 +1691,21 @@ fun NewsListCard(
                 }
                 val localCtx = androidx.compose.ui.platform.LocalContext.current
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (onWhatsAppShareClick != null) {
+                        IconButton(
+                            onClick = onWhatsAppShareClick,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("list_whatsapp_btn_${article.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Chat,
+                                contentDescription = strings.shareWhatsApp,
+                                tint = Color(0xFF16A34A),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     if (onCopyLinkClick != null) {
                         IconButton(
                             onClick = onCopyLinkClick,
@@ -2415,6 +2473,32 @@ fun NegmEditorialDrawerSheet(
                 icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
                 colors = drawerItemColors
             )
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = if (strings.isEnglish) "Commercial Channel (100M+)" else "القناة التجارية 100M+",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                selected = currentRoute == NegmRoutes.COMMERCIAL_PROFILE,
+                onClick = { onNavigateRoute(NegmRoutes.COMMERCIAL_PROFILE) },
+                icon = { Icon(Icons.Default.Campaign, contentDescription = null, tint = NegmGoldAccent) },
+                colors = drawerItemColors,
+                modifier = Modifier.testTag("drawer_commercial_channel_item")
+            )
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = if (strings.isEnglish) "Studio: 15s Split & Invoices" else "تقسيم الفيديو 15ث والفواتير",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                selected = currentRoute == NegmRoutes.STUDIO_TOOLS,
+                onClick = { onNavigateRoute(NegmRoutes.STUDIO_TOOLS) },
+                icon = { Icon(Icons.Default.MovieCreation, contentDescription = null, tint = NegmCrimson) },
+                colors = drawerItemColors,
+                modifier = Modifier.testTag("drawer_studio_tools_item")
+            )
 
             if (session.canPublishAsOwner()) {
                 NavigationDrawerItem(
@@ -2617,6 +2701,7 @@ fun FacebookPostStudioDialog(
     onCopyCaption: (String) -> Unit,
     onPublishFacebook: (android.net.Uri?, Boolean, String) -> Unit,
     onPublishTikTok: (android.net.Uri?, Boolean, String) -> Unit = { _, _, _ -> },
+    onPublishWhatsApp: (android.net.Uri?, Boolean, String) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit
 ) {
     val article = state.article ?: return
@@ -2812,6 +2897,10 @@ fun FacebookPostStudioDialog(
                             PosterStylePreset.SPLIT_EDITORIAL -> NegmGoldAccent
                             PosterStylePreset.MAGAZINE_COVER -> NegmWhite
                             PosterStylePreset.DARK_STUDIO_GLASS -> NegmCyanAccent
+                            PosterStylePreset.NEON_TICKER_PRO -> Color(0xFF22D3EE)
+                            PosterStylePreset.ROYAL_EMERALD -> NegmLiveEmerald
+                            PosterStylePreset.MASTHEAD_3D -> Color(0xFFF43F5E)
+                            PosterStylePreset.URGENT_GOLD -> Color(0xFFF59E0B)
                         }
                         Surface(
                             color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
@@ -3053,6 +3142,26 @@ fun FacebookPostStudioDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                Button(
+                    onClick = { onPublishWhatsApp(activeMediaUri, activeIsVideo, state.captionDraft) },
+                    enabled = !state.isGenerating && !(wantsVideo && state.isEncodingVideo),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("studio_publish_whatsapp_btn")
+                ) {
+                    Icon(Icons.Default.Chat, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (strings.isEnglish) "Share Poster / Video Directly to WhatsApp" else "مشاركة البوستر / الفيديو مباشرة عبر واتساب",
+                        color = NegmWhite,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

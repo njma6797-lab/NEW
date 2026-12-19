@@ -39,6 +39,11 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -46,6 +51,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
@@ -130,7 +137,15 @@ fun NewsDetailScreen(
     onDeleteComment: (commentId: String) -> Unit,
     onOpenArticle: (NewsArticle) -> Unit,
     onOpenCategory: (String) -> Unit,
-    onNavigateToLogin: () -> Unit
+    onNavigateToLogin: () -> Unit,
+    printingEnabled: Boolean = true,
+    defaultSpeechRate: Float = 1.0f,
+    keepScreenOnReading: Boolean = false,
+    showReadingTime: Boolean = true,
+    onWhatsAppShare: ((NewsArticle) -> Unit)? = null,
+    onPinShortcut: ((NewsArticle) -> Unit)? = null,
+    onPrintArticle: ((NewsArticle) -> Unit)? = null,
+    onOpenOwnerProfile: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -142,7 +157,7 @@ fun NewsDetailScreen(
     var editingCommentId by remember { mutableStateOf<String?>(null) }
     var editingText by remember { mutableStateOf("") }
     var fontMultiplier by remember { mutableFloatStateOf(1.0f) }
-    var speechSpeed by remember { mutableFloatStateOf(1.0f) }
+    var speechSpeed by remember(defaultSpeechRate) { mutableFloatStateOf(defaultSpeechRate.coerceIn(0.75f, 2.0f)) }
     var ttsReady by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -219,6 +234,20 @@ fun NewsDetailScreen(
             ttsReady = false
             isSpeaking = false
             activeLastUtteranceId = null
+        }
+    }
+
+    DisposableEffect(context, keepScreenOnReading) {
+        val window = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()?.window
+        if (keepScreenOnReading) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            if (keepScreenOnReading) {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         }
     }
 
@@ -353,7 +382,9 @@ fun NewsDetailScreen(
                 VerifiedJournalistBadge(
                     journalistName = article.verifiedJournalistDisplay(),
                     compact = false,
-                    modifier = Modifier.testTag("detail_verified_journalist")
+                    modifier = Modifier
+                        .let { m -> if (onOpenOwnerProfile != null) m.clickable(onClick = onOpenOwnerProfile) else m }
+                        .testTag("detail_verified_journalist")
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -451,6 +482,52 @@ fun NewsDetailScreen(
                         }
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (onWhatsAppShare != null) {
+                            Button(
+                                onClick = { onWhatsAppShare(article) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("detail_whatsapp_btn")
+                            ) {
+                                Icon(Icons.Default.Chat, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(strings.shareWhatsApp, color = NegmWhite, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                        if (onPinShortcut != null) {
+                            OutlinedButton(
+                                onClick = { onPinShortcut(article) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("detail_pin_shortcut_btn")
+                            ) {
+                                Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.pinShortcut, maxLines = 1)
+                            }
+                        }
+                        if (printingEnabled && onPrintArticle != null) {
+                            OutlinedButton(
+                                onClick = { onPrintArticle(article) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("detail_print_btn")
+                            ) {
+                                Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.printArticle, maxLines = 1)
+                            }
+                        }
+                    }
+
                     if (isOwnerStaff && onFacebookPost != null) {
                         Button(
                             onClick = { onFacebookPost(article) },
@@ -496,17 +573,19 @@ fun NewsDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Schedule,
-                                    contentDescription = null,
-                                    tint = NegmCrimson,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (strings.isEnglish) "${article.readingMinutes()} min read" else "${article.readingMinutes()} د قراءة",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                if (showReadingTime) {
+                                    Icon(
+                                        imageVector = Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        tint = NegmCrimson,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = if (strings.isEnglish) "${article.readingMinutes()} min read" else "${article.readingMinutes()} د قراءة",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                                 if (isBookmarked) {
                                     Surface(
                                         color = NegmLiveEmerald.copy(alpha = 0.16f),

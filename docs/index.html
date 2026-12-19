@@ -74,7 +74,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -188,6 +188,8 @@
             <span data-i18n="tab_live">البث المباشر 24/7</span>
           </a>
           <a class="drawer-nav-item nav-tab" href="?tab=videos" data-tab="videos" data-i18n="tab_videos">فيديو وتقارير</a>
+          <button id="drawerCommercialBtn" class="drawer-nav-item" type="button" data-i18n="drawer_commercial_cta">🏆 القناة التجارية • 100M+</button>
+          <button id="drawerStudioToolsBtn" class="drawer-nav-item" type="button" data-i18n="drawer_studio_tools_cta">✂️ أدوات الاستوديو والفواتير</button>
           <a class="drawer-nav-item nav-tab" href="?tab=bookmarks" data-tab="bookmarks" data-i18n="tab_bookmarks">المحفوظات</a>
           <a class="drawer-nav-item nav-tab" href="?tab=about" data-tab="about" data-i18n="tab_about">عن نجم نيوز</a>
           <a id="drawerOwnerTabBtn" class="drawer-nav-item nav-tab owner-tab hidden" href="?tab=owner" data-tab="owner" data-i18n="tab_owner">لوحة المالك</a>
@@ -685,7 +687,9 @@
           <button id="modalShareBtn" class="icon-btn" type="button" title="نسخ الرابط والمشاركة">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
           </button>
+          <button id="modalWhatsappBtn" class="btn-whatsapp-sm" type="button" title="مشاركة مباشرة عبر واتساب">واتساب</button>
           <button id="modalFbShareBtn" class="btn-fb-sm" type="button">فيسبوك</button>
+          <button id="modalPrintBtn" class="btn-outline-sm hidden" type="button" title="طباعة الخبر">🖨️ طباعة</button>
           <button id="closeModalBtn" class="close-btn" type="button" aria-label="إغلاق">✕</button>
         </div>
       </div>
@@ -699,7 +703,7 @@
         <h1 id="modalArticleTitle" class="modal-title"></h1>
 
         <div class="modal-meta">
-          <span id="modalAuthor">✓ Mohamed negm</span>
+          <button id="modalAuthor" class="owner-attribution-btn" type="button" title="فتح القناة التجارية للمالك 100M+">✓ Mohamed negm • المالك</button>
           <span>•</span>
           <span id="modalSource">نجم نيوز</span>
           <span>•</span>
@@ -789,6 +793,10 @@
             <button type="button" class="filter-chip" data-poster-style="split">إطار مقسّم</button>
             <button type="button" class="filter-chip" data-poster-style="magazine">غلاف مجلة</button>
             <button type="button" class="filter-chip" data-poster-style="glass">زجاجي حديث</button>
+            <button type="button" class="filter-chip" data-poster-style="neon">نيون تيكر</button>
+            <button type="button" class="filter-chip" data-poster-style="emerald">ملكي زمردي</button>
+            <button type="button" class="filter-chip" data-poster-style="masthead3d">واجهة 3D</button>
+            <button type="button" class="filter-chip" data-poster-style="urgentgold">عاجل ذهبي</button>
           </div>
         </div>
 
@@ -808,6 +816,7 @@
           <button id="copyFbCaptionBtn" type="button" class="btn-outline-sm">نسخ النص والهاشتاجات</button>
           <button id="downloadFbPosterBtn" type="button" class="btn-outline-sm">تحميل بوستر HD</button>
           <button id="downloadStudioVideoBtn" type="button" class="btn-coral">تحميل فيديو بث</button>
+          <button id="fbStudioWhatsappBtn" type="button" class="btn-whatsapp-sm">إرسال واتساب ↗</button>
           <a id="openFbComposerBtn" href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer" class="btn-fb">
             نشر على فيسبوك ↗
           </a>
@@ -930,6 +939,150 @@
             </div>
           </div>
         </div>
+
+        <div class="setting-row-card" style="flex-direction:column;align-items:stretch;">
+          <div class="setting-row-info" style="flex:none;">
+            <strong data-i18n="settings_font_family_title">نوع خط التطبيق والموقع</strong>
+            <p class="muted-note" data-i18n="settings_font_family_desc">اختر خط الآيفون (SF/Readex) أو القاهرة أو تجوال أو أميري.</p>
+          </div>
+          <div class="notif-chips-wrap" id="settingsFontFamilyGroup">
+            <button type="button" class="filter-chip" data-font-family="iphone">خط الآيفون</button>
+            <button type="button" class="filter-chip" data-font-family="cairo">القاهرة</button>
+            <button type="button" class="filter-chip" data-font-family="tajawal">تجوال</button>
+            <button type="button" class="filter-chip" data-font-family="amiri">أميري</button>
+          </div>
+        </div>
+
+        <div class="setting-row-card" style="flex-direction:column;align-items:stretch;">
+          <div class="setting-row-info" style="flex:none;">
+            <strong data-i18n="settings_reading_print_title">الطباعة وخيارات القراءة المتقدمة</strong>
+            <p class="muted-note" data-i18n="settings_reading_print_desc">تحكم في تفعيل زر طباعة الأخبار والعرض المكثف وسرعة القراءة الصوتية.</p>
+          </div>
+          <div class="notif-toggles-stack">
+            <label class="chk"><input id="settingPrintEnabled" type="checkbox" checked /> <span>تفعيل زر الطباعة داخل الأخبار</span></label>
+            <label class="chk"><input id="settingCompactFeed" type="checkbox" /> <span>وضع القائمة المكثفة (أخبار أكثر في الشاشة)</span></label>
+            <label class="chk"><input id="settingShowReadingTime" type="checkbox" checked /> <span>إظهار وقت القراءة التقديري</span></label>
+            <label class="chk"><input id="settingAutoplayBanner" type="checkbox" checked /> <span>تشغيل بنر الفيديو الصامت تلقائياً في القناة التجارية</span></label>
+          </div>
+          <div class="setting-row-actions" style="margin-top:8px;">
+            <span class="muted-note" style="align-self:center;">سرعة القراءة الافتراضية:</span>
+            <button type="button" class="filter-chip" data-default-tts-rate="1">1.0x</button>
+            <button type="button" class="filter-chip" data-default-tts-rate="1.25">1.25x</button>
+            <button type="button" class="filter-chip" data-default-tts-rate="1.5">1.5x</button>
+          </div>
+        </div>
+
+        <div class="setting-row-card" style="flex-direction:column;align-items:stretch;">
+          <div class="setting-row-info" style="flex:none;">
+            <strong>اختصارات الخلفية والشاشة الرئيسية</strong>
+            <p class="muted-note">اضغط على تثبيت التطبيق ثم اضغط مطولاً على أيقونة نجم نيوز لإظهار اختصارات: عاجل، البث المباشر، القناة 100M+، وأدوات الاستوديو.</p>
+          </div>
+          <div class="setting-row-actions">
+            <button id="settingsOpenCommercialBtn" type="button" class="btn-outline-sm">🏆 القناة التجارية 100M+</button>
+            <button id="settingsOpenStudioToolsBtn" type="button" class="btn-outline-sm">✂️ تقسيم الفيديو والفواتير</button>
+            <button id="settingsResetDefaultsBtn" type="button" class="btn-outline-sm">استعادة الإعدادات الافتراضية</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Commercial 100M+ Channel Profile Modal with Muted Looping Video Banner -->
+  <div id="commercialModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="commercialModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-topbar">
+        <h3 id="commercialModalTitle">القناة التجارية الرسمية • NEGM NEWS</h3>
+        <button id="closeCommercialModalBtn" class="close-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-scroll settings-stack">
+        <div class="commercial-banner-wrap">
+          <video id="commercialBannerVideo" src="./assets/commercial-banner.mp4" autoplay muted loop playsinline preload="metadata"></video>
+          <div class="commercial-banner-overlay">
+            <span class="commercial-muted-pill">🔇 فيديو تعريفي صامت</span>
+            <span class="commercial-100m-badge">100,000,000+ متابع ومشاهد</span>
+          </div>
+        </div>
+        <div class="commercial-owner-card">
+          <img src="./assets/logo.png" alt="Mohamed negm" class="commercial-owner-avatar" />
+          <div class="commercial-owner-meta">
+            <strong>Mohamed negm • المالك ✓</strong>
+            <p class="muted-note">المؤسس ورئيس التحرير المعتمد لشبكة نجم نيوز الإخبارية — تغطية عربية وعالمية موثقة على مدار الساعة.</p>
+          </div>
+          <div class="commercial-cta-row">
+            <a href="mailto:njma6797@gmail.com?subject=NEGM%20NEWS%20Sponsorship" class="btn-coral">طلب إعلان أو رعاية</a>
+            <button id="commercialShareBtn" type="button" class="btn-outline-sm">مشاركة القناة</button>
+            <button id="commercialOpenStudioBtn" type="button" class="btn-outline-sm">أدوات الاستوديو</button>
+          </div>
+        </div>
+        <div class="commercial-kpi-grid">
+          <div class="commercial-kpi-card"><strong>100M+</strong><span>متابع ومشاهد</span></div>
+          <div class="commercial-kpi-card"><strong>24/7</strong><span>بث إخباري مباشر</span></div>
+          <div class="commercial-kpi-card"><strong>10</strong><span>إطارات استوديو احترافية</span></div>
+          <div class="commercial-kpi-card"><strong>✓ موثق</strong><span>نشر حصري باسم المالك</span></div>
+        </div>
+        <div>
+          <h4 style="margin:6px 0 10px;">أحدث الأخبار المنشورة باسم المالك</h4>
+          <div id="commercialOwnerStoriesGrid" class="news-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Studio Tools Modal: 15-Second Video Splitter & Invoice Registry -->
+  <div id="studioToolsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="studioToolsTitle">
+    <div class="modal-sheet">
+      <div class="modal-topbar">
+        <h3 id="studioToolsTitle">أدوات الاستوديو • تقسيم 15 ثانية وسجل الفواتير</h3>
+        <button id="closeStudioToolsBtn" class="close-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-scroll settings-stack">
+        <div class="studio-platform-tabs">
+          <button id="studioToolTabSplit" type="button" class="filter-chip active" data-studio-tool="split">✂️ تقسيم الفيديو 15 ثانية</button>
+          <button id="studioToolTabInvoices" type="button" class="filter-chip" data-studio-tool="invoices">🧾 سجل الفواتير</button>
+        </div>
+
+        <section id="studioSplitPanel" class="stack-form">
+          <div class="setting-row-card" style="flex-direction:column;align-items:stretch;">
+            <strong>تقسيم أي فيديو إلى مقاطع 15 ثانية جاهزة للريلز والواتساب</strong>
+            <p class="muted-note">اختر فيديو من جهازك ليتم تقطيعه محلياً داخل المتصفح بدون رفع إلى أي خادم.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <label class="btn-coral" style="cursor:pointer;">
+                اختيار فيديو للتقسيم
+                <input id="videoSplitFileInput" type="file" accept="video/*" hidden />
+              </label>
+              <span id="videoSplitStatus" class="muted-note">جاهز لاستقبال الفيديو.</span>
+            </div>
+            <div id="videoSplitProgressWrap" class="split-progress-wrap hidden">
+              <div id="videoSplitProgressBar" class="split-progress-bar"></div>
+            </div>
+          </div>
+          <div id="videoSplitClipsList" class="split-clips-list"></div>
+        </section>
+
+        <section id="studioInvoicesPanel" class="stack-form hidden">
+          <form id="invoiceForm" class="setting-row-card" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <strong>إضافة فاتورة جديدة</strong>
+            <div class="invoice-form-grid">
+              <input id="invoiceClientInput" type="text" required placeholder="اسم العميل / الجهة المعلنة" />
+              <input id="invoiceAmountInput" type="number" step="0.01" min="0" required placeholder="المبلغ" />
+              <select id="invoiceCurrencySelect">
+                <option value="EGP">EGP</option>
+                <option value="USD">USD</option>
+                <option value="SAR">SAR</option>
+                <option value="AED">AED</option>
+              </select>
+              <input id="invoiceDateInput" type="date" />
+            </div>
+            <input id="invoiceNoteInput" type="text" placeholder="وصف الإعلان / الخدمة (اختياري)" />
+            <div class="form-actions-row">
+              <button id="invoiceAddBtn" type="submit" class="btn-coral">حفظ الفاتورة</button>
+              <button id="invoicePrintBtn" type="button" class="btn-outline-sm">🖨️ طباعة السجل</button>
+              <button id="invoiceExportCsvBtn" type="button" class="btn-outline-sm">تصدير CSV</button>
+            </div>
+          </form>
+          <div id="invoiceTotalsSummary" class="commercial-kpi-grid"></div>
+          <div id="invoiceListContainer" class="invoice-list-container"></div>
+        </section>
       </div>
     </div>
   </div>

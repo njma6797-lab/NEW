@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDone
@@ -50,13 +51,20 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -151,6 +159,7 @@ import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 import com.example.util.ShareHelper
+import com.example.util.ShortcutPinHelper
 import com.example.widget.NegmLiveNewsWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -190,7 +199,16 @@ fun SettingsScreen(
     onAuthFeedback: (String) -> Unit,
     onNavigate: (String) -> Unit,
     appSettings: AppSettings = AppSettings(),
-    onDownloadAppUpdate: (String) -> Unit = {}
+    onDownloadAppUpdate: (String) -> Unit = {},
+    onTogglePrintingEnabled: (Boolean) -> Unit = {},
+    onToggleCompactFeedMode: (Boolean) -> Unit = {},
+    onToggleShowReadingTime: (Boolean) -> Unit = {},
+    onToggleKeepScreenOnReading: (Boolean) -> Unit = {},
+    onToggleAutoPlayCommercialBanner: (Boolean) -> Unit = {},
+    onToggleConfirmExternalLinks: (Boolean) -> Unit = {},
+    onSelectDefaultSpeechRate: (Float) -> Unit = {},
+    onToggleWidgetShowClock: (Boolean) -> Unit = {},
+    onResetDefaults: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -891,9 +909,9 @@ fun SettingsScreen(
                                     )
                                     Text(
                                         text = if (strings.isEnglish)
-                                            "Choose from 8 editorial fonts (Cairo, Ruqah, Naskh, Amiri, Kufi, Tajawal)"
+                                            "Choose from ${ArabicFontOption.entries.size} editorial fonts (iPhone SF, Cairo, Ruqah, Naskh, Amiri, Kufi, Tajawal)"
                                         else
-                                            "اختر من 8 خطوط عربية أصلية (القاهرة، الرقعة، النسخ، الأميري، الكوفي، تجوال)",
+                                            "اختر من ${ArabicFontOption.entries.size} خطوط عربية أصلية بينها خط الآيفون، القاهرة، الرقعة، النسخ، الأميري، الكوفي، وتجوال",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1553,6 +1571,227 @@ fun SettingsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Show Live Clock on Widget" else "إظهار الساعة الحية داخل الودجت",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Switch(
+                                checked = preferences.widgetShowClock,
+                                onCheckedChange = onToggleWidgetShowClock,
+                                modifier = Modifier.testTag("settings_widget_clock_switch")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3C. Printing, Reading Controls & Rich Experience Preferences
+            item {
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Printing & Reading Preferences" else "الطباعة وتخصيص القراءة المتقدم"
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Enable Article Printing" else "تفعيل زر طباعة الأخبار",
+                            subtitle = if (strings.isEnglish) "Show the Print button inside news articles" else "إظهار زر الطباعة مباشرة داخل أي خبر لطباعته أو حفظه PDF",
+                            icon = Icons.Default.Print,
+                            checked = preferences.printingEnabled,
+                            onCheckedChange = onTogglePrintingEnabled,
+                            testTag = "settings_printing_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Compact News Cards" else "عرض الأخبار المضغوط",
+                            subtitle = if (strings.isEnglish) "Show more headlines per screen" else "عرض عدد أكبر من العناوين في الشاشة الواحدة",
+                            icon = Icons.Default.Article,
+                            checked = preferences.compactFeedMode,
+                            onCheckedChange = onToggleCompactFeedMode,
+                            testTag = "settings_compact_feed_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Show Reading Time Badge" else "إظهار مدة القراءة المتوقعة",
+                            subtitle = if (strings.isEnglish) "Display estimated minutes inside articles" else "عرض عدد الدقائق المتوقعة لقراءة الخبر",
+                            icon = Icons.Default.Schedule,
+                            checked = preferences.showReadingTime,
+                            onCheckedChange = onToggleShowReadingTime,
+                            testTag = "settings_reading_time_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Keep Screen On While Reading" else "إبقاء الشاشة مضاءة أثناء القراءة",
+                            subtitle = if (strings.isEnglish) "Prevent screen sleep on long stories" else "منع انطفاء الشاشة تلقائياً أثناء قراءة التقارير الطويلة",
+                            icon = Icons.Default.ScreenLockPortrait,
+                            checked = preferences.keepScreenOnReading,
+                            onCheckedChange = onToggleKeepScreenOnReading,
+                            testTag = "settings_keep_screen_on_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Autoplay Muted Commercial Banner" else "تشغيل بانر الفيديو الصامت تلقائياً",
+                            subtitle = if (strings.isEnglish) "Loop the 100M+ channel video silently" else "تشغيل فيديو القناة التجارية بدون صوت تلقائياً في الملف الشخصي",
+                            icon = Icons.Default.Campaign,
+                            checked = preferences.autoPlayCommercialBanner,
+                            onCheckedChange = onToggleAutoPlayCommercialBanner,
+                            testTag = "settings_autoplay_banner_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Confirm External Links" else "تأكيد قبل فتح الروابط الخارجية",
+                            subtitle = if (strings.isEnglish) "Extra safety prompt before leaving the app" else "تفعيل التنبيه قبل الانتقال لمصادر خارج التطبيق",
+                            icon = Icons.Default.OpenInBrowser,
+                            checked = preferences.confirmExternalLinks,
+                            onCheckedChange = onToggleConfirmExternalLinks,
+                            testTag = "settings_confirm_links_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Default.Speed, contentDescription = null, tint = NegmCrimson)
+                                Text(
+                                    text = if (strings.isEnglish) "Default Audio Briefing Speed" else "سرعة النشرة الصوتية الافتراضية",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(1.0f to "1.0x", 1.25f to "1.25x", 1.5f to "1.5x").forEach { (rate, label) ->
+                                    FilterChip(
+                                        selected = kotlin.math.abs(preferences.defaultSpeechRate - rate) < 0.05f,
+                                        onClick = { onSelectDefaultSpeechRate(rate) },
+                                        label = { Text(label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NegmCrimson,
+                                            selectedLabelColor = NegmWhite
+                                        ),
+                                        modifier = Modifier.testTag("settings_speech_rate_$label")
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        OutlinedButton(
+                            onClick = onResetDefaults,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_reset_defaults_btn")
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (strings.isEnglish) "Reset Preferences to Defaults" else "استعادة الإعدادات الافتراضية",
+                                color = NegmCrimson,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3D. Home Screen Wallpaper Shortcuts Hub
+            item {
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Wallpaper Quick Shortcuts" else "اختصارات الخلفية السريعة"
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish)
+                                "Pin direct NEGM NEWS shortcuts onto your phone wallpaper with one tap."
+                            else
+                                "أضف اختصارات مباشرة لأقسام نجم نيوز وشريط العاجل والبث والأدوات على خلفية هاتفك بضغطة واحدة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val pinItems = listOf(
+                            Triple("breaking", if (strings.isEnglish) "Breaking" else "شريط العاجل", "negmnews://breaking"),
+                            Triple("live", if (strings.isEnglish) "Live TV 24/7" else "البث المباشر", "negmnews://live"),
+                            Triple("today", if (strings.isEnglish) "Top 50 Today" else "أخبار اليوم", "negmnews://today"),
+                            Triple("channel", if (strings.isEnglish) "Channel 100M+" else "القناة التجارية", "negmnews://channel"),
+                            Triple("studio", if (strings.isEnglish) "15s & Invoices" else "الاستوديو والفواتير", "negmnews://studio")
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pinItems.forEach { (id, label, uriStr) ->
+                                OutlinedButton(
+                                    onClick = {
+                                        val ok = ShortcutPinHelper.pinSectionShortcut(
+                                            context = context,
+                                            shortcutId = id,
+                                            shortLabel = label,
+                                            longLabel = "NEGM NEWS • $label",
+                                            deepLinkUri = uriStr
+                                        )
+                                        onAuthFeedback(
+                                            if (ok) {
+                                                if (strings.isEnglish) "Confirm pinning '$label' shortcut to home screen."
+                                                else "أكّد إضافة اختصار «$label» إلى شاشة هاتفك."
+                                            } else {
+                                                if (strings.isEnglish) "Launcher does not support shortcut pinning on this device."
+                                                else "المشغل الحالي لا يدعم تثبيت الاختصارات تلقائياً."
+                                            }
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("settings_pin_shortcut_$id")
+                                ) {
+                                    Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(label, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3E. Commercial Channel (100M+) & Studio Tools Entry Cards
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, NegmGold.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        SettingsLinkRow(
+                            title = if (strings.isEnglish) "NEGM NEWS Commercial Channel (100M+)" else "القناة التجارية الموثقة (100M+ متابع)",
+                            icon = Icons.Default.Campaign
+                        ) { onNavigate(NegmRoutes.COMMERCIAL_PROFILE) }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsLinkRow(
+                            title = if (strings.isEnglish) "15s Video Splitter & Invoice Registry" else "تقسيم الفيديو 15ث وسجل الفواتير",
+                            icon = Icons.Default.MovieCreation
+                        ) { onNavigate(NegmRoutes.STUDIO_TOOLS) }
                     }
                 }
             }
@@ -1738,6 +1977,44 @@ private fun SettingsLinkRow(
 }
 
 @Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(icon, contentDescription = null, tint = NegmCrimson)
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}
+
+@Composable
 fun ProfileScreen(
     session: AuthUserSession?,
     bookmarksCount: Int,
@@ -1750,7 +2027,10 @@ fun ProfileScreen(
     myUpgradeRequest: UpgradeRequest? = null,
     onSaveProfile: (String, String, String?) -> Unit = { _, _, _ -> },
     onSubmitUpgradeRequest: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
-    onFeedback: (String) -> Unit = {}
+    onFeedback: (String) -> Unit = {},
+    autoPlayCommercialBanner: Boolean = true,
+    onNavigateToCommercialChannel: () -> Unit = {},
+    onNavigateToStudioTools: () -> Unit = {}
 ) {
     val strings = LocalNegmStrings.current
     val context = LocalContext.current
@@ -1765,6 +2045,45 @@ fun ProfileScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            MutedCommercialVideoBannerCard(
+                autoPlay = autoPlayCommercialBanner,
+                isEnglish = strings.isEnglish
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onNavigateToCommercialChannel,
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_open_commercial_btn")
+                ) {
+                    Text(
+                        text = if (strings.isEnglish) "Channel 100M+" else "القناة التجارية 100M+",
+                        color = NegmWhite,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onNavigateToStudioTools,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("profile_open_studio_tools_btn")
+                ) {
+                    Text(
+                        text = if (strings.isEnglish) "15s & Invoices" else "15ث والفواتير",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             if (session == null) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

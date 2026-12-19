@@ -270,11 +270,17 @@ object ReelVideoEncoder {
         val crimson = Color.rgb(200, 16, 46)
         val brass = Color.rgb(198, 147, 58)
         val cyanGlow = Color.rgb(56, 189, 248)
+        val emeraldGlow = Color.rgb(16, 185, 129)
+        val neonAmber = Color.rgb(250, 204, 21)
         val studioNavy = when (stylePreset) {
             PosterStylePreset.BREAKING_CRIMSON -> Color.rgb(18, 8, 12)
             PosterStylePreset.SPLIT_EDITORIAL -> Color.rgb(11, 16, 26)
             PosterStylePreset.MAGAZINE_COVER -> Color.rgb(15, 17, 22)
             PosterStylePreset.DARK_STUDIO_GLASS -> Color.rgb(9, 15, 28)
+            PosterStylePreset.NEON_TICKER_PRO -> Color.rgb(7, 13, 24)
+            PosterStylePreset.ROYAL_EMERALD -> Color.rgb(6, 20, 16)
+            PosterStylePreset.MASTHEAD_3D -> Color.rgb(14, 10, 20)
+            PosterStylePreset.URGENT_GOLD -> Color.rgb(22, 12, 8)
             else -> Color.rgb(10, 12, 16)
         }
         val deskSlate = Color.rgb(17, 21, 30)
@@ -285,6 +291,10 @@ object ReelVideoEncoder {
             PosterStylePreset.SPLIT_EDITORIAL -> brass
             PosterStylePreset.MAGAZINE_COVER -> Color.rgb(248, 250, 252)
             PosterStylePreset.DARK_STUDIO_GLASS -> cyanGlow
+            PosterStylePreset.NEON_TICKER_PRO -> Color.rgb(34, 211, 238)
+            PosterStylePreset.ROYAL_EMERALD -> emeraldGlow
+            PosterStylePreset.MASTHEAD_3D -> Color.rgb(244, 63, 94)
+            PosterStylePreset.URGENT_GOLD -> neonAmber
         }
 
         canvas.drawColor(studioNavy)

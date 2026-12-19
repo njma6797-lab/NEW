@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -68,7 +69,15 @@ data class UserPreferences(
     val liveWireFeedsEnabled: Boolean = true,
     val lastSyncEpochMs: Long = 0L,
     val lastNotifiedUpdateVersionCode: Int = 0,
-    val dismissedUpdateVersionCode: Int = 0
+    val dismissedUpdateVersionCode: Int = 0,
+    val printingEnabled: Boolean = true,
+    val compactFeedMode: Boolean = false,
+    val showReadingTime: Boolean = true,
+    val keepScreenOnReading: Boolean = false,
+    val autoPlayCommercialBanner: Boolean = true,
+    val confirmExternalLinks: Boolean = false,
+    val defaultSpeechRate: Float = 1.0f,
+    val widgetShowClock: Boolean = true
 ) {
     fun hasAlreadyNotified(articleId: String): Boolean {
         if (articleId.isBlank()) return false
@@ -118,6 +127,14 @@ class PreferencesStore(private val context: Context) {
         val LAST_SYNC_EPOCH_MS = longPreferencesKey("last_sync_epoch_ms")
         val LAST_NOTIFIED_UPDATE_VERSION = intPreferencesKey("last_notified_update_version")
         val DISMISSED_UPDATE_VERSION = intPreferencesKey("dismissed_update_version")
+        val PRINTING_ENABLED = booleanPreferencesKey("printing_enabled")
+        val COMPACT_FEED_MODE = booleanPreferencesKey("compact_feed_mode")
+        val SHOW_READING_TIME = booleanPreferencesKey("show_reading_time")
+        val KEEP_SCREEN_ON_READING = booleanPreferencesKey("keep_screen_on_reading")
+        val AUTO_PLAY_COMMERCIAL_BANNER = booleanPreferencesKey("auto_play_commercial_banner")
+        val CONFIRM_EXTERNAL_LINKS = booleanPreferencesKey("confirm_external_links")
+        val DEFAULT_SPEECH_RATE = floatPreferencesKey("default_speech_rate")
+        val WIDGET_SHOW_CLOCK = booleanPreferencesKey("widget_show_clock")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
@@ -146,7 +163,15 @@ class PreferencesStore(private val context: Context) {
             liveWireFeedsEnabled = prefs[Keys.LIVE_WIRE_ENABLED] ?: true,
             lastSyncEpochMs = prefs[Keys.LAST_SYNC_EPOCH_MS] ?: 0L,
             lastNotifiedUpdateVersionCode = prefs[Keys.LAST_NOTIFIED_UPDATE_VERSION] ?: 0,
-            dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_VERSION] ?: 0
+            dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_VERSION] ?: 0,
+            printingEnabled = prefs[Keys.PRINTING_ENABLED] ?: true,
+            compactFeedMode = prefs[Keys.COMPACT_FEED_MODE] ?: false,
+            showReadingTime = prefs[Keys.SHOW_READING_TIME] ?: true,
+            keepScreenOnReading = prefs[Keys.KEEP_SCREEN_ON_READING] ?: false,
+            autoPlayCommercialBanner = prefs[Keys.AUTO_PLAY_COMMERCIAL_BANNER] ?: true,
+            confirmExternalLinks = prefs[Keys.CONFIRM_EXTERNAL_LINKS] ?: false,
+            defaultSpeechRate = (prefs[Keys.DEFAULT_SPEECH_RATE] ?: 1.0f).coerceIn(0.75f, 2.0f),
+            widgetShowClock = prefs[Keys.WIDGET_SHOW_CLOCK] ?: true
         )
     }
 
@@ -261,5 +286,49 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setDismissedUpdateVersionCode(versionCode: Int) {
         context.negmDataStore.edit { it[Keys.DISMISSED_UPDATE_VERSION] = versionCode }
+    }
+
+    suspend fun setPrintingEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.PRINTING_ENABLED] = enabled }
+    }
+
+    suspend fun setCompactFeedMode(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.COMPACT_FEED_MODE] = enabled }
+    }
+
+    suspend fun setShowReadingTime(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.SHOW_READING_TIME] = enabled }
+    }
+
+    suspend fun setKeepScreenOnReading(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.KEEP_SCREEN_ON_READING] = enabled }
+    }
+
+    suspend fun setAutoPlayCommercialBanner(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.AUTO_PLAY_COMMERCIAL_BANNER] = enabled }
+    }
+
+    suspend fun setConfirmExternalLinks(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.CONFIRM_EXTERNAL_LINKS] = enabled }
+    }
+
+    suspend fun setDefaultSpeechRate(rate: Float) {
+        context.negmDataStore.edit { it[Keys.DEFAULT_SPEECH_RATE] = rate.coerceIn(0.75f, 2.0f) }
+    }
+
+    suspend fun setWidgetShowClock(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.WIDGET_SHOW_CLOCK] = enabled }
+    }
+
+    suspend fun resetToDefaults() {
+        context.negmDataStore.edit { prefs ->
+            val keepLastNotified = prefs[Keys.LAST_NOTIFIED_ARTICLE_ID]
+            val keepRecentCsv = prefs[Keys.RECENT_NOTIFIED_IDS_CSV]
+            val keepSyncMs = prefs[Keys.LAST_SYNC_EPOCH_MS]
+            prefs.clear()
+            if (keepLastNotified != null) prefs[Keys.LAST_NOTIFIED_ARTICLE_ID] = keepLastNotified
+            if (keepRecentCsv != null) prefs[Keys.RECENT_NOTIFIED_IDS_CSV] = keepRecentCsv
+            if (keepSyncMs != null) prefs[Keys.LAST_SYNC_EPOCH_MS] = keepSyncMs
+        }
     }
 }

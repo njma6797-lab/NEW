@@ -21,6 +21,8 @@ import com.example.data.local.ImageQualityMode
 
 val LocalImageQualityMode = staticCompositionLocalOf { ImageQualityMode.HIGH }
 val LocalShowSummariesInFeed = staticCompositionLocalOf { true }
+val LocalCompactFeedMode = staticCompositionLocalOf { false }
+val LocalShowReadingTime = staticCompositionLocalOf { true }
 
 private val NegmDarkColorScheme = darkColorScheme(
     primary = NegmCrimson,
@@ -120,6 +122,8 @@ fun NEGMNEWSTheme(
     lineSpacing: LineSpacingOption = LineSpacingOption.COMFORT,
     imageQuality: ImageQualityMode = ImageQualityMode.HIGH,
     showSummariesInFeed: Boolean = true,
+    compactFeedMode: Boolean = false,
+    showReadingTime: Boolean = true,
     appLanguage: AppLanguage = AppLanguage.AR,
     content: @Composable () -> Unit
 ) {
@@ -149,7 +153,9 @@ fun NEGMNEWSTheme(
         LocalAppLanguage provides appLanguage,
         LocalNegmStrings provides strings,
         LocalImageQualityMode provides imageQuality,
-        LocalShowSummariesInFeed provides showSummariesInFeed
+        LocalShowSummariesInFeed provides showSummariesInFeed,
+        LocalCompactFeedMode provides compactFeedMode,
+        LocalShowReadingTime provides showReadingTime
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

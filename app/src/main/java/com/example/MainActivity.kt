@@ -90,6 +90,7 @@ import com.example.ui.screens.AdminNewsEditorScreen
 import com.example.ui.screens.ArticleFeedListScreen
 import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.CommercialProfileScreen
 import com.example.ui.screens.ContactScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LegalDocumentScreen
@@ -99,6 +100,7 @@ import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StudioToolsScreen
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
@@ -107,7 +109,9 @@ import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.NegmMainViewModel
 import com.example.util.NewsNotificationHelper
+import com.example.util.NewsPrintHelper
 import com.example.util.ShareHelper
+import com.example.util.ShortcutPinHelper
 import com.example.widget.NegmLiveNewsWidgetProvider
 import kotlinx.coroutines.launch
 
@@ -140,7 +144,9 @@ class MainActivity : ComponentActivity() {
                 lineSpacing = prefs.lineSpacing,
                 imageQuality = prefs.imageQuality,
                 showSummariesInFeed = prefs.showSummariesInFeed,
-                appLanguage = prefs.appLanguage
+                appLanguage = prefs.appLanguage,
+                compactFeedMode = prefs.compactFeedMode,
+                showReadingTime = prefs.showReadingTime
             ) {
                 NegmNewsAppRoot(
                     viewModel = viewModel,
@@ -245,6 +251,10 @@ fun NegmNewsAppRoot(
     val facebookPostStudio by viewModel.facebookPostStudio.collectAsStateWithLifecycle()
     val weatherState by viewModel.weatherState.collectAsStateWithLifecycle()
     val floatingBubbleState by viewModel.floatingBubbleState.collectAsStateWithLifecycle()
+    val invoices by viewModel.invoices.collectAsStateWithLifecycle()
+    val isSplittingVideo by viewModel.isSplittingVideo.collectAsStateWithLifecycle()
+    val videoSplitProgress by viewModel.videoSplitProgress.collectAsStateWithLifecycle()
+    val splitVideoClips by viewModel.splitVideoClips.collectAsStateWithLifecycle()
     val isOwnerStaff = session.canPublishAsOwner()
 
     val effectiveBreakingTicker = remember(breakingItems, publishedNews) {
@@ -386,6 +396,15 @@ fun NegmNewsAppRoot(
         viewModel.openFacebookPostStudio(article)
     }
 
+    val shareArticleWhatsApp: (NewsArticle) -> Unit = { article ->
+        viewModel.recordArticleShare(article)
+        ShareHelper.shareArticleToWhatsApp(context, article, strings.isEnglish)
+    }
+
+    val openCommercialProfile: () -> Unit = {
+        navigateSingleTop(NegmRoutes.COMMERCIAL_PROFILE)
+    }
+
     val pageTitle = when {
         currentRoute == NegmRoutes.HOME -> null
         currentRoute == NegmRoutes.LIVE -> strings.navLive
@@ -404,6 +423,8 @@ fun NegmNewsAppRoot(
         currentRoute == NegmRoutes.NOTIFICATIONS -> strings.notificationsTitle
         currentRoute == NegmRoutes.SETTINGS -> strings.settingsTitle
         currentRoute == NegmRoutes.PROFILE -> strings.profileTitle
+        currentRoute == NegmRoutes.COMMERCIAL_PROFILE -> strings.commercialChannelTitle
+        currentRoute == NegmRoutes.STUDIO_TOOLS -> strings.studioToolsTitle
         currentRoute == NegmRoutes.ADMIN -> strings.adminDashboardTitle
         currentRoute == NegmRoutes.ADMIN_ADD -> if (strings.isEnglish) "Add Story" else "إضافة خبر"
         currentRoute == NegmRoutes.ADMIN_EDIT -> if (strings.isEnglish) "Edit Story" else "تعديل خبر"
@@ -543,6 +564,8 @@ fun NegmNewsAppRoot(
                         onShareArticle = shareArticle,
                         onFacebookPost = openFacebookPostStudio,
                         onCopyArticleLink = copyArticleLink,
+                        onWhatsAppShare = shareArticleWhatsApp,
+                        onOpenOwnerProfile = openCommercialProfile,
                         appSettings = publicSettings,
                         currentVersionCode = BuildConfig.VERSION_CODE,
                         dismissedUpdateVersionCode = preferences.dismissedUpdateVersionCode,
@@ -593,7 +616,9 @@ fun NegmNewsAppRoot(
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
                     onFacebookPost = openFacebookPostStudio,
-                    onCopyArticleLink = copyArticleLink
+                    onCopyArticleLink = copyArticleLink,
+                    onWhatsAppShare = shareArticleWhatsApp,
+                    onOpenOwnerProfile = openCommercialProfile
                 )
             }
 
@@ -613,7 +638,9 @@ fun NegmNewsAppRoot(
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
                     onFacebookPost = openFacebookPostStudio,
-                    onCopyArticleLink = copyArticleLink
+                    onCopyArticleLink = copyArticleLink,
+                    onWhatsAppShare = shareArticleWhatsApp,
+                    onOpenOwnerProfile = openCommercialProfile
                 )
             }
 
@@ -630,7 +657,9 @@ fun NegmNewsAppRoot(
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
                     onFacebookPost = openFacebookPostStudio,
-                    onCopyArticleLink = copyArticleLink
+                    onCopyArticleLink = copyArticleLink,
+                    onWhatsAppShare = shareArticleWhatsApp,
+                    onOpenOwnerProfile = openCommercialProfile
                 )
             }
 
@@ -646,7 +675,9 @@ fun NegmNewsAppRoot(
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
                     onFacebookPost = openFacebookPostStudio,
-                    onCopyArticleLink = copyArticleLink
+                    onCopyArticleLink = copyArticleLink,
+                    onWhatsAppShare = shareArticleWhatsApp,
+                    onOpenOwnerProfile = openCommercialProfile
                 )
             }
 
@@ -678,7 +709,9 @@ fun NegmNewsAppRoot(
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
                     onFacebookPost = openFacebookPostStudio,
-                    onCopyArticleLink = copyArticleLink
+                    onCopyArticleLink = copyArticleLink,
+                    onWhatsAppShare = shareArticleWhatsApp,
+                    onOpenOwnerProfile = openCommercialProfile
                 )
             }
 
@@ -750,7 +783,28 @@ fun NegmNewsAppRoot(
                         onDeleteComment = viewModel::deleteComment,
                         onOpenArticle = openArticle,
                         onOpenCategory = { navigateSingleTop(NegmRoutes.categoryDetail(it)) },
-                        onNavigateToLogin = { showSignInSheet = true }
+                        onNavigateToLogin = { showSignInSheet = true },
+                        printingEnabled = preferences.printingEnabled,
+                        defaultSpeechRate = preferences.defaultSpeechRate,
+                        keepScreenOnReading = preferences.keepScreenOnReading,
+                        showReadingTime = preferences.showReadingTime,
+                        onWhatsAppShare = shareArticleWhatsApp,
+                        onPinShortcut = { target ->
+                            val ok = ShortcutPinHelper.pinArticleShortcut(context, target)
+                            viewModel.postStatusMessage(
+                                if (ok) {
+                                    if (strings.isEnglish) "Confirm pinning this story to your home screen."
+                                    else "أكّد إضافة اختصار هذا الخبر على خلفية هاتفك."
+                                } else {
+                                    if (strings.isEnglish) "Shortcut pinning is not supported by this launcher."
+                                    else "المشغل الحالي لا يدعم تثبيت الاختصارات تلقائياً."
+                                }
+                            )
+                        },
+                        onPrintArticle = { target ->
+                            NewsPrintHelper.printArticle(context, target, strings.isEnglish)
+                        },
+                        onOpenOwnerProfile = openCommercialProfile
                     )
                 }
             }
@@ -765,7 +819,9 @@ fun NegmNewsAppRoot(
                     onToggleBookmark = { viewModel.toggleBookmark(it) },
                     onShareArticle = shareArticle,
                     onFacebookPost = openFacebookPostStudio,
-                    onCopyArticleLink = copyArticleLink
+                    onCopyArticleLink = copyArticleLink,
+                    onWhatsAppShare = shareArticleWhatsApp,
+                    onOpenOwnerProfile = openCommercialProfile
                 )
             }
 
@@ -842,7 +898,16 @@ fun NegmNewsAppRoot(
                         if (!ShareHelper.openDownloadUrl(context, url)) {
                             ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
                         }
-                    }
+                    },
+                    onTogglePrintingEnabled = viewModel::setPrintingEnabled,
+                    onToggleCompactFeedMode = viewModel::setCompactFeedMode,
+                    onToggleShowReadingTime = viewModel::setShowReadingTime,
+                    onToggleKeepScreenOnReading = viewModel::setKeepScreenOnReading,
+                    onToggleAutoPlayCommercialBanner = viewModel::setAutoPlayCommercialBanner,
+                    onToggleConfirmExternalLinks = viewModel::setConfirmExternalLinks,
+                    onSelectDefaultSpeechRate = viewModel::setDefaultSpeechRate,
+                    onToggleWidgetShowClock = viewModel::setWidgetShowClock,
+                    onResetDefaults = viewModel::resetUserPreferences
                 )
             }
 
@@ -859,6 +924,38 @@ fun NegmNewsAppRoot(
                     myUpgradeRequest = myUpgradeRequest,
                     onSaveProfile = viewModel::saveUserProfileCustomization,
                     onSubmitUpgradeRequest = viewModel::submitUpgradeRequest,
+                    onFeedback = viewModel::postStatusMessage,
+                    autoPlayCommercialBanner = preferences.autoPlayCommercialBanner,
+                    onNavigateToCommercialChannel = openCommercialProfile,
+                    onNavigateToStudioTools = { navigateSingleTop(NegmRoutes.STUDIO_TOOLS) }
+                )
+            }
+
+            composable(NegmRoutes.COMMERCIAL_PROFILE) {
+                CommercialProfileScreen(
+                    publishedNews = publishedNews,
+                    autoPlayBanner = preferences.autoPlayCommercialBanner,
+                    onOpenArticle = openArticle,
+                    onShareChannel = {
+                        ShareHelper.shareSiteWithBrandPoster(context, strings.isEnglish, scope)
+                    },
+                    onOpenStudioTools = { navigateSingleTop(NegmRoutes.STUDIO_TOOLS) },
+                    onContactOwner = { navigateSingleTop(NegmRoutes.CONTACT) }
+                )
+            }
+
+            composable(NegmRoutes.STUDIO_TOOLS) {
+                StudioToolsScreen(
+                    invoices = invoices,
+                    isSplittingVideo = isSplittingVideo,
+                    videoSplitProgress = videoSplitProgress,
+                    splitVideoClips = splitVideoClips,
+                    onPickAndSplitVideo = { uri -> viewModel.splitVideoInto15SecClips(context, uri) },
+                    onClearSplitClips = viewModel::clearSplitClips,
+                    onAddInvoice = viewModel::addInvoice,
+                    onToggleInvoicePaid = viewModel::toggleInvoicePaid,
+                    onDeleteInvoice = viewModel::deleteInvoice,
+                    onExportInvoicesCsv = { viewModel.exportInvoicesCsv(context) },
                     onFeedback = viewModel::postStatusMessage
                 )
             }
@@ -1227,6 +1324,25 @@ fun NegmNewsAppRoot(
                     } else {
                         if (strings.isEnglish) "Caption copied! Choose TikTok from share menu" else "تم نسخ النص! اختر تيك توك أو الريلز من قائمة المشاركة لإتمام النشر"
                     }
+                )
+            },
+            onPublishWhatsApp = { mediaUri, isVideo, caption ->
+                val art = facebookPostStudio.article
+                art?.let { viewModel.recordArticleShare(it) }
+                if (mediaUri != null) {
+                    ShareHelper.shareMediaFileToPlatform(
+                        context = context,
+                        uri = mediaUri,
+                        mimeType = if (isVideo) "video/mp4" else "image/*",
+                        caption = caption,
+                        targetPackage = "com.whatsapp"
+                    )
+                } else if (art != null) {
+                    ShareHelper.shareArticleToWhatsApp(context, art, strings.isEnglish)
+                }
+                viewModel.closeFacebookPostStudio()
+                viewModel.postStatusMessage(
+                    if (strings.isEnglish) "Opening WhatsApp with your story..." else "جاري فتح واتساب لمشاركة الخبر..."
                 )
             },
             onDismiss = viewModel::closeFacebookPostStudio

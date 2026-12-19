@@ -1,4 +1,4 @@
-const CACHE_NAME = "negm-news-v4";
+const CACHE_NAME = "negm-news-v5";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();

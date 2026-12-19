@@ -70,7 +70,12 @@ data class NegmStrings(
     val viewsSuffix: String,
     val sourcePrefix: String,
     val openOriginalSource: String,
-    val relatedNewsTitle: String
+    val relatedNewsTitle: String,
+    val shareWhatsApp: String,
+    val printArticle: String,
+    val pinShortcut: String,
+    val commercialChannelTitle: String,
+    val studioToolsTitle: String
 )
 
 val ArabicNegmStrings = NegmStrings(
@@ -140,7 +145,12 @@ val ArabicNegmStrings = NegmStrings(
     viewsSuffix = "مشاهدة",
     sourcePrefix = "المصدر: ",
     openOriginalSource = "فتح رابط المصدر الأصلي",
-    relatedNewsTitle = "أخبار ذات صلة"
+    relatedNewsTitle = "أخبار ذات صلة",
+    shareWhatsApp = "واتساب",
+    printArticle = "طباعة",
+    pinShortcut = "تثبيت اختصار",
+    commercialChannelTitle = "القناة التجارية 100M+",
+    studioToolsTitle = "أدوات الاستوديو والفواتير"
 )
 
 val EnglishNegmStrings = NegmStrings(
@@ -210,7 +220,12 @@ val EnglishNegmStrings = NegmStrings(
     viewsSuffix = "views",
     sourcePrefix = "Source: ",
     openOriginalSource = "Open Original Source",
-    relatedNewsTitle = "Related Stories"
+    relatedNewsTitle = "Related Stories",
+    shareWhatsApp = "WhatsApp",
+    printArticle = "Print",
+    pinShortcut = "Pin Shortcut",
+    commercialChannelTitle = "Commercial 100M+",
+    studioToolsTitle = "Studio & Invoices"
 )
 
 fun negmStringsFor(language: AppLanguage): NegmStrings =

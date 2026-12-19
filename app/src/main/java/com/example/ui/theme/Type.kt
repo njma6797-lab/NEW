@@ -65,6 +65,14 @@ val AlmaraiFontFamily = FontFamily(
     Font(R.font.almarai, FontWeight.Bold)
 )
 
+val IphoneSfFontFamily = FontFamily(
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Medium),
+    Font(R.font.readex_pro, FontWeight.SemiBold),
+    Font(R.font.readex_pro, FontWeight.Bold),
+    Font(R.font.readex_pro, FontWeight.ExtraBold)
+)
+
 enum class ArabicFontOption(
     val arabicName: String,
     val description: String,
@@ -73,6 +81,14 @@ enum class ArabicFontOption(
     val opticalScale: Float,
     val lineHeightRatio: Float
 ) {
+    IPHONE_SF(
+        arabicName = "خط الآيفون",
+        description = "تصميم آيفون iOS ناعم وعصري",
+        samplePhrase = "نقاء القراءة بأسلوب آيفون",
+        fontFamily = IphoneSfFontFamily,
+        opticalScale = 1.00f,
+        lineHeightRatio = 1.06f
+    ),
     CAIRO(
         arabicName = "خط القاهرة",
         description = "إخباري حديث واضح",

@@ -116,7 +116,9 @@ fun HomeScreen(
     onToggleBookmark: (NewsArticle) -> Unit,
     onShareArticle: (NewsArticle) -> Unit,
     onFacebookPost: (NewsArticle) -> Unit = {},
-    onCopyArticleLink: (NewsArticle) -> Unit = {}
+    onCopyArticleLink: (NewsArticle) -> Unit = {},
+    onWhatsAppShare: (NewsArticle) -> Unit = {},
+    onOpenOwnerProfile: () -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -429,7 +431,9 @@ fun HomeScreen(
                                 onShareClick = { onShareArticle(heroArticle) },
                                 isOwnerStaff = isOwnerStaff,
                                 onFacebookPostClick = { onFacebookPost(heroArticle) },
-                                onCopyLinkClick = { onCopyArticleLink(heroArticle) }
+                                onCopyLinkClick = { onCopyArticleLink(heroArticle) },
+                                onWhatsAppShareClick = { onWhatsAppShare(heroArticle) },
+                                onOwnerClick = onOpenOwnerProfile
                             )
                         }
                     }
@@ -756,7 +760,9 @@ fun HomeScreen(
                                 onShareClick = { onShareArticle(article) },
                                 isOwnerStaff = isOwnerStaff,
                                 onFacebookPostClick = { onFacebookPost(article) },
-                                onCopyLinkClick = { onCopyArticleLink(article) }
+                                onCopyLinkClick = { onCopyArticleLink(article) },
+                                onWhatsAppShareClick = { onWhatsAppShare(article) },
+                                onOwnerClick = onOpenOwnerProfile
                             )
                         }
                     }

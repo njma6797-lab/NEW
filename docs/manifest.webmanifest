@@ -20,5 +20,37 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "الأخبار العاجلة",
+      "short_name": "عاجل",
+      "url": "./?tab=home&cat=breaking",
+      "icons": [{ "src": "./assets/n-icon.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "البث المباشر 24/7",
+      "short_name": "مباشر",
+      "url": "./?tab=live",
+      "icons": [{ "src": "./assets/n-icon.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "فيديو وتقارير",
+      "short_name": "فيديو",
+      "url": "./?tab=videos",
+      "icons": [{ "src": "./assets/n-icon.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "القناة التجارية 100M+",
+      "short_name": "100M+",
+      "url": "./?tab=channel",
+      "icons": [{ "src": "./assets/n-icon.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "أدوات الاستوديو",
+      "short_name": "الاستوديو",
+      "url": "./?tab=studio",
+      "icons": [{ "src": "./assets/n-icon.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

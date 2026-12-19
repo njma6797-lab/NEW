@@ -23,4 +23,12 @@
     <string name="add_news">إضافة خبر جديد</string>
     <string name="edit_news">تعديل الخبر</string>
     <string name="widget_live_news_description">أيقونة نجم نيوز للبث الإخباري المباشر مع الساعة وشريط الأخبار العاجلة</string>
+    <string name="share_whatsapp">مشاركة عبر واتساب</string>
+    <string name="print_article">طباعة الخبر</string>
+    <string name="pin_to_home_screen">تثبيت اختصار على الشاشة</string>
+    <string name="commercial_channel_title">قناة نجم نيوز التجارية</string>
+    <string name="studio_tools_title">أدوات الاستوديو والفواتير</string>
+    <string name="video_splitter_title">تقسيم الفيديو إلى 15 ثانية</string>
+    <string name="invoice_registry_title">سجل الفواتير</string>
+    <string name="iphone_font_label">خط الآيفون</string>
 </resources>
