@@ -192,6 +192,7 @@ service cloud.firestore {
              (!('ownerLiveActive' in data) || data.ownerLiveActive is bool) &&
              (!('ownerLiveTitle' in data) || (data.ownerLiveTitle is string && data.ownerLiveTitle.size() <= 300)) &&
              (!('ownerLiveUrl' in data) || (data.ownerLiveUrl is string && data.ownerLiveUrl.size() <= 1500)) &&
+             (!('commercialBannerVideoUrl' in data) || (data.commercialBannerVideoUrl is string && data.commercialBannerVideoUrl.size() <= 1500)) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -226,6 +227,32 @@ service cloud.firestore {
              data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
              data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidInvoice(data) {
+      return data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 64 &&
+             data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 160 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 120 &&
+             (data.amount is int || data.amount is float) && data.amount >= 0 &&
+             data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 12 &&
+             data.paid is bool &&
+             data.createdEpochMs is int && data.createdEpochMs >= 0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSponsorRequest(data) {
+      return data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 150 &&
+             data.contactInfo is string && data.contactInfo.size() >= 3 && data.contactInfo.size() <= 180 &&
+             data.packageType in ['banner', 'reel', 'campaign'] &&
+             (!('budget' in data) || (data.budget is string && data.budget.size() <= 80)) &&
+             data.message is string && data.message.size() >= 4 && data.message.size() <= 2000 &&
+             data.status in ['pending', 'contacted', 'approved', 'rejected'] &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
     // --- COLLECTION RULES ---
@@ -447,7 +474,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'commentsEnabled', 'breakingTickerEnabled', 'aboutSummary', 'contactEmail',
                          'latestAppVersionCode', 'latestAppVersionName', 'latestAppUpdateNotes', 'latestAppDownloadUrl',
-                         'ownerLiveActive', 'ownerLiveTitle', 'ownerLiveUrl', 'updatedAt'
+                         'ownerLiveActive', 'ownerLiveTitle', 'ownerLiveUrl', 'commercialBannerVideoUrl', 'updatedAt'
                        ]) &&
                        isValidAppSettings(incoming());
 
@@ -457,7 +484,7 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'commentsEnabled', 'breakingTickerEnabled', 'aboutSummary', 'contactEmail',
                          'latestAppVersionCode', 'latestAppVersionName', 'latestAppUpdateNotes', 'latestAppDownloadUrl',
-                         'ownerLiveActive', 'ownerLiveTitle', 'ownerLiveUrl', 'updatedAt'
+                         'ownerLiveActive', 'ownerLiveTitle', 'ownerLiveUrl', 'commercialBannerVideoUrl', 'updatedAt'
                        ]);
 
       allow delete: if isAdmin() && isValidId(settingId);
@@ -555,6 +582,47 @@ service cloud.firestore {
                        incoming().keys().hasAll(['senderName', 'senderEmail', 'subject', 'message', 'userId', 'createdAt']) &&
                        incoming().keys().hasOnly(['senderName', 'senderEmail', 'subject', 'message', 'userId', 'createdAt']) &&
                        isValidContactMessage(incoming());
+    }
+
+    match /invoices/{invoiceId} {
+      allow get, list: if isPrimaryOwner();
+
+      allow create: if isPrimaryOwner() &&
+                       isValidId(invoiceId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['invoiceNumber', 'clientName', 'category', 'amount', 'currency', 'paid', 'createdEpochMs', 'ownerUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['invoiceNumber', 'clientName', 'category', 'amount', 'currency', 'paid', 'createdEpochMs', 'notes', 'ownerUid', 'createdAt', 'updatedAt']) &&
+                       isValidInvoice(incoming());
+
+      allow update: if isPrimaryOwner() &&
+                       isValidId(invoiceId) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidInvoice(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['invoiceNumber', 'clientName', 'category', 'amount', 'currency', 'paid', 'notes', 'updatedAt']);
+
+      allow delete: if isPrimaryOwner() && isValidId(invoiceId);
+    }
+
+    match /sponsor_requests/{requestId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['companyName', 'contactInfo', 'packageType', 'message', 'status', 'userId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['companyName', 'contactInfo', 'packageType', 'budget', 'message', 'status', 'userId', 'createdAt', 'updatedAt']) &&
+                       isValidSponsorRequest(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidSponsorRequest(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(requestId);
     }
   }
 }

@@ -46,16 +46,34 @@ class NewsSyncWorker(
                         .filter { !prefs.hasAlreadyNotified(it.id) && prefs.matchesNotificationFilter(it) }
                     val breakingFirst = candidates.sortedByDescending { it.breaking || it.pinned }
                     val toNotify = breakingFirst.take(5)
-                    for (article in toNotify) {
-                        if (NewsNotificationHelper.showLatestNewsNotification(
-                                context = applicationContext,
-                                article = article,
-                                language = prefs.appLanguage,
-                                soundEnabled = prefs.notificationSoundEnabled,
-                                vibrationEnabled = prefs.notificationVibrationEnabled
-                            )
-                        ) {
-                            prefsStore.setLastNotifiedArticleId(article.id)
+                    val currentHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                    val inQuietHours = prefs.isInQuietHours(currentHour)
+                    val effectiveSound = prefs.notificationSoundEnabled && !inQuietHours
+                    val effectiveVibration = prefs.notificationVibrationEnabled && !inQuietHours
+
+                    if (prefs.breakingDigestEnabled && toNotify.size >= 3) {
+                        val shown = NewsNotificationHelper.showBreakingDigestNotification(
+                            context = applicationContext,
+                            articles = toNotify,
+                            language = prefs.appLanguage,
+                            soundEnabled = effectiveSound,
+                            vibrationEnabled = effectiveVibration
+                        )
+                        if (shown) {
+                            toNotify.forEach { prefsStore.setLastNotifiedArticleId(it.id) }
+                        }
+                    } else {
+                        for (article in toNotify) {
+                            if (NewsNotificationHelper.showLatestNewsNotification(
+                                    context = applicationContext,
+                                    article = article,
+                                    language = prefs.appLanguage,
+                                    soundEnabled = effectiveSound,
+                                    vibrationEnabled = effectiveVibration
+                                )
+                            ) {
+                                prefsStore.setLastNotifiedArticleId(article.id)
+                            }
                         }
                     }
                 }

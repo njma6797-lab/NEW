@@ -322,6 +322,68 @@ object NewsNotificationHelper {
         return true
     }
 
+    suspend fun showBreakingDigestNotification(
+        context: Context,
+        articles: List<NewsArticle>,
+        language: AppLanguage = AppLanguage.AR,
+        soundEnabled: Boolean = true,
+        vibrationEnabled: Boolean = true
+    ): Boolean {
+        if (articles.isEmpty() || !hasNotificationPermission(context)) return false
+        val manager = ensureLatestChannel(context)
+        val channelId = resolveLatestChannelId(soundEnabled, vibrationEnabled)
+        val lead = articles.first()
+        val deepLink = "$DEEP_LINK_HOST/news/${lead.id}"
+        val digestNotifId = 905050
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse(deepLink)
+            putExtra(EXTRA_OPEN_MINI_BUBBLE, lead.id)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            digestNotifId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val isEn = language == AppLanguage.EN
+        val title = if (isEn) {
+            "Breaking Digest • ${articles.size} New Stories"
+        } else {
+            "ملخص عاجل • ${articles.size} أخبار جديدة"
+        }
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle(title)
+            .setSummaryText(if (isEn) "NEGM NEWS Breaking Digest" else "ملخص غرفة أخبار نجم نيوز")
+        articles.take(6).forEach { art ->
+            val prefix = if (art.breaking) "🔴 " else "• "
+            inboxStyle.addLine("$prefix${art.title.take(120)}")
+        }
+        val largeIcon = loadArticleBitmapOrFallback(context, lead.imageUrl)
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_negm_notification)
+            .setContentTitle(title)
+            .setContentText(lead.title)
+            .setSubText("NEGM NEWS • Digest")
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setGroup(GROUP_KEY_BREAKING)
+            .setGroupSummary(true)
+            .setAutoCancel(true)
+            .setSilent(!soundEnabled && !vibrationEnabled)
+            .setPriority(if (!soundEnabled && !vibrationEnabled) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setStyle(inboxStyle)
+            .setContentIntent(pendingIntent)
+
+        if (largeIcon != null) {
+            builder.setLargeIcon(largeIcon)
+        }
+        manager.notify(digestNotifId, builder.build())
+        return true
+    }
+
     internal suspend fun loadArticleBitmapOrFallback(context: Context, imageUrl: String): Bitmap? =
         withContext(Dispatchers.IO) {
             if (imageUrl.startsWith("http", ignoreCase = true)) {

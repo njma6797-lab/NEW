@@ -399,6 +399,22 @@ data class AppSettings(
     val ownerLiveActive: Boolean = false,
     val ownerLiveTitle: String = "",
     val ownerLiveUrl: String = "",
+    val commercialBannerVideoUrl: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SponsorRequest(
+    @DocumentId val id: String = "",
+    val companyName: String = "",
+    val contactInfo: String = "",
+    val packageType: String = "banner",
+    val budget: String = "",
+    val message: String = "",
+    val status: String = "pending",
+    val userId: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 

@@ -73,6 +73,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -607,29 +610,77 @@ fun NewsDetailScreen(
                                     }
                                 }
                             }
+                            val detailPct = kotlin.math.round(fontMultiplier * 100f).toInt()
+                            val canDecDetail = fontMultiplier > 0.855f
+                            val canIncDetail = fontMultiplier < 1.445f
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.testTag("detail_font_control")
                             ) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.surface,
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier.clickable {
-                                        fontMultiplier = (fontMultiplier - 0.1f).coerceAtLeast(0.85f)
-                                    }
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable(enabled = canDecDetail) {
+                                            fontMultiplier = (fontMultiplier - 0.1f).coerceAtLeast(0.85f)
+                                        }
+                                        .semantics {
+                                            contentDescription = if (strings.isEnglish) "Decrease article text size" else "تصغير حجم نص الخبر"
+                                        }
+                                        .testTag("detail_font_decrease_btn")
                                 ) {
-                                    Text("A-", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    Text(
+                                        text = "A-",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (canDecDetail) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { fontMultiplier = 1.0f }
+                                        .semantics {
+                                            contentDescription = if (strings.isEnglish) "Reset article text size" else "إعادة حجم نص الخبر للافتراضي"
+                                        }
+                                        .testTag("detail_font_scale_label")
+                                ) {
+                                    Text(
+                                        text = "$detailPct%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NegmGoldAccent,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                    )
                                 }
                                 Surface(
                                     color = MaterialTheme.colorScheme.surface,
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier.clickable {
-                                        fontMultiplier = (fontMultiplier + 0.1f).coerceAtMost(1.45f)
-                                    }
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable(enabled = canIncDetail) {
+                                            fontMultiplier = (fontMultiplier + 0.1f).coerceAtMost(1.45f)
+                                        }
+                                        .semantics {
+                                            contentDescription = if (strings.isEnglish) "Increase article text size" else "تكبير حجم نص الخبر"
+                                        }
+                                        .testTag("detail_font_increase_btn")
                                 ) {
-                                    Text("A+", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    Text(
+                                        text = "A+",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (canIncDetail) NegmCrimson else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
                                 }
                             }
                         }

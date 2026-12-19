@@ -20,6 +20,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
+import com.example.data.model.SponsorRequest
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.sortedByEditorialStrength
 import com.example.data.remote.FirebaseSafe
@@ -1335,6 +1336,200 @@ class NewsRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "app_settings/public")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCommercialBannerVideoUrl(
+        videoUrl: String,
+        currentSettings: AppSettings = AppSettings()
+    ): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val cleanUrl = videoUrl.trim()
+        if (cleanUrl.isNotBlank() && !cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال رابط فيديو صحيح يبدأ بـ https:// أو تركه فارغاً لاستخدام الفيديو المدمج."))
+        }
+        return try {
+            db.collection("app_settings").document("public").set(
+                mapOf(
+                    "commentsEnabled" to currentSettings.commentsEnabled,
+                    "breakingTickerEnabled" to currentSettings.breakingTickerEnabled,
+                    "commercialBannerVideoUrl" to cleanUrl.take(1500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "app_settings/public")
+            Result.failure(e)
+        }
+    }
+
+    fun observeOwnerInvoices(): Flow<List<com.example.data.local.InvoiceRecord>> {
+        val db = firestore ?: return kotlinx.coroutines.flow.flowOf(emptyList())
+        if (auth?.currentUser == null) return kotlinx.coroutines.flow.flowOf(emptyList())
+        return db.collection("invoices")
+            .orderBy("createdEpochMs", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .snapshots()
+            .map { snap ->
+                snap.documents.mapNotNull { doc ->
+                    val data = doc.data ?: return@mapNotNull null
+                    com.example.data.local.InvoiceRecord(
+                        id = doc.id,
+                        invoiceNumber = (data["invoiceNumber"] as? String).orEmpty(),
+                        clientName = (data["clientName"] as? String).orEmpty(),
+                        category = (data["category"] as? String).orEmpty(),
+                        amount = (data["amount"] as? Number)?.toDouble() ?: 0.0,
+                        currency = (data["currency"] as? String)?.ifBlank { "EGP" } ?: "EGP",
+                        isPaid = (data["paid"] as? Boolean) ?: false,
+                        createdEpochMs = (data["createdEpochMs"] as? Number)?.toLong() ?: 0L,
+                        notes = (data["notes"] as? String).orEmpty()
+                    )
+                }
+            }
+            .catch { err ->
+                if (err is CancellationException && err.cause !is FirebaseFirestoreException) throw err
+                handleFirestoreError(err, OperationType.LIST, "invoices")
+                emit(emptyList())
+            }
+    }
+
+    suspend fun saveOwnerInvoiceToCloud(record: com.example.data.local.InvoiceRecord): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val uid = auth?.currentUser?.uid ?: return Result.failure(IllegalStateException("سجّل الدخول بحساب المالك للمزامنة السحابية."))
+        return try {
+            val payload = mutableMapOf<String, Any>(
+                "invoiceNumber" to record.invoiceNumber.take(64),
+                "clientName" to record.clientName.take(160),
+                "category" to record.category.take(120),
+                "amount" to record.amount.coerceAtLeast(0.0),
+                "currency" to record.currency.take(12),
+                "paid" to record.isPaid,
+                "createdEpochMs" to record.createdEpochMs.coerceAtLeast(0L),
+                "ownerUid" to uid,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (record.notes.isNotBlank()) {
+                payload["notes"] = record.notes.take(1000)
+            }
+            db.collection("invoices").document(record.id).set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "invoices/${record.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateOwnerInvoicePaidInCloud(invoiceId: String, paid: Boolean): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        if (auth?.currentUser == null) return Result.failure(IllegalStateException("سجّل الدخول بحساب المالك."))
+        return try {
+            db.collection("invoices").document(invoiceId).update(
+                mapOf(
+                    "paid" to paid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "invoices/$invoiceId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteOwnerInvoiceFromCloud(invoiceId: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        if (auth?.currentUser == null) return Result.failure(IllegalStateException("سجّل الدخول بحساب المالك."))
+        return try {
+            db.collection("invoices").document(invoiceId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "invoices/$invoiceId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitSponsorRequest(
+        companyName: String,
+        contactInfo: String,
+        packageType: String,
+        budget: String,
+        message: String
+    ): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val uid = auth?.currentUser?.uid ?: return Result.failure(IllegalStateException("يُرجى تسجيل الدخول بحساب Google لإرسال طلب الرعاية."))
+        val pkg = packageType.lowercase().takeIf { it in setOf("banner", "reel", "campaign") } ?: "banner"
+        if (companyName.trim().length < 2) return Result.failure(IllegalArgumentException("أدخل اسم الشركة أو العلامة التجارية."))
+        if (contactInfo.trim().length < 3) return Result.failure(IllegalArgumentException("أدخل بريد أو رقم للتواصل."))
+        if (message.trim().length < 4) return Result.failure(IllegalArgumentException("أدخل تفاصيل الحملة الإعلانية."))
+        return try {
+            val payload = mutableMapOf<String, Any>(
+                "companyName" to companyName.trim().take(150),
+                "contactInfo" to contactInfo.trim().take(180),
+                "packageType" to pkg,
+                "message" to message.trim().take(2000),
+                "status" to "pending",
+                "userId" to uid,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (budget.isNotBlank()) {
+                payload["budget"] = budget.trim().take(80)
+            }
+            db.collection("sponsor_requests").document().set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "sponsor_requests")
+            Result.failure(e)
+        }
+    }
+
+    fun observeSponsorRequests(): Flow<List<SponsorRequest>> {
+        val db = firestore ?: return kotlinx.coroutines.flow.flowOf(emptyList())
+        if (auth?.currentUser == null) return kotlinx.coroutines.flow.flowOf(emptyList())
+        return db.collection("sponsor_requests")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(100)
+            .snapshots()
+            .map { snap ->
+                snap.documents.mapNotNull { doc ->
+                    doc.toObject(SponsorRequest::class.java)?.copy(id = doc.id)
+                }
+            }
+            .catch { err ->
+                if (err is CancellationException && err.cause !is FirebaseFirestoreException) throw err
+                handleFirestoreError(err, OperationType.LIST, "sponsor_requests")
+                emit(emptyList())
+            }
+    }
+
+    suspend fun updateSponsorRequestStatus(requestId: String, status: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        val safeStatus = status.lowercase().takeIf { it in setOf("pending", "contacted", "approved", "rejected") } ?: "pending"
+        return try {
+            db.collection("sponsor_requests").document(requestId).update(
+                mapOf(
+                    "status" to safeStatus,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "sponsor_requests/$requestId")
             Result.failure(e)
         }
     }

@@ -23,6 +23,16 @@ val LocalImageQualityMode = staticCompositionLocalOf { ImageQualityMode.HIGH }
 val LocalShowSummariesInFeed = staticCompositionLocalOf { true }
 val LocalCompactFeedMode = staticCompositionLocalOf { false }
 val LocalShowReadingTime = staticCompositionLocalOf { true }
+val LocalNeonEffectsEnabled = staticCompositionLocalOf { true }
+val LocalNeonAccentColor = staticCompositionLocalOf { NegmNeonCrimson }
+val LocalNeonGlowLevel = staticCompositionLocalOf { 2 }
+
+fun resolveNeonAccentColor(themeKey: String): Color = when (themeKey.lowercase()) {
+    "cyan" -> NegmNeonCyan
+    "gold" -> NegmNeonGold
+    "emerald" -> NegmNeonEmerald
+    else -> NegmNeonCrimson
+}
 
 private val NegmDarkColorScheme = darkColorScheme(
     primary = NegmCrimson,
@@ -124,13 +134,25 @@ fun NEGMNEWSTheme(
     showSummariesInFeed: Boolean = true,
     compactFeedMode: Boolean = false,
     showReadingTime: Boolean = true,
+    neonEffectsEnabled: Boolean = true,
+    neonAccentTheme: String = "crimson",
+    neonGlowLevel: Int = 2,
     appLanguage: AppLanguage = AppLanguage.AR,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
+    val activeAccent = resolveNeonAccentColor(neonAccentTheme)
+    val baseScheme = when {
         darkTheme && amoledBlack -> NegmAmoledDarkColorScheme
         darkTheme -> NegmDarkColorScheme
         else -> NegmLightColorScheme
+    }
+    val colorScheme = if (neonAccentTheme.equals("crimson", ignoreCase = true)) {
+        baseScheme
+    } else {
+        baseScheme.copy(
+            primary = activeAccent,
+            onPrimary = if (neonAccentTheme == "gold" || neonAccentTheme == "cyan" || neonAccentTheme == "emerald") NegmObsidian else NegmWhite
+        )
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -155,7 +177,10 @@ fun NEGMNEWSTheme(
         LocalImageQualityMode provides imageQuality,
         LocalShowSummariesInFeed provides showSummariesInFeed,
         LocalCompactFeedMode provides compactFeedMode,
-        LocalShowReadingTime provides showReadingTime
+        LocalShowReadingTime provides showReadingTime,
+        LocalNeonEffectsEnabled provides (neonEffectsEnabled && neonGlowLevel > 0),
+        LocalNeonAccentColor provides activeAccent,
+        LocalNeonGlowLevel provides (if (neonEffectsEnabled) neonGlowLevel.coerceIn(0, 2) else 0)
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

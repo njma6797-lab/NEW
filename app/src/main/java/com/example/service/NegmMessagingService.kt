@@ -15,12 +15,18 @@ import com.example.data.local.PreferencesStore
 import com.example.data.local.UserPreferences
 import com.example.data.model.DEEP_LINK_HOST
 import com.example.util.NewsNotificationHelper
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 class NegmMessagingService : FirebaseMessagingService() {
@@ -69,8 +75,24 @@ class NegmMessagingService : FirebaseMessagingService() {
         )
     }
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onNewToken(token: String) {
         super.onNewToken(token)
+        if (token.isBlank()) return
+        serviceScope.launch {
+            runCatching {
+                val store = PreferencesStore(applicationContext)
+                store.setFcmToken(token)
+                val prefs = store.preferences.first()
+                if (prefs.notificationsEnabled) {
+                    val fcm = FirebaseMessaging.getInstance()
+                    if ("breaking_news" in prefs.subscribedTopics) fcm.subscribeToTopic("breaking_news")
+                    if ("all_news" in prefs.subscribedTopics) fcm.subscribeToTopic("all_news")
+                    if ("app_updates" in prefs.subscribedTopics) fcm.subscribeToTopic("app_updates")
+                }
+            }
+        }
     }
 
     private fun showNotification(
@@ -82,9 +104,12 @@ class NegmMessagingService : FirebaseMessagingService() {
         prefs: UserPreferences
     ) {
         val manager = NewsNotificationHelper.ensureLatestChannel(this)
+        val inQuietHours = prefs.isInQuietHours(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+        val soundOn = prefs.notificationSoundEnabled && !inQuietHours
+        val vibOn = prefs.notificationVibrationEnabled && !inQuietHours
         val channelId = NewsNotificationHelper.resolveLatestChannelId(
-            soundEnabled = prefs.notificationSoundEnabled,
-            vibrationEnabled = prefs.notificationVibrationEnabled
+            soundEnabled = soundOn,
+            vibrationEnabled = vibOn
         )
 
         val notifId = ((newsId.ifBlank { deepLink }).hashCode() and 0x0FFFFFFF).coerceAtLeast(201)
@@ -108,13 +133,14 @@ class NegmMessagingService : FirebaseMessagingService() {
         val bitmap = fetchPushBitmap(imageUrl)
         val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
+            .setColor(0xFFFF1744.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
             .setGroup(NewsNotificationHelper.GROUP_KEY_BREAKING)
-            .setSilent(!prefs.notificationSoundEnabled && !prefs.notificationVibrationEnabled)
+            .setSilent(!soundOn && !vibOn)
             .setPriority(
-                if (!prefs.notificationSoundEnabled && !prefs.notificationVibrationEnabled) {
+                if (!soundOn && !vibOn) {
                     NotificationCompat.PRIORITY_DEFAULT
                 } else {
                     NotificationCompat.PRIORITY_HIGH

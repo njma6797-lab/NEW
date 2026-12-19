@@ -378,6 +378,8 @@ const state = {
   compactFeed: localStorage.getItem("negm_compact_feed") === "1",
   showReadingTime: localStorage.getItem("negm_show_reading_time") !== "0",
   autoplayBanner: localStorage.getItem("negm_autoplay_banner") !== "0",
+  neonEffects: localStorage.getItem("negm_neon_effects") !== "0",
+  autoRefreshOnOpen: localStorage.getItem("negm_auto_refresh_open") !== "0",
   invoices: (() => {
     try {
       const arr = JSON.parse(localStorage.getItem("negm_invoices_v1") || "[]");
@@ -802,6 +804,21 @@ function applyFontScale() {
   const sInc = $("settingsFontIncBtn");
   if (sDec) sDec.disabled = clamped <= FONT_SCALE_MIN + 0.001;
   if (sInc) sInc.disabled = clamped >= FONT_SCALE_MAX - 0.001;
+  const mLabel = $("modalFontScaleLabel");
+  if (mLabel) {
+    mLabel.textContent = pct;
+    mLabel.title = state.lang === "en" ? "Reset text size to 100%" : "إعادة حجم الخط إلى 100%";
+  }
+  const mDec = $("modalFontDecBtn");
+  const mInc = $("modalFontIncBtn");
+  if (mDec) {
+    mDec.disabled = clamped <= FONT_SCALE_MIN + 0.001;
+    mDec.title = state.lang === "en" ? "Decrease article text size" : "تصغير حجم خط المقال";
+  }
+  if (mInc) {
+    mInc.disabled = clamped >= FONT_SCALE_MAX - 0.001;
+    mInc.title = state.lang === "en" ? "Increase article text size" : "تكبير حجم خط المقال";
+  }
 }
 
 function updateInstallBannerVisibility() {
@@ -876,6 +893,7 @@ function applyThemeAndLang() {
   document.documentElement.setAttribute("data-font", state.fontFamily || "iphone");
   document.documentElement.setAttribute("data-compact", state.compactFeed ? "true" : "false");
   document.documentElement.setAttribute("data-reading-time", state.showReadingTime ? "true" : "false");
+  document.documentElement.setAttribute("data-neon", state.neonEffects ? "1" : "0");
   $("langToggleBtn").textContent = state.lang === "ar" ? "EN" : "AR";
   applyFontScale();
   syncExtendedSettingsUI();
@@ -2827,7 +2845,8 @@ function startPublicListeners() {
           latestAppDownloadUrl: d.latestAppDownloadUrl || "",
           ownerLiveActive: Boolean(d.ownerLiveActive),
           ownerLiveTitle: d.ownerLiveTitle || "",
-          ownerLiveUrl: d.ownerLiveUrl || ""
+          ownerLiveUrl: d.ownerLiveUrl || "",
+          commercialBannerVideoUrl: d.commercialBannerVideoUrl || ""
         };
         if (state.appSettings.aboutSummary) $("aboutSummaryText").textContent = state.appSettings.aboutSummary;
         $("settingBreakingTicker").checked = state.appSettings.breakingTickerEnabled;
@@ -2835,9 +2854,13 @@ function startPublicListeners() {
         if ($("ownerLiveActiveCheck")) $("ownerLiveActiveCheck").checked = state.appSettings.ownerLiveActive;
         if ($("ownerLiveTitleInput") && state.appSettings.ownerLiveTitle) $("ownerLiveTitleInput").value = state.appSettings.ownerLiveTitle;
         if ($("ownerLiveUrlInput") && state.appSettings.ownerLiveUrl) $("ownerLiveUrlInput").value = state.appSettings.ownerLiveUrl;
+        if ($("commercialBannerUrlInput") && document.activeElement !== $("commercialBannerUrlInput")) {
+          $("commercialBannerUrlInput").value = state.appSettings.commercialBannerVideoUrl || "";
+        }
         if (state.appSettings.ownerLiveActive && !prevOwnerLive) {
           state.activeChannelId = "owner_live";
         }
+        syncExtendedSettingsUI();
         renderBreakingTicker();
         renderLiveChannels();
         evaluateAppUpdate(true);
@@ -2974,12 +2997,33 @@ async function handleAuthChange(user) {
     $("moderatorsAdminCard").classList.remove("hidden");
     $("makeVideoReelPosterBtn")?.classList.toggle("hidden", !state.activeVideoId);
     startAdminListeners();
+    try {
+      const unsubInv = onSnapshot(collection(db, "invoices"), (snap) => {
+        const cloudList = snap.docs.map((d) => {
+          const data = d.data() || {};
+          return {
+            id: d.id,
+            client: String(data.clientName || data.client || ""),
+            amount: Number(data.amount || 0),
+            currency: String(data.currency || "EGP"),
+            date: data.createdEpochMs ? new Date(Number(data.createdEpochMs)).toISOString().slice(0, 10) : String(data.dateLabel || data.date || ""),
+            note: String(data.notes || data.note || ""),
+            paid: Boolean(data.paid)
+          };
+        });
+        state.invoices = cloudList;
+        saveInvoicesLocal();
+        renderInvoicesUI();
+      }, () => {});
+      state.unsubAdmin.push(unsubInv);
+    } catch (_) {}
   } else {
     $("ownerTabBtn").classList.add("hidden");
     $("drawerOwnerTabBtn")?.classList.add("hidden");
     $("makeVideoReelPosterBtn")?.classList.add("hidden");
     if (state.activeTab === "owner") switchTab("home");
   }
+  syncExtendedSettingsUI();
   renderVideoBulletins();
   renderProfileModalUI();
 }
@@ -3643,15 +3687,53 @@ function syncExtendedSettingsUI() {
   if ($("settingCompactFeed")) $("settingCompactFeed").checked = Boolean(state.compactFeed);
   if ($("settingShowReadingTime")) $("settingShowReadingTime").checked = Boolean(state.showReadingTime);
   if ($("settingAutoplayBanner")) $("settingAutoplayBanner").checked = Boolean(state.autoplayBanner);
+  if ($("settingNeonEffects")) $("settingNeonEffects").checked = Boolean(state.neonEffects);
+  if ($("settingAutoRefreshOpen")) $("settingAutoRefreshOpen").checked = Boolean(state.autoRefreshOnOpen);
   $("modalPrintBtn")?.classList.toggle("hidden", !state.printEnabled);
+
+  $("settingsOwnerControlCard")?.classList.toggle("hidden", !state.isPrimaryOwner);
+  $("commercialBannerUrlWrap")?.classList.toggle("hidden", !state.isPrimaryOwner);
+  const tickerPill = $("ownerPillTicker");
+  if (tickerPill) {
+    const on = state.appSettings?.breakingTickerEnabled !== false;
+    tickerPill.textContent = on ? "الشريط العاجل: نشط" : "الشريط العاجل: متوقف";
+    tickerPill.classList.toggle("is-on", on);
+  }
+  const commentsPill = $("ownerPillComments");
+  if (commentsPill) {
+    const on = state.appSettings?.commentsEnabled !== false;
+    commentsPill.textContent = on ? "التعليقات: مفعّلة" : "التعليقات: مغلقة";
+    commentsPill.classList.toggle("is-on", on);
+  }
+  const livePill = $("ownerPillLive");
+  if (livePill) {
+    const on = Boolean(state.appSettings?.ownerLiveActive);
+    livePill.textContent = on ? "🔴 البث المباشر: على الهواء" : "البث المباشر: جاهز";
+    livePill.classList.toggle("is-live", on);
+  }
 }
 
 function openCommercialChannelModal() {
   const modal = $("commercialModal");
   if (!modal) return;
   modal.classList.remove("hidden");
+  syncExtendedSettingsUI();
   const vid = $("commercialBannerVideo");
   if (vid) {
+    const defaultSrc = "./assets/commercial-banner.mp4";
+    const remoteUrl = (state.appSettings?.commercialBannerVideoUrl || "").trim();
+    const targetSrc = /^https?:\/\//i.test(remoteUrl) ? remoteUrl : defaultSrc;
+    if (vid.getAttribute("src") !== targetSrc) {
+      vid.onerror = () => {
+        if (vid.getAttribute("src") !== defaultSrc) {
+          vid.setAttribute("src", defaultSrc);
+          vid.load();
+          if (state.autoplayBanner) vid.play().catch(() => {});
+        }
+      };
+      vid.setAttribute("src", targetSrc);
+      vid.load();
+    }
     vid.muted = true;
     vid.loop = true;
     if (state.autoplayBanner) {
@@ -3785,6 +3867,12 @@ async function splitVideoInto15SecClipsWeb(file) {
     return;
   }
 
+  const useOverlay = Boolean($("videoSplitWatermarkChk")?.checked);
+  const overlayHeadline = ($("videoSplitHeadlineInput")?.value || "").trim() || "تغطية خاصة • NEGM NEWS نجم نيوز";
+  let logoImg = null;
+  if (useOverlay) {
+    logoImg = await loadImageSafe("./assets/logo.png").catch(() => null);
+  }
   const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
   for (let i = 0; i < segCount; i++) {
     const startSec = i * 15;
@@ -3792,7 +3880,56 @@ async function splitVideoInto15SecClipsWeb(file) {
     if (statusEl) statusEl.textContent = `جاري تجهيز المقطع ${i + 1} من ${segCount} (${startSec.toFixed(0)}ث - ${endSec.toFixed(0)}ث)...`;
     video.currentTime = startSec;
     await new Promise((r) => (video.onseeked = r));
-    const stream = video.captureStream();
+
+    let stream;
+    let stopDraw = null;
+    if (useOverlay && typeof HTMLCanvasElement !== "undefined") {
+      const canvas = document.createElement("canvas");
+      const vw = video.videoWidth || 720;
+      const vh = video.videoHeight || 1280;
+      canvas.width = vw;
+      canvas.height = vh;
+      const ctx = canvas.getContext("2d");
+      let active = true;
+      const drawFrame = () => {
+        if (!active || !ctx) return;
+        ctx.drawImage(video, 0, 0, vw, vh);
+        const barH = Math.max(54, Math.round(vh * 0.1));
+        const grad = ctx.createLinearGradient(0, vh - barH - 20, 0, vh);
+        grad.addColorStop(0, "rgba(10,12,16,0)");
+        grad.addColorStop(0.45, "rgba(10,12,16,0.88)");
+        grad.addColorStop(1, "rgba(10,12,16,0.96)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, vh - barH - 20, vw, barH + 20);
+        ctx.fillStyle = "#ff1e42";
+        ctx.fillRect(0, vh - barH, vw, 4);
+        if (logoImg) {
+          const lsz = Math.max(36, Math.round(vw * 0.09));
+          ctx.drawImage(logoImg, vw - lsz - 16, 16, lsz, lsz);
+        }
+        ctx.fillStyle = "#ff1e42";
+        ctx.fillRect(16, vh - barH + 14, 92, 24);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `bold ${Math.max(12, Math.round(vw * 0.024))}px Cairo, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText(`الجزء ${i + 1}/${segCount}`, 62, vh - barH + 31);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#f3f1ec";
+        ctx.font = `bold ${Math.max(14, Math.round(vw * 0.028))}px Cairo, sans-serif`;
+        ctx.fillText(overlayHeadline.slice(0, 62), vw - 18, vh - barH + 34);
+        requestAnimationFrame(drawFrame);
+      };
+      drawFrame();
+      stopDraw = () => { active = false; };
+      stream = canvas.captureStream(24);
+      try {
+        const srcStream = video.captureStream();
+        srcStream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      } catch (_) {}
+    } else {
+      stream = video.captureStream();
+    }
+
     const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
     const chunks = [];
     rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
@@ -3802,6 +3939,7 @@ async function splitVideoInto15SecClipsWeb(file) {
     const segMs = Math.max(400, Math.round((endSec - startSec) * 1000));
     await new Promise((r) => setTimeout(r, segMs));
     video.pause();
+    if (stopDraw) stopDraw();
     rec.stop();
     const blob = await stopped;
     const clipUrl = URL.createObjectURL(blob);
@@ -3809,7 +3947,7 @@ async function splitVideoInto15SecClipsWeb(file) {
     card.className = "split-clip-card";
     card.innerHTML = `
       <div>
-        <strong>مقطع #${i + 1} (${Math.round(endSec - startSec)} ثانية)</strong>
+        <strong>مقطع #${i + 1} (${Math.round(endSec - startSec)} ثانية)${useOverlay ? " • مع شعار نجم نيوز" : ""}</strong>
         <div class="muted-note">${startSec.toFixed(0)}s → ${endSec.toFixed(0)}s</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -3957,6 +4095,14 @@ function initEvents() {
   $("fontIncreaseBtn")?.addEventListener("click", () => stepFontScale(1));
   $("settingsFontDecBtn")?.addEventListener("click", () => stepFontScale(-1));
   $("settingsFontIncBtn")?.addEventListener("click", () => stepFontScale(1));
+  $("modalFontDecBtn")?.addEventListener("click", () => stepFontScale(-1));
+  $("modalFontIncBtn")?.addEventListener("click", () => stepFontScale(1));
+  $("modalFontScaleLabel")?.addEventListener("click", () => {
+    state.fontScale = 1;
+    localStorage.setItem("negm_font_scale", "1");
+    applyFontScale();
+    showToast(state.lang === "en" ? "Article text size reset: 100%" : "تمت إعادة حجم خط المقالات: 100%");
+  });
 
   $("searchToggleBtn")?.addEventListener("click", () => {
     $("searchDrawer").classList.toggle("hidden");
@@ -4067,12 +4213,12 @@ function initEvents() {
     const file = e.target.files?.[0];
     if (file) splitVideoInto15SecClipsWeb(file);
   });
-  $("invoiceForm")?.addEventListener("submit", (e) => {
+  $("invoiceForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const client = $("invoiceClientInput")?.value?.trim();
     const amount = Number($("invoiceAmountInput")?.value || 0);
     if (!client || amount <= 0) return;
-    state.invoices.unshift({
+    const newInv = {
       id: `inv_${Date.now()}`,
       client,
       amount,
@@ -4080,15 +4226,34 @@ function initEvents() {
       date: $("invoiceDateInput")?.value || new Date().toISOString().slice(0, 10),
       note: $("invoiceNoteInput")?.value?.trim() || "",
       paid: false
-    });
+    };
+    state.invoices.unshift(newInv);
     saveInvoicesLocal();
     renderInvoicesUI();
     $("invoiceForm").reset();
+    if (state.isPrimaryOwner && state.user) {
+      try {
+        const parsedMs = newInv.date ? Date.parse(newInv.date) : Date.now();
+        await setDoc(doc(db, "invoices", newInv.id), {
+          invoiceNumber: `NEGM-${new Date().getFullYear()}-${String(state.invoices.length).padStart(3, "0")}`,
+          clientName: newInv.client,
+          category: "إعلان ورعاية",
+          amount: newInv.amount,
+          currency: newInv.currency,
+          paid: false,
+          createdEpochMs: Number.isFinite(parsedMs) ? parsedMs : Date.now(),
+          notes: newInv.note,
+          ownerUid: state.user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      } catch (_) {}
+    }
     showToast("تمت إضافة الفاتورة بنجاح.");
   });
   $("invoicePrintBtn")?.addEventListener("click", () => window.print());
   $("invoiceExportCsvBtn")?.addEventListener("click", exportInvoicesCsvWeb);
-  $("invoiceListContainer")?.addEventListener("click", (e) => {
+  $("invoiceListContainer")?.addEventListener("click", async (e) => {
     const tog = e.target.closest("[data-inv-toggle]");
     if (tog) {
       const id = tog.getAttribute("data-inv-toggle");
@@ -4097,6 +4262,11 @@ function initEvents() {
         rec.paid = !rec.paid;
         saveInvoicesLocal();
         renderInvoicesUI();
+        if (state.isPrimaryOwner && state.user) {
+          try {
+            await updateDoc(doc(db, "invoices", id), { paid: rec.paid, updatedAt: serverTimestamp() });
+          } catch (_) {}
+        }
       }
       return;
     }
@@ -4106,6 +4276,11 @@ function initEvents() {
       state.invoices = state.invoices.filter((i) => i.id !== id);
       saveInvoicesLocal();
       renderInvoicesUI();
+      if (state.isPrimaryOwner && state.user) {
+        try {
+          await deleteDoc(doc(db, "invoices", id));
+        } catch (_) {}
+      }
       showToast("تم حذف الفاتورة.");
     }
   });
@@ -4124,6 +4299,90 @@ function initEvents() {
       syncExtendedSettingsUI();
       showToast(`سرعة القراءة الافتراضية: ${state.ttsRate}x`);
     });
+  });
+  $("settingNeonEffects")?.addEventListener("change", (e) => {
+    state.neonEffects = Boolean(e.target.checked);
+    localStorage.setItem("negm_neon_effects", state.neonEffects ? "1" : "0");
+    applyThemeAndLang();
+    showToast(state.neonEffects ? "تم تفعيل أنوار النيون." : "تم إيقاف أنوار النيون.");
+  });
+  $("settingAutoRefreshOpen")?.addEventListener("change", (e) => {
+    state.autoRefreshOnOpen = Boolean(e.target.checked);
+    localStorage.setItem("negm_auto_refresh_open", state.autoRefreshOnOpen ? "1" : "0");
+  });
+  $("settingsOwnerOpenDashBtn")?.addEventListener("click", () => {
+    $("settingsModal")?.classList.add("hidden");
+    switchTab("owner");
+  });
+  $("settingsOwnerOpenInvoicesBtn")?.addEventListener("click", () => {
+    $("settingsModal")?.classList.add("hidden");
+    openStudioToolsModal("invoices");
+  });
+  $("settingsFacebookCopyBtn")?.addEventListener("click", () => {
+    copyTextWithFeedback(OFFICIAL_FB_URL, "تم نسخ رابط صفحة الفيسبوك الرسمية.", "Official Facebook link copied.");
+  });
+  $("settingsFacebookShareBtn")?.addEventListener("click", async () => {
+    const shareText = `تابع الصفحة الرسمية لشبكة NEGM NEWS | نجم نيوز على فيسبوك:\n${OFFICIAL_FB_URL}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "NEGM NEWS | Facebook", text: shareText, url: OFFICIAL_FB_URL });
+        return;
+      } catch (_) {}
+    }
+    copyTextWithFeedback(shareText, "تم نسخ نص مشاركة صفحة الفيسبوك.", "Facebook share message copied.");
+  });
+  $("commercialBannerUrlSaveBtn")?.addEventListener("click", async () => {
+    if (!state.isPrimaryOwner || !state.user) {
+      showToast("هذه الميزة متاحة للمالك فقط.");
+      return;
+    }
+    const url = ($("commercialBannerUrlInput")?.value || "").trim();
+    if (url && !/^https?:\/\//i.test(url)) {
+      showToast("يرجى إدخال رابط HTTPS مباشر أو تركه فارغاً للفيديو الافتراضي.");
+      return;
+    }
+    try {
+      await setDoc(doc(db, "app_settings", "public"), { commercialBannerVideoUrl: url, updatedAt: serverTimestamp() }, { merge: true });
+      state.appSettings.commercialBannerVideoUrl = url;
+      openCommercialChannelModal();
+      showToast("تم تحديث رابط فيديو البنر الصامت بنجاح.");
+    } catch (_) {
+      showToast("تعذر حفظ الرابط سحابياً.");
+    }
+  });
+  $("sponsorRequestForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const companyName = ($("sponsorCompanyInput")?.value || "").trim();
+    const contactInfo = ($("sponsorContactInput")?.value || "").trim();
+    const packageTier = $("sponsorPackageSelect")?.value || "breaking_banner";
+    const budgetLabel = ($("sponsorBudgetInput")?.value || "").trim();
+    const message = ($("sponsorMessageInput")?.value || "").trim();
+    const statusEl = $("sponsorFormStatus");
+    if (!companyName || !contactInfo) return;
+    if (state.user) {
+      try {
+        const pkgVal = ["banner", "reel", "campaign"].includes(packageTier) ? packageTier : "banner";
+        const payload = {
+          companyName,
+          contactInfo,
+          packageType: pkgVal,
+          message,
+          userId: state.user.uid,
+          status: "pending",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+        if (budgetLabel) payload.budget = budgetLabel;
+        await addDoc(collection(db, "sponsor_requests"), payload);
+        if (statusEl) statusEl.textContent = "تم إرسال طلبك مباشرة لإدارة نجم نيوز بنجاح.";
+        $("sponsorRequestForm").reset();
+        showToast("تم استلام طلب الرعاية الإعلانية بنجاح.");
+        return;
+      } catch (_) {}
+    }
+    const waMsg = `طلب رعاية إعلانية - NEGM NEWS\nالشركة: ${companyName}\nالتواصل: ${contactInfo}\nالباقة: ${packageTier}\nالميزانية: ${budgetLabel || "غير محددة"}\nالتفاصيل: ${message}`;
+    window.open(buildWhatsAppShareUrl(waMsg), "_blank", "noopener,noreferrer");
+    if (statusEl) statusEl.textContent = "تم فتح واتساب لإرسال تفاصيل طلب الرعاية مباشرة.";
   });
   $("settingPrintEnabled")?.addEventListener("change", (e) => {
     state.printEnabled = Boolean(e.target.checked);

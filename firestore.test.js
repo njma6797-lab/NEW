@@ -593,5 +593,89 @@ test("Profile logo, notification category prefs, and owner-only upgrade request 
   );
 });
 
+test("App settings commercialBannerVideoUrl, owner-only invoices, and sponsor_requests rules", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const ownerDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 3000);
+
+  // 1. commercialBannerVideoUrl allowed for verified primary owner
+  await assertSucceeds(
+    ownerDb.collection("app_settings").doc("public").set({
+      commentsEnabled: true,
+      breakingTickerEnabled: true,
+      commercialBannerVideoUrl: "https://cdn.example.com/negm-promo.mp4",
+      updatedAt: ts,
+    })
+  );
+
+  // 2. Owner-only invoices CRUD
+  const invoicePayload = {
+    invoiceNumber: "NEGM-2026-001",
+    clientName: "شركة النور للإعلام",
+    category: "إعلان ورعاية",
+    amount: 2500,
+    currency: "USD",
+    paid: false,
+    createdEpochMs: Date.now(),
+    notes: "باقة رعاية شهرية",
+    ownerUid: ADMIN_UID,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertFails(unauthDb.collection("invoices").doc("inv_1").set(invoicePayload));
+  await assertFails(aliceDb.collection("invoices").doc("inv_1").set(invoicePayload));
+  await assertSucceeds(ownerDb.collection("invoices").doc("inv_1").set(invoicePayload));
+  await assertFails(aliceDb.collection("invoices").doc("inv_1").get());
+  await assertSucceeds(
+    ownerDb.collection("invoices").doc("inv_1").update({
+      paid: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(ownerDb.collection("invoices").doc("inv_1").delete());
+
+  // 3. Sponsor requests: signed-in user creates pending request; owner reads & updates
+  const sponsorPayload = {
+    companyName: "مجموعة الأفق",
+    contactInfo: "+201000000000",
+    packageType: "campaign",
+    budget: "3000 USD",
+    message: "حملة إطلاق منتج جديد لمدة شهر كامل",
+    userId: ALICE_UID,
+    status: "pending",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertFails(unauthDb.collection("sponsor_requests").doc("sr_1").set(sponsorPayload));
+  await assertFails(
+    aliceDb.collection("sponsor_requests").doc("sr_bad").set({
+      ...sponsorPayload,
+      status: "approved",
+    })
+  );
+  await assertSucceeds(aliceDb.collection("sponsor_requests").doc("sr_1").set(sponsorPayload));
+  await assertFails(bobDb.collection("sponsor_requests").doc("sr_1").get());
+  await assertSucceeds(ownerDb.collection("sponsor_requests").get());
+  await assertSucceeds(
+    ownerDb.collection("sponsor_requests").doc("sr_1").update({
+      status: "approved",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+
 
 

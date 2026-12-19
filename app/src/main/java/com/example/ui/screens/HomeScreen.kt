@@ -78,10 +78,14 @@ import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
+import com.example.ui.theme.LocalNeonAccentColor
+import com.example.ui.theme.LocalNeonEffectsEnabled
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmCyanAccent
 import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmNeonCyan
+import com.example.ui.theme.NegmNeonGold
 import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.SUPPORTED_WEATHER_CITIES
@@ -122,6 +126,8 @@ fun HomeScreen(
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
+    val neonOn = LocalNeonEffectsEnabled.current
+    val activeAccent = LocalNeonAccentColor.current
     var selectedCategoryId by remember { mutableStateOf("all") }
     var weatherMenuExpanded by remember { mutableStateOf(false) }
 
@@ -151,174 +157,176 @@ fun HomeScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 0. BROADCAST NEWSROOM MASTHEAD + LIVE WEATHER FORECAST CARD
+                // 0. 360° UNIFIED NEON BROADCAST COMMAND HEADER (ON AIR + LIVE WEATHER + STORY COUNTER)
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(20.dp),
+                            shadowElevation = if (neonOn) 8.dp else 2.dp,
+                            border = BorderStroke(
+                                if (neonOn) 1.3.dp else 1.dp,
+                                Brush.horizontalGradient(
+                                    if (neonOn) {
+                                        listOf(activeAccent, NegmNeonCyan.copy(alpha = 0.8f), NegmNeonGold.copy(alpha = 0.7f))
+                                    } else {
+                                        listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
+                                    }
+                                )
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("home_newsroom_masthead")
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(
-                                        Brush.horizontalGradient(
+                                        Brush.linearGradient(
                                             listOf(
-                                                NegmCrimson.copy(alpha = 0.14f),
+                                                activeAccent.copy(alpha = if (neonOn) 0.16f else 0.08f),
                                                 MaterialTheme.colorScheme.surface,
-                                                NegmGoldAccent.copy(alpha = 0.08f)
+                                                NegmNeonCyan.copy(alpha = if (neonOn) 0.12f else 0.04f)
                                             )
                                         )
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Surface(
+                                            color = activeAccent,
+                                            shape = RoundedCornerShape(999.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(NegmWhite)
+                                                )
+                                                Text(
+                                                    text = if (strings.isEnglish) "ON AIR" else "على الهواء",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = NegmWhite
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = if (strings.isEnglish) "NEGM 24/7 DESK" else "نجم نيوز • غرفة الأخبار",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Surface(
-                                        color = NegmCrimson,
-                                        shape = RoundedCornerShape(6.dp)
+                                        color = NegmNeonGold.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(0.9.dp, NegmNeonGold.copy(alpha = 0.72f))
                                     ) {
                                         Text(
-                                            text = if (strings.isEnglish) "ON AIR" else "على الهواء",
+                                            text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = NegmWhite,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            color = NegmNeonGold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
                                     }
-                                    Text(
-                                        text = if (strings.isEnglish) {
-                                            "NEGM NEWSROOM • Global Desk & Library"
-                                        } else {
-                                            "غرفة أخبار ومكتبة نجم نيوز • بث إخباري 24 ساعة"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
-                                Surface(
-                                    color = NegmGoldAccent.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(0.8.dp, NegmGoldAccent.copy(alpha = 0.7f))
-                                ) {
-                                    Text(
-                                        text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = NegmGoldAccent,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
 
-                        // Live Regional Weather Forecast Card
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(0.9.dp, NegmCyanAccent.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("weather_header_card")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                                // Integrated sleek inline weather strip
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.clickable { onRefreshWeather() }
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                        .testTag("weather_header_card"),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = weatherState.iconEmoji(),
-                                        style = MaterialTheme.typography.headlineSmall
-                                    )
-                                    Column {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = weatherState.tempC?.let { "$it°C" } ?: "--°C",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = NegmGoldAccent
-                                            )
-                                            Text(
-                                                text = "• ${weatherState.conditionLabel(lang == AppLanguage.EN)}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.clickable { onRefreshWeather() }
+                                    ) {
                                         Text(
-                                            text = if (strings.isEnglish) "Live Regional Weather Desk" else "نشرة الطقس الإقليمية المباشرة",
+                                            text = weatherState.iconEmoji(),
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = weatherState.tempC?.let { "$it°C" } ?: "--°C",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = NegmNeonCyan
+                                        )
+                                        Text(
+                                            text = "• ${weatherState.conditionLabel(lang == AppLanguage.EN)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                }
-
-                                Box {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
-                                        modifier = Modifier
-                                            .clickable { weatherMenuExpanded = true }
-                                            .testTag("weather_city_selector_btn")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    Box {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(0.9.dp, NegmNeonCyan.copy(alpha = 0.55f)),
+                                            modifier = Modifier
+                                                .clickable { weatherMenuExpanded = true }
+                                                .testTag("weather_city_selector_btn")
                                         ) {
-                                            Text(
-                                                text = if (lang == AppLanguage.EN) weatherState.cityNameEn else weatherState.cityNameAr,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Icon(
-                                                imageVector = Icons.Default.ArrowDropDown,
-                                                contentDescription = if (strings.isEnglish) "Select city" else "تغيير المدينة",
-                                                tint = NegmCrimson,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (lang == AppLanguage.EN) weatherState.cityNameEn else weatherState.cityNameAr,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Default.ArrowDropDown,
+                                                    contentDescription = if (strings.isEnglish) "Select city" else "تغيير المدينة",
+                                                    tint = activeAccent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
-                                    }
-                                    DropdownMenu(
-                                        expanded = weatherMenuExpanded,
-                                        onDismissRequest = { weatherMenuExpanded = false }
-                                    ) {
-                                        SUPPORTED_WEATHER_CITIES.forEach { city ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(if (lang == AppLanguage.EN) city.nameEn else city.nameAr)
-                                                },
-                                                onClick = {
-                                                    weatherMenuExpanded = false
-                                                    onSelectWeatherCity(city.key)
-                                                }
-                                            )
+                                        DropdownMenu(
+                                            expanded = weatherMenuExpanded,
+                                            onDismissRequest = { weatherMenuExpanded = false }
+                                        ) {
+                                            SUPPORTED_WEATHER_CITIES.forEach { city ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(if (lang == AppLanguage.EN) city.nameEn else city.nameAr)
+                                                    },
+                                                    onClick = {
+                                                        weatherMenuExpanded = false
+                                                        onSelectWeatherCity(city.key)
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -338,7 +346,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 1. FIRST: Editorial Category Desk Filter Bar
+                // 1. ELECTRIC NEON CATEGORY PILL RAIL
                 item {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -347,15 +355,17 @@ fun HomeScreen(
                         item(key = "cat_all") {
                             val isSelected = selectedCategoryId == "all"
                             Surface(
-                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(10.dp),
-                                shadowElevation = if (isSelected) 3.dp else 0.dp,
+                                color = if (isSelected) activeAccent else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(999.dp),
+                                shadowElevation = if (isSelected && neonOn) 8.dp else 0.dp,
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
+                                    if (isSelected) 1.3.dp else 0.9.dp,
+                                    if (isSelected) NegmWhite.copy(alpha = 0.6f)
+                                    else if (neonOn) NegmNeonCyan.copy(alpha = 0.32f)
+                                    else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(999.dp))
                                     .clickable { selectedCategoryId = "all" }
                                     .testTag("home_cat_chip_all")
                             ) {
@@ -364,22 +374,24 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                                 )
                             }
                         }
                         items(categories, key = { it.id }) { cat ->
                             val isSelected = selectedCategoryId == cat.id
                             Surface(
-                                color = if (isSelected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(10.dp),
-                                shadowElevation = if (isSelected) 3.dp else 0.dp,
+                                color = if (isSelected) activeAccent else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(999.dp),
+                                shadowElevation = if (isSelected && neonOn) 8.dp else 0.dp,
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) NegmCrimson else MaterialTheme.colorScheme.outline
+                                    if (isSelected) 1.3.dp else 0.9.dp,
+                                    if (isSelected) NegmWhite.copy(alpha = 0.6f)
+                                    else if (neonOn) NegmNeonCyan.copy(alpha = 0.28f)
+                                    else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(999.dp))
                                     .clickable {
                                         selectedCategoryId = if (isSelected) "all" else cat.id
                                     }
@@ -390,7 +402,7 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
                                 )
                             }
                         }

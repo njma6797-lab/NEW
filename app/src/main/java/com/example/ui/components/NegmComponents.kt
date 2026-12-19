@@ -137,6 +137,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -171,6 +173,9 @@ import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalImageQualityMode
 import com.example.ui.theme.LocalNegmStrings
+import com.example.ui.theme.LocalNeonAccentColor
+import com.example.ui.theme.LocalNeonEffectsEnabled
+import com.example.ui.theme.LocalNeonGlowLevel
 import com.example.ui.theme.LocalShowSummariesInFeed
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmCrimsonDeep
@@ -179,6 +184,10 @@ import com.example.ui.theme.NegmFacebookBlue
 import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmNeonCrimson
+import com.example.ui.theme.NegmNeonCyan
+import com.example.ui.theme.NegmNeonEmerald
+import com.example.ui.theme.NegmNeonGold
 import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.FacebookPostStudioState
@@ -323,64 +332,87 @@ fun NegmTopAppBar(
     onDecreaseFontScale: (() -> Unit)? = null,
     onIncreaseFontScale: (() -> Unit)? = null,
     canDecreaseFontScale: Boolean = true,
-    canIncreaseFontScale: Boolean = true
+    canIncreaseFontScale: Boolean = true,
+    fontScaleLabel: String? = null,
+    onResetFontScale: (() -> Unit)? = null
 ) {
     val strings = LocalNegmStrings.current
+    val neonOn = LocalNeonEffectsEnabled.current
+    val activeAccent = LocalNeonAccentColor.current
+    val glowLevel = LocalNeonGlowLevel.current
     Surface(
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+        color = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
         tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.statusBarsPadding()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
+                    .height(64.dp)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     if (showBack) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(
+                                if (neonOn) 1.2.dp else 0.9.dp,
+                                if (neonOn) activeAccent.copy(alpha = 0.72f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                            )
                         ) {
                             IconButton(
                                 onClick = onBackClick,
                                 modifier = Modifier
-                                    .size(40.dp)
                                     .minimumInteractiveComponentSize()
+                                    .size(44.dp)
                                     .testTag("top_back_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = if (strings.isEnglish) "Back" else "رجوع",
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                    tint = if (neonOn) activeAccent else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                     } else if (onMenuClick != null) {
+                        // Prominent futuristic neon 3-line menu trigger (≡)
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                            color = if (neonOn) activeAccent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(
+                                if (neonOn) 1.3.dp else 0.9.dp,
+                                if (neonOn) activeAccent.copy(alpha = 0.85f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.then(
+                                if (neonOn && glowLevel >= 2) {
+                                    Modifier.shadow(
+                                        elevation = 10.dp,
+                                        shape = RoundedCornerShape(14.dp),
+                                        ambientColor = activeAccent,
+                                        spotColor = activeAccent
+                                    )
+                                } else Modifier
+                            )
                         ) {
                             IconButton(
                                 onClick = onMenuClick,
                                 modifier = Modifier
-                                    .size(40.dp)
                                     .minimumInteractiveComponentSize()
+                                    .size(44.dp)
                                     .testTag("top_menu_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Menu,
                                     contentDescription = if (strings.isEnglish) "Menu" else "القائمة",
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                    tint = if (neonOn) NegmWhite else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -418,25 +450,30 @@ fun NegmTopAppBar(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     if (onDecreaseFontScale != null && onIncreaseFontScale != null) {
+                        val decreaseDesc = if (strings.isEnglish) "Decrease text size" else "تصغير حجم الخط"
+                        val increaseDesc = if (strings.isEnglish) "Increase text size" else "تكبير حجم الخط"
+                        val resetDesc = if (strings.isEnglish) "Reset text size to default" else "إعادة حجم الخط للافتراضي"
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)),
                             modifier = Modifier.testTag("header_font_control")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.height(36.dp)
+                                modifier = Modifier.height(40.dp)
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .fillMaxHeight()
                                         .clickable(
                                             enabled = canDecreaseFontScale,
                                             onClick = onDecreaseFontScale
                                         )
-                                        .padding(horizontal = 7.dp)
+                                        .padding(horizontal = 8.dp)
+                                        .semantics { contentDescription = decreaseDesc }
                                         .testTag("header_font_decrease_btn")
                                 ) {
                                     Text(
@@ -450,21 +487,55 @@ fun NegmTopAppBar(
                                         }
                                     )
                                 }
+                                if (!fontScaleLabel.isNullOrBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(18.dp)
+                                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .fillMaxHeight()
+                                            .then(
+                                                if (onResetFontScale != null) {
+                                                    Modifier.clickable(onClick = onResetFontScale)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .padding(horizontal = 6.dp)
+                                            .semantics { contentDescription = resetDesc }
+                                            .testTag("header_font_scale_label")
+                                    ) {
+                                        Text(
+                                            text = fontScaleLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NegmGoldAccent,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .width(1.dp)
                                         .height(18.dp)
-                                        .background(MaterialTheme.colorScheme.outline)
+                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                                 )
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .fillMaxHeight()
                                         .clickable(
                                             enabled = canIncreaseFontScale,
                                             onClick = onIncreaseFontScale
                                         )
-                                        .padding(horizontal = 7.dp)
+                                        .padding(horizontal = 8.dp)
+                                        .semantics { contentDescription = increaseDesc }
                                         .testTag("header_font_increase_btn")
                                 ) {
                                     Text(
@@ -630,9 +701,19 @@ fun NegmTopAppBar(
                     }
                 }
             }
-            HorizontalDivider(
-                thickness = 1.5.dp,
-                color = NegmCrimson
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (neonOn) 2.dp else 1.5.dp)
+                    .background(
+                        if (neonOn) {
+                            Brush.horizontalGradient(
+                                listOf(activeAccent, NegmNeonCyan, NegmNeonGold.copy(alpha = 0.8f), activeAccent)
+                            )
+                        } else {
+                            Brush.horizontalGradient(listOf(NegmCrimson, NegmCrimson))
+                        }
+                    )
             )
         }
     }
@@ -660,6 +741,14 @@ fun BreakingNewsTicker(
             label = "dotAlpha"
         )
 
+        val neonOn = LocalNeonEffectsEnabled.current
+        val tickerBorderBrush = if (neonOn) {
+            Brush.horizontalGradient(
+                listOf(NegmNeonCrimson, NegmNeonGold.copy(alpha = 0.85f), NegmNeonCyan.copy(alpha = 0.7f), NegmNeonCrimson)
+            )
+        } else {
+            Brush.horizontalGradient(listOf(NegmCrimson.copy(alpha = 0.7f), NegmCrimson.copy(alpha = 0.7f)))
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -669,8 +758,9 @@ fun BreakingNewsTicker(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(0.9.dp, NegmCrimson.copy(alpha = 0.7f)),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(if (neonOn) 1.35.dp else 0.9.dp, tickerBorderBrush),
+                shadowElevation = if (neonOn) 6.dp else 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("breaking_news_ticker")
@@ -898,7 +988,10 @@ fun NegmBottomBar(
     onNavigate: (String) -> Unit
 ) {
     val strings = LocalNegmStrings.current
-    // Reordered layout: Live TV centered as the broadcast focal point
+    val neonOn = LocalNeonEffectsEnabled.current
+    val activeAccent = LocalNeonAccentColor.current
+    val glowLevel = LocalNeonGlowLevel.current
+    // 360° Icon-Only Floating Glass Neon Dock — zero text labels underneath
     val tabs = listOf(
         BottomNavTab(NegmRoutes.HOME, strings.navHome, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
         BottomNavTab(NegmRoutes.CATEGORIES, strings.navCategories, Icons.Filled.Category, Icons.Outlined.Category, "nav_categories"),
@@ -907,95 +1000,141 @@ fun NegmBottomBar(
         BottomNavTab(NegmRoutes.SETTINGS, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
     )
 
+    val dockBorder = if (neonOn) {
+        Brush.horizontalGradient(
+            listOf(
+                activeAccent.copy(alpha = 0.85f),
+                NegmNeonCyan.copy(alpha = 0.65f),
+                activeAccent.copy(alpha = 0.85f)
+            )
+        )
+    } else {
+        Brush.horizontalGradient(
+            listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-            shape = RoundedCornerShape(14.dp),
-            tonalElevation = 6.dp,
-            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            shape = RoundedCornerShape(30.dp),
+            tonalElevation = 10.dp,
+            border = BorderStroke(if (neonOn) 1.3.dp else 0.9.dp, dockBorder),
             modifier = Modifier
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .shadow(8.dp, RoundedCornerShape(14.dp))
+                .shadow(
+                    elevation = if (neonOn && glowLevel >= 2) 18.dp else 8.dp,
+                    shape = RoundedCornerShape(30.dp),
+                    ambientColor = if (neonOn) activeAccent else Color.Black,
+                    spotColor = if (neonOn) NegmNeonCyan else Color.Black
+                )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .height(58.dp)
+                    .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     if (tab.isCenterHighlight) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
                                 .clickable { onNavigate(tab.route) }
-                                .padding(vertical = 2.dp)
+                                .semantics { contentDescription = tab.label }
                                 .testTag(tab.testTag)
                         ) {
                             Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(width = 50.dp, height = 32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(width = 58.dp, height = 42.dp)
+                                    .then(
+                                        if (neonOn) {
+                                            Modifier.shadow(
+                                                elevation = if (selected) 14.dp else 7.dp,
+                                                shape = RoundedCornerShape(21.dp),
+                                                ambientColor = activeAccent,
+                                                spotColor = NegmNeonCyan
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clip(RoundedCornerShape(21.dp))
                                     .background(
-                                        if (selected) NegmCrimson else NegmCrimson.copy(alpha = 0.14f)
-                                    ),
-                                contentAlignment = Alignment.Center
+                                        if (selected) {
+                                            Brush.horizontalGradient(listOf(activeAccent, NegmNeonCyan))
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                listOf(activeAccent.copy(alpha = 0.24f), NegmNeonCyan.copy(alpha = 0.16f))
+                                            )
+                                        }
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selected) NegmWhite.copy(alpha = 0.55f) else activeAccent.copy(alpha = 0.65f),
+                                        shape = RoundedCornerShape(21.dp)
+                                    )
                             ) {
                                 Icon(
                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.label,
-                                    tint = if (selected) NegmWhite else NegmCrimson,
-                                    modifier = Modifier.size(19.dp)
+                                    tint = if (selected) Color(0xFF05070D) else if (neonOn) NegmWhite else activeAccent,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                color = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) NegmCrimson.copy(alpha = 0.11f) else Color.Transparent
-                                )
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(22.dp))
                                 .clickable { onNavigate(tab.route) }
-                                .padding(vertical = 6.dp, horizontal = 2.dp)
+                                .semantics { contentDescription = tab.label }
                                 .testTag(tab.testTag)
                         ) {
-                            Icon(
-                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = tab.label,
-                                tint = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) activeAccent.copy(alpha = 0.18f) else Color.Transparent
+                                        )
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                        tint = if (selected) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 14.dp, height = 3.dp)
+                                            .clip(CircleShape)
+                                            .background(activeAccent)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1229,18 +1368,44 @@ fun NewsHeroCard(
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
+    val neonOn = LocalNeonEffectsEnabled.current
+    val activeAccent = LocalNeonAccentColor.current
+    val glowLevel = LocalNeonGlowLevel.current
+    val heroBorder = if (neonOn) {
+        Brush.linearGradient(
+            if (article.breaking || article.pinned) {
+                listOf(activeAccent, NegmNeonGold, NegmNeonCyan)
+            } else {
+                listOf(activeAccent.copy(alpha = 0.72f), NegmNeonCyan.copy(alpha = 0.65f))
+            }
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                if (article.breaking) NegmCrimson.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline,
+                if (article.breaking) NegmCrimson.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
+            )
+        )
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (neonOn && glowLevel >= 1) {
+                    Modifier.shadow(
+                        elevation = if (glowLevel >= 2) 16.dp else 8.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        ambientColor = if (article.breaking) activeAccent else NegmNeonCyan,
+                        spotColor = activeAccent
+                    )
+                } else Modifier
+            )
             .clickable(onClick = onClick)
             .testTag("hero_news_card"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        border = BorderStroke(
-            1.1.dp,
-            if (article.breaking) NegmCrimson.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
-        )
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        border = BorderStroke(if (neonOn) 1.4.dp else 1.dp, heroBorder)
     ) {
         Column {
             // Full-Bleed Immersive Magazine Cover
@@ -1546,20 +1711,26 @@ fun NewsListCard(
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
+    val neonOn = LocalNeonEffectsEnabled.current
+    val activeAccent = LocalNeonAccentColor.current
     val isCompact = com.example.ui.theme.LocalCompactFeedMode.current
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(if (isCompact) 12.dp else 14.dp),
+        shape = RoundedCornerShape(if (isCompact) 14.dp else 18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isCompact) 1.dp else 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isCompact) 2.dp else 3.dp),
         border = BorderStroke(
-            0.9.dp,
-            if (article.breaking) NegmCrimson.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+            if (neonOn && (article.breaking || article.pinned)) 1.3.dp else 0.9.dp,
+            when {
+                neonOn && (article.breaking || article.pinned) -> activeAccent.copy(alpha = 0.78f)
+                neonOn -> NegmNeonCyan.copy(alpha = 0.24f)
+                article.breaking -> NegmCrimson.copy(alpha = 0.45f)
+                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+            }
         )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1921,6 +2092,93 @@ fun NewsHorizontalCard(
 }
 
 @Composable
+fun OfflineStatusBanner(
+    cachedCount: Int,
+    lastSyncEpochMs: Long,
+    onRetryClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalNegmStrings.current
+    val lang = LocalAppLanguage.current
+    val isEn = strings.isEnglish
+    val neonOn = LocalNeonEffectsEnabled.current
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            width = if (neonOn) 1.2.dp else 0.9.dp,
+            color = if (neonOn) NegmNeonGold else NegmGoldAccent
+        ),
+        shadowElevation = if (neonOn) 4.dp else 0.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .testTag("offline_status_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(NegmGoldAccent.copy(alpha = 0.12f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = if (isEn) "Offline mode" else "وضع عدم الاتصال",
+                tint = if (neonOn) NegmNeonGold else NegmGoldAccent,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isEn) {
+                        "Offline Mode • $cachedCount cached stories ready"
+                    } else {
+                        "وضع عدم الاتصال • $cachedCount خبر محفوظ محلياً"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (lastSyncEpochMs > 0L) {
+                    Text(
+                        text = if (isEn) {
+                            "Last sync: ${DateFormatters.formatRelative(lastSyncEpochMs, lang)}"
+                        } else {
+                            "آخر تحديث: ${DateFormatters.formatRelative(lastSyncEpochMs, lang)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onRetryClick,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("offline_retry_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = if (isEn) "Retry connection" else "إعادة المحاولة",
+                    tint = if (neonOn) NegmNeonCyan else NegmCyanAccent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (isEn) "Retry" else "إعادة",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (neonOn) NegmNeonCyan else NegmCyanAccent
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun SectionHeaderRow(
     title: String,
     badge: String? = null,
@@ -1928,6 +2186,9 @@ fun SectionHeaderRow(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalNegmStrings.current
+    val neonOn = LocalNeonEffectsEnabled.current
+    val accentBarColor = if (neonOn) NegmNeonCrimson else NegmCrimson
+    val badgeAccent = if (neonOn) NegmNeonCyan else NegmCyanAccent
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1942,9 +2203,16 @@ fun SectionHeaderRow(
         ) {
             Box(
                 modifier = Modifier
-                    .width(4.dp)
-                    .height(22.dp)
-                    .background(NegmCrimson)
+                    .width(if (neonOn) 5.dp else 4.dp)
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(
+                        if (neonOn) {
+                            Brush.verticalGradient(listOf(NegmNeonCrimson, NegmNeonGold))
+                        } else {
+                            Brush.verticalGradient(listOf(accentBarColor, accentBarColor))
+                        }
+                    )
             )
             Text(
                 text = title,
@@ -1957,15 +2225,15 @@ fun SectionHeaderRow(
             )
             if (!badge.isNullOrBlank()) {
                 Surface(
-                    color = NegmCyanAccent.copy(alpha = 0.16f),
+                    color = badgeAccent.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(0.7.dp, NegmCyanAccent.copy(alpha = 0.4f))
+                    border = BorderStroke(if (neonOn) 1.dp else 0.7.dp, badgeAccent.copy(alpha = if (neonOn) 0.72f else 0.4f))
                 ) {
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = NegmCyanAccent,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = badgeAccent,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }

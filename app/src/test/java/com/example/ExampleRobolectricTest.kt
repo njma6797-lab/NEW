@@ -42,6 +42,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.OWNER_EMAIL
 import com.example.data.model.PublishPlatform
+import com.example.data.model.SponsorRequest
 import com.example.data.model.UpgradeRequest
 import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
@@ -59,10 +60,12 @@ import com.example.data.remote.YouTubeVideoFeedSource
 import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.FacebookPostStudioDialog
 import com.example.ui.components.NegmAppUpdateBanner
+import com.example.ui.components.NegmBottomBar
 import com.example.ui.components.NegmCenteredMiniAppPopup
 import com.example.ui.components.NegmEditorialDrawerSheet
 import com.example.ui.components.NegmFloatingNotificationBubble
 import com.example.ui.components.NegmTopAppBar
+import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.components.NewsHeroCard
 import com.example.ui.components.NewsListCard
 import com.example.ui.navigation.NegmRoutes
@@ -73,6 +76,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveStreamsScreen
 import com.example.ui.screens.NewsDetailScreen
 import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.buildInAppStreamHtml
 import com.example.ui.screens.resolveMobileWatchUrl
@@ -86,7 +90,12 @@ import com.example.util.NewsPrintHelper
 import com.example.util.VideoSplitterHelper
 import com.example.ui.theme.LineSpacingOption
 import com.example.ui.theme.NEGMNEWSTheme
+import com.example.ui.theme.NegmNeonCrimson
+import com.example.ui.theme.NegmNeonCyan
+import com.example.ui.theme.NegmNeonEmerald
+import com.example.ui.theme.NegmNeonGold
 import com.example.ui.theme.negmTypography
+import com.example.ui.theme.resolveNeonAccentColor
 import com.example.ui.viewmodel.FacebookPostStudioState
 import com.example.ui.viewmodel.FloatingBubbleState
 import com.example.ui.viewmodel.StudioMediaMode
@@ -2506,4 +2515,265 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("invoice_add_btn").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun `reading view toolbar exposes quick-access font size decrease reset and increase controls`() {
+        var delta = 0
+        var resetCalled = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                NegmTopAppBar(
+                    pageTitle = "تفاصيل الخبر",
+                    showBack = true,
+                    onDecreaseFontScale = { delta -= 1 },
+                    onIncreaseFontScale = { delta += 1 },
+                    canDecreaseFontScale = true,
+                    canIncreaseFontScale = true,
+                    fontScaleLabel = "90%",
+                    onResetFontScale = { resetCalled = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("header_font_control").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("header_font_decrease_btn").assertIsDisplayed().performClick()
+        assertEquals(-1, delta)
+        composeTestRule.onNodeWithTag("header_font_increase_btn").assertIsDisplayed().performClick()
+        assertEquals(0, delta)
+        composeTestRule.onNodeWithTag("header_font_scale_label").assertIsDisplayed().performClick()
+        assertTrue(resetCalled)
+    }
+
+    @Test
+    fun `quiet hours handles overnight ranges and sponsor request defaults cleanly`() {
+        val overnight = UserPreferences(
+            quietHoursEnabled = true,
+            quietHoursStartHour = 23,
+            quietHoursEndHour = 7
+        )
+        assertTrue(overnight.isInQuietHours(23))
+        assertTrue(overnight.isInQuietHours(2))
+        assertTrue(overnight.isInQuietHours(6))
+        assertFalse(overnight.isInQuietHours(7))
+        assertFalse(overnight.isInQuietHours(14))
+
+        val disabled = overnight.copy(quietHoursEnabled = false)
+        assertFalse(disabled.isInQuietHours(2))
+
+        val req = SponsorRequest(
+            id = "sr_1",
+            companyName = "شركة الأفق",
+            contactInfo = "info@horizon.com",
+            packageType = "campaign",
+            budget = "2500 USD",
+            message = "حملة إعلانية شاملة"
+        )
+        assertEquals("pending", req.status)
+        assertTrue(UserPreferences().neonEffectsEnabled)
+        assertTrue(UserPreferences().autoRefreshOnOpen)
+    }
+
+    @Test
+    fun `offline status banner triggers retry callback`() {
+        var retried = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                OfflineStatusBanner(
+                    cachedCount = 12,
+                    lastSyncEpochMs = System.currentTimeMillis(),
+                    onRetryClick = { retried = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("offline_status_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("offline_retry_btn").assertIsDisplayed().performClick()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun `settings screen shows neon toggle quiet hours owner control card and standalone facebook page card`() {
+        val ownerSession = AuthUserSession(
+            uid = "owner_1",
+            email = OWNER_EMAIL,
+            displayName = VERIFIED_JOURNALIST_NAME,
+            photoUrl = "",
+            isEmailVerified = true,
+            isAdminVerified = true
+        )
+        var neonToggled = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR, neonEffectsEnabled = true) {
+                SettingsScreen(
+                    session = ownerSession,
+                    preferences = UserPreferences(quietHoursEnabled = true, neonEffectsEnabled = true),
+                    categories = DefaultCategories.canonical,
+                    isFirebaseConfigured = true,
+                    onToggleDarkTheme = {},
+                    onSelectFontScale = {},
+                    onToggleNotifications = {},
+                    onToggleFavoriteCategory = {},
+                    onToggleNeonEffects = { neonToggled = true },
+                    onToggleQuietHours = {},
+                    onSignOut = {},
+                    onAuthFeedback = {},
+                    onNavigate = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_neon_effects_switch"))
+        composeTestRule.onNodeWithTag("settings_neon_effects_switch").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_quiet_hours_switch"))
+        composeTestRule.onNodeWithTag("settings_quiet_hours_switch").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_facebook_page_card"))
+        composeTestRule.onNodeWithTag("settings_facebook_page_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_open_facebook_page_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_copy_facebook_link_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun `commercial profile screen shows owner banner url input and sponsor booking form`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                CommercialProfileScreen(
+                    publishedNews = emptyList(),
+                    autoPlayBanner = false,
+                    isOwner = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("commercial_profile_screen").performScrollToNode(hasTestTag("commercial_banner_url_input"))
+        composeTestRule.onNodeWithTag("commercial_banner_url_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("commercial_profile_screen").performScrollToNode(hasTestTag("commercial_sponsor_form_card"))
+        composeTestRule.onNodeWithTag("commercial_submit_sponsor_btn").assertExists()
+    }
+
+    @Test
+    fun `studio tools screen shows watermark overlay switch and cloud sync badge`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                StudioToolsScreen(
+                    isOwnerCloudSynced = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("studio_watermark_overlay_switch").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("studio_tab_invoices").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("invoices_cloud_sync_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `bottom neon dock renders five icon tabs with zero text labels`() {
+        var navigatedRoute = ""
+        composeTestRule.setContent {
+            NEGMNEWSTheme(
+                darkTheme = true,
+                fontOption = ArabicFontOption.IPHONE_SF,
+                appLanguage = AppLanguage.AR,
+                neonAccentTheme = "cyan",
+                neonGlowLevel = 2
+            ) {
+                NegmBottomBar(
+                    currentRoute = NegmRoutes.HOME,
+                    onNavigate = { navigatedRoute = it }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        listOf("nav_home", "nav_categories", "nav_live", "nav_bookmarks", "nav_settings").forEach { tag ->
+            composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        // Verify zero visible text labels inside the icon-only dock
+        assertEquals(0, composeTestRule.onAllNodes(hasText("الرئيسية")).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodes(hasText("الأقسام")).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodes(hasText("البث المباشر")).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodes(hasText("المحفوظات")).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodes(hasText("الإعدادات")).fetchSemanticsNodes().size)
+
+        composeTestRule.onNodeWithTag("nav_live").performClick()
+        assertEquals(NegmRoutes.LIVE, navigatedRoute)
+    }
+
+    @Test
+    fun `settings screen shows fcm breaking push center and neon accent controls`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(
+                darkTheme = true,
+                fontOption = ArabicFontOption.IPHONE_SF,
+                appLanguage = AppLanguage.AR,
+                neonAccentTheme = "crimson",
+                neonGlowLevel = 2
+            ) {
+                SettingsScreen(
+                    session = null,
+                    preferences = UserPreferences(fcmToken = "test_token_1234567890"),
+                    categories = DefaultCategories.canonical,
+                    isFirebaseConfigured = true,
+                    onToggleDarkTheme = {},
+                    onSelectFontScale = {},
+                    onToggleNotifications = {},
+                    onToggleFavoriteCategory = {},
+                    onSignOut = {},
+                    onAuthFeedback = {},
+                    onNavigate = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("neon_accent_chip_cyan"))
+        composeTestRule.onNodeWithTag("neon_accent_chip_cyan").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("neon_glow_chip_2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_fcm_center_card"))
+        composeTestRule.onNodeWithTag("settings_fcm_center_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fcm_topic_chip_breaking_news").assertIsDisplayed()
+    }
+
+    @Test
+    fun `profile screen renders personal neon control panel and quick switches`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(
+                darkTheme = true,
+                fontOption = ArabicFontOption.IPHONE_SF,
+                appLanguage = AppLanguage.AR,
+                neonAccentTheme = "gold",
+                neonGlowLevel = 2
+            ) {
+                ProfileScreen(
+                    session = null,
+                    bookmarksCount = 7,
+                    preferences = UserPreferences(),
+                    onSignOut = {},
+                    onNavigateToAdmin = {},
+                    onNavigateToBookmarks = {},
+                    onNavigateToSettings = {},
+                    autoPlayCommercialBanner = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("profile_reader_dashboard_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("profile_quick_neon_switch").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("profile_quick_push_switch").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `neon theme defaults and accent resolver return expected values`() {
+        val defaults = UserPreferences()
+        assertEquals("", defaults.fcmToken)
+        assertEquals("crimson", defaults.neonAccentTheme)
+        assertEquals(2, defaults.neonGlowLevel)
+        assertTrue(defaults.hapticFeedbackEnabled)
+
+        assertEquals(NegmNeonCyan, resolveNeonAccentColor("cyan"))
+        assertEquals(NegmNeonGold, resolveNeonAccentColor("gold"))
+        assertEquals(NegmNeonEmerald, resolveNeonAccentColor("emerald"))
+        assertEquals(NegmNeonCrimson, resolveNeonAccentColor("crimson"))
+        assertEquals(NegmNeonCrimson, resolveNeonAccentColor("unknown"))
+    }
 }
+
+

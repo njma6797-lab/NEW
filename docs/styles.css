@@ -11,6 +11,11 @@
   --gold: #c6933a;
   --fb: #1877f2;
   --emerald: #10b981;
+  --neon-crimson: #ff1e42;
+  --neon-cyan: #00e5ff;
+  --neon-gold: #ffd54f;
+  --neon-emerald: #00e676;
+  --neon-fb: #298dff;
   --text: #f3f1ec;
   --text-muted: #98a2b3;
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -3315,4 +3320,266 @@ html[data-reading-time="false"] #modalReadTime {
     color: #000000 !important;
   }
 }
+
+/* --- Quick-Access Reading Toolbar Font Size Control --- */
+.modal-font-control {
+  padding: 2px 4px;
+  gap: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+}
+
+.modal-font-control .font-step-btn {
+  min-width: 32px;
+  min-height: 30px;
+  padding: 2px 7px;
+  font-size: 0.78rem;
+}
+
+.font-scale-reset-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 800;
+  font-size: 0.74rem;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.font-scale-reset-btn:hover {
+  background: rgba(198, 147, 58, 0.16);
+}
+
+@media (max-width: 560px) {
+  .modal-top-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+}
+
+/* --- Broadcast Neon Lighting System (toggleable via html[data-neon="0"]) --- */
+html:not([data-neon="0"]) .breaking-ticker-bar {
+  border-top: 1px solid rgba(255, 30, 66, 0.65);
+  border-bottom: 1px solid rgba(0, 229, 255, 0.4);
+  box-shadow: 0 0 18px rgba(255, 30, 66, 0.25), 0 0 8px rgba(0, 229, 255, 0.14);
+}
+
+html:not([data-neon="0"]) .section-heading::before,
+html:not([data-neon="0"]) .section-title::before {
+  box-shadow: 0 0 10px rgba(255, 30, 66, 0.7), 0 0 16px rgba(255, 213, 79, 0.35);
+}
+
+html:not([data-neon="0"]) .live-status-tag {
+  border-color: var(--neon-crimson);
+  box-shadow: 0 0 12px rgba(255, 30, 66, 0.55);
+}
+
+html:not([data-neon="0"]) .neon-card,
+html:not([data-neon="0"]) .commercial-banner-wrap {
+  border: 1px solid rgba(255, 213, 79, 0.55);
+  box-shadow: 0 0 18px rgba(255, 213, 79, 0.18), 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+html:not([data-neon="0"]) .owner-neon-card {
+  border: 1px solid rgba(255, 213, 79, 0.72);
+  background: linear-gradient(135deg, rgba(255, 30, 66, 0.14), rgba(24, 30, 43, 0.96) 45%, rgba(0, 229, 255, 0.08));
+  box-shadow: 0 0 22px rgba(255, 213, 79, 0.22), inset 0 0 12px rgba(255, 30, 66, 0.08);
+}
+
+.owner-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.owner-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.owner-status-pill.is-on {
+  border-color: rgba(0, 230, 118, 0.65);
+  color: var(--neon-emerald);
+  background: rgba(0, 230, 118, 0.12);
+}
+
+.owner-status-pill.is-live {
+  border-color: rgba(255, 30, 66, 0.75);
+  color: #ff6b81;
+  background: rgba(255, 30, 66, 0.16);
+}
+
+/* Dedicated Standalone Official Facebook Page Card inside Settings */
+.fb-standalone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(24, 119, 242, 0.2), rgba(17, 21, 30, 0.96) 65%);
+  border: 1.5px solid rgba(41, 141, 255, 0.68);
+}
+
+html:not([data-neon="0"]) .fb-standalone-card {
+  box-shadow: 0 0 22px rgba(41, 141, 255, 0.28), inset 0 0 12px rgba(41, 141, 255, 0.1);
+}
+
+.fb-standalone-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fb-emblem-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1877f2, #0c53b7);
+  color: #ffffff;
+  font-size: 1.75rem;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 0 14px rgba(41, 141, 255, 0.55);
+}
+
+.fb-verified-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #60a5fa;
+  background: rgba(41, 141, 255, 0.16);
+  border: 1px solid rgba(41, 141, 255, 0.5);
+  margin-inline-start: 6px;
+}
+
+.btn-fb-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #1877f2;
+  color: #ffffff !important;
+  border: 1px solid #4ca0ff;
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.btn-fb-primary:hover {
+  background: #1266d6;
+}
+
+/* Sponsor Booking Form inside Commercial Profile Modal */
+.sponsor-form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid rgba(0, 229, 255, 0.42);
+}
+
+html:not([data-neon="0"]) .sponsor-form-card {
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.14);
+}
+
+.sponsor-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.sponsor-form-card input,
+.sponsor-form-card select,
+.sponsor-form-card textarea,
+.banner-url-editor input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 0.86rem;
+}
+
+.sponsor-form-card textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.banner-url-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 213, 79, 0.08);
+  border: 1px solid rgba(255, 213, 79, 0.45);
+}
+
+.overlay-controls-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+}
+
+.overlay-controls-box input[type="text"] {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+}
+
+.cloud-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--neon-emerald);
+  background: rgba(0, 230, 118, 0.12);
+  border: 1px solid rgba(0, 230, 118, 0.5);
+}
+
+html[data-neon="0"] .neon-card,
+html[data-neon="0"] .owner-neon-card,
+html[data-neon="0"] .fb-standalone-card,
+html[data-neon="0"] .sponsor-form-card,
+html[data-neon="0"] .commercial-banner-wrap,
+html[data-neon="0"] .breaking-ticker-bar {
+  box-shadow: none !important;
+}
+
 

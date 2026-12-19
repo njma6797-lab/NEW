@@ -77,8 +77,27 @@ data class UserPreferences(
     val autoPlayCommercialBanner: Boolean = true,
     val confirmExternalLinks: Boolean = false,
     val defaultSpeechRate: Float = 1.0f,
-    val widgetShowClock: Boolean = true
+    val widgetShowClock: Boolean = true,
+    val quietHoursEnabled: Boolean = false,
+    val quietHoursStartHour: Int = 23,
+    val quietHoursEndHour: Int = 7,
+    val breakingDigestEnabled: Boolean = true,
+    val neonEffectsEnabled: Boolean = true,
+    val autoRefreshOnOpen: Boolean = true,
+    val fcmToken: String = "",
+    val neonAccentTheme: String = "crimson",
+    val neonGlowLevel: Int = 2,
+    val hapticFeedbackEnabled: Boolean = true
 ) {
+    fun isInQuietHours(hourOfDay: Int): Boolean {
+        if (!quietHoursEnabled) return false
+        val h = hourOfDay.coerceIn(0, 23)
+        val start = quietHoursStartHour.coerceIn(0, 23)
+        val end = quietHoursEndHour.coerceIn(0, 23)
+        if (start == end) return false
+        return if (start < end) h in start until end else (h >= start || h < end)
+    }
+
     fun hasAlreadyNotified(articleId: String): Boolean {
         if (articleId.isBlank()) return false
         if (articleId == lastNotifiedArticleId) return true
@@ -135,6 +154,16 @@ class PreferencesStore(private val context: Context) {
         val CONFIRM_EXTERNAL_LINKS = booleanPreferencesKey("confirm_external_links")
         val DEFAULT_SPEECH_RATE = floatPreferencesKey("default_speech_rate")
         val WIDGET_SHOW_CLOCK = booleanPreferencesKey("widget_show_clock")
+        val QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
+        val QUIET_HOURS_START_HOUR = intPreferencesKey("quiet_hours_start_hour")
+        val QUIET_HOURS_END_HOUR = intPreferencesKey("quiet_hours_end_hour")
+        val BREAKING_DIGEST_ENABLED = booleanPreferencesKey("breaking_digest_enabled")
+        val NEON_EFFECTS_ENABLED = booleanPreferencesKey("neon_effects_enabled")
+        val AUTO_REFRESH_ON_OPEN = booleanPreferencesKey("auto_refresh_on_open")
+        val FCM_TOKEN = stringPreferencesKey("fcm_token")
+        val NEON_ACCENT_THEME = stringPreferencesKey("neon_accent_theme")
+        val NEON_GLOW_LEVEL = intPreferencesKey("neon_glow_level")
+        val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
@@ -171,7 +200,17 @@ class PreferencesStore(private val context: Context) {
             autoPlayCommercialBanner = prefs[Keys.AUTO_PLAY_COMMERCIAL_BANNER] ?: true,
             confirmExternalLinks = prefs[Keys.CONFIRM_EXTERNAL_LINKS] ?: false,
             defaultSpeechRate = (prefs[Keys.DEFAULT_SPEECH_RATE] ?: 1.0f).coerceIn(0.75f, 2.0f),
-            widgetShowClock = prefs[Keys.WIDGET_SHOW_CLOCK] ?: true
+            widgetShowClock = prefs[Keys.WIDGET_SHOW_CLOCK] ?: true,
+            quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: false,
+            quietHoursStartHour = (prefs[Keys.QUIET_HOURS_START_HOUR] ?: 23).coerceIn(0, 23),
+            quietHoursEndHour = (prefs[Keys.QUIET_HOURS_END_HOUR] ?: 7).coerceIn(0, 23),
+            breakingDigestEnabled = prefs[Keys.BREAKING_DIGEST_ENABLED] ?: true,
+            neonEffectsEnabled = prefs[Keys.NEON_EFFECTS_ENABLED] ?: true,
+            autoRefreshOnOpen = prefs[Keys.AUTO_REFRESH_ON_OPEN] ?: true,
+            fcmToken = prefs[Keys.FCM_TOKEN] ?: "",
+            neonAccentTheme = prefs[Keys.NEON_ACCENT_THEME] ?: "crimson",
+            neonGlowLevel = (prefs[Keys.NEON_GLOW_LEVEL] ?: 2).coerceIn(0, 2),
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true
         )
     }
 
@@ -318,6 +357,51 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setWidgetShowClock(enabled: Boolean) {
         context.negmDataStore.edit { it[Keys.WIDGET_SHOW_CLOCK] = enabled }
+    }
+
+    suspend fun setQuietHoursEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.QUIET_HOURS_ENABLED] = enabled }
+    }
+
+    suspend fun setQuietHoursStartHour(hour: Int) {
+        context.negmDataStore.edit { it[Keys.QUIET_HOURS_START_HOUR] = hour.coerceIn(0, 23) }
+    }
+
+    suspend fun setQuietHoursEndHour(hour: Int) {
+        context.negmDataStore.edit { it[Keys.QUIET_HOURS_END_HOUR] = hour.coerceIn(0, 23) }
+    }
+
+    suspend fun setBreakingDigestEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.BREAKING_DIGEST_ENABLED] = enabled }
+    }
+
+    suspend fun setNeonEffectsEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.NEON_EFFECTS_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoRefreshOnOpen(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.AUTO_REFRESH_ON_OPEN] = enabled }
+    }
+
+    suspend fun setFcmToken(token: String) {
+        context.negmDataStore.edit { it[Keys.FCM_TOKEN] = token.trim() }
+    }
+
+    suspend fun setNeonAccentTheme(themeKey: String) {
+        val safe = themeKey.lowercase().takeIf { it in setOf("crimson", "cyan", "gold", "emerald") } ?: "crimson"
+        context.negmDataStore.edit { it[Keys.NEON_ACCENT_THEME] = safe }
+    }
+
+    suspend fun setNeonGlowLevel(level: Int) {
+        context.negmDataStore.edit {
+            val clamped = level.coerceIn(0, 2)
+            it[Keys.NEON_GLOW_LEVEL] = clamped
+            it[Keys.NEON_EFFECTS_ENABLED] = clamped > 0
+        }
+    }
+
+    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.HAPTIC_FEEDBACK_ENABLED] = enabled }
     }
 
     suspend fun resetToDefaults() {

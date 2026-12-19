@@ -30,6 +30,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NewsVideoItem
 import com.example.data.model.PublishPlatform
+import com.example.data.model.SponsorRequest
 import com.example.data.model.UpgradeRequest
 import com.example.data.model.UserProfile
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
@@ -75,6 +76,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -234,6 +236,9 @@ class NegmMainViewModel @JvmOverloads constructor(
     val invoices: StateFlow<List<InvoiceRecord>> = invoiceStore.invoicesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    private val _isCloudSyncingInvoices = MutableStateFlow(false)
+    val isCloudSyncingInvoices: StateFlow<Boolean> = _isCloudSyncingInvoices.asStateFlow()
+
     private val weatherHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
@@ -336,6 +341,13 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val sponsorRequests: StateFlow<List<SponsorRequest>> = _session
+        .flatMapLatest { s ->
+            if (s != null) newsRepository.observeSponsorRequests()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     val categoryAnalytics: StateFlow<List<CategoryAnalyticsPoint>> = combine(
         categories,
         adminAllNews,
@@ -382,6 +394,31 @@ class NegmMainViewModel @JvmOverloads constructor(
         startFifteenMinuteAutoRefreshLoop()
         observeBreakingBubbleArrivals()
         observeAppUpdates()
+        observeOwnerInvoicesFromCloud()
+        resyncFcmTopics(silent = true)
+    }
+
+    private fun observeOwnerInvoicesFromCloud() {
+        viewModelScope.launch {
+            _session
+                .flatMapLatest { s ->
+                    if (s?.isPrimaryOwner == true) {
+                        _isCloudSyncingInvoices.value = true
+                        newsRepository.observeOwnerInvoices()
+                    } else {
+                        _isCloudSyncingInvoices.value = false
+                        flowOf(null)
+                    }
+                }
+                .collect { cloudRecords ->
+                    if (cloudRecords != null) {
+                        if (cloudRecords.isNotEmpty()) {
+                            invoiceStore.replaceAllFromCloud(cloudRecords)
+                        }
+                        _isCloudSyncingInvoices.value = false
+                    }
+                }
+        }
     }
 
     private fun observeAppUpdates() {
@@ -445,13 +482,17 @@ class NegmMainViewModel @JvmOverloads constructor(
                         .firstOrNull()
 
                     if (newDispatch != null && newDispatch.id != prefs.lastNotifiedArticleId) {
+                        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                        val inQuiet = prefs.isInQuietHours(hour)
+                        val soundAllowed = prefs.notificationSoundEnabled && !inQuiet
+                        val vibrationAllowed = prefs.notificationVibrationEnabled && !inQuiet
                         triggerFloatingBubbleForArticle(newDispatch)
                         val shown = NewsNotificationHelper.showLatestNewsNotification(
                             context = getApplication(),
                             article = newDispatch,
                             language = prefs.appLanguage,
-                            soundEnabled = prefs.notificationSoundEnabled,
-                            vibrationEnabled = prefs.notificationVibrationEnabled
+                            soundEnabled = soundAllowed,
+                            vibrationEnabled = vibrationAllowed
                         )
                         if (shown) {
                             preferencesStore.setLastNotifiedArticleId(newDispatch.id)
@@ -603,17 +644,34 @@ class NegmMainViewModel @JvmOverloads constructor(
                     )
                     .take(5)
                 if (unseen.isNotEmpty()) {
+                    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                    val inQuiet = prefs.isInQuietHours(hour)
+                    val soundAllowed = prefs.notificationSoundEnabled && !inQuiet
+                    val vibrationAllowed = prefs.notificationVibrationEnabled && !inQuiet
                     triggerFloatingBubbleForArticle(unseen.first())
-                    for (art in unseen) {
-                        if (NewsNotificationHelper.showLatestNewsNotification(
+                    if (prefs.breakingDigestEnabled && unseen.size >= 3) {
+                        if (NewsNotificationHelper.showBreakingDigestNotification(
                                 context = getApplication(),
-                                article = art,
+                                articles = unseen,
                                 language = lang,
-                                soundEnabled = prefs.notificationSoundEnabled,
-                                vibrationEnabled = prefs.notificationVibrationEnabled
+                                soundEnabled = soundAllowed,
+                                vibrationEnabled = vibrationAllowed
                             )
                         ) {
-                            preferencesStore.setLastNotifiedArticleId(art.id)
+                            unseen.forEach { preferencesStore.setLastNotifiedArticleId(it.id) }
+                        }
+                    } else {
+                        for (art in unseen) {
+                            if (NewsNotificationHelper.showLatestNewsNotification(
+                                    context = getApplication(),
+                                    article = art,
+                                    language = lang,
+                                    soundEnabled = soundAllowed,
+                                    vibrationEnabled = vibrationAllowed
+                                )
+                            ) {
+                                preferencesStore.setLastNotifiedArticleId(art.id)
+                            }
                         }
                     }
                 }
@@ -1035,6 +1093,30 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
+    fun setQuietHoursEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setQuietHoursEnabled(enabled) }
+    }
+
+    fun setQuietHoursStartHour(hour: Int) {
+        viewModelScope.launch { preferencesStore.setQuietHoursStartHour(hour) }
+    }
+
+    fun setQuietHoursEndHour(hour: Int) {
+        viewModelScope.launch { preferencesStore.setQuietHoursEndHour(hour) }
+    }
+
+    fun setBreakingDigestEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setBreakingDigestEnabled(enabled) }
+    }
+
+    fun setNeonEffectsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setNeonEffectsEnabled(enabled) }
+    }
+
+    fun setAutoRefreshOnOpen(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAutoRefreshOnOpen(enabled) }
+    }
+
     fun resetUserPreferences() {
         viewModelScope.launch {
             preferencesStore.resetToDefaults()
@@ -1059,24 +1141,95 @@ class NegmMainViewModel @JvmOverloads constructor(
                 currency = currency,
                 notes = notes
             )
+            val synced = if (_session.value?.isPrimaryOwner == true) {
+                newsRepository.saveOwnerInvoiceToCloud(created).isSuccess
+            } else false
             val isEn = preferences.value.appLanguage == AppLanguage.EN
             _statusMessage.value = if (isEn) {
-                "Invoice ${created.invoiceNumber} saved"
+                if (synced) "Invoice ${created.invoiceNumber} synced to cloud" else "Invoice ${created.invoiceNumber} saved locally"
             } else {
-                "تم تسجيل الفاتورة ${created.invoiceNumber} بنجاح"
+                if (synced) "تم تسجيل الفاتورة ${created.invoiceNumber} ومزامنتها سحابياً" else "تم تسجيل الفاتورة ${created.invoiceNumber} بنجاح"
             }
         }
     }
 
     fun toggleInvoicePaid(invoiceId: String) {
-        viewModelScope.launch { invoiceStore.togglePaid(invoiceId) }
+        viewModelScope.launch {
+            val existing = invoices.value.firstOrNull { it.id == invoiceId }
+            invoiceStore.togglePaid(invoiceId)
+            if (_session.value?.isPrimaryOwner == true && existing != null) {
+                newsRepository.updateOwnerInvoicePaidInCloud(invoiceId, !existing.isPaid)
+            }
+        }
     }
 
     fun deleteInvoice(invoiceId: String) {
         viewModelScope.launch {
             invoiceStore.deleteInvoice(invoiceId)
+            if (_session.value?.isPrimaryOwner == true) {
+                newsRepository.deleteOwnerInvoiceFromCloud(invoiceId)
+            }
             val isEn = preferences.value.appLanguage == AppLanguage.EN
             _statusMessage.value = if (isEn) "Invoice removed" else "تم حذف الفاتورة"
+        }
+    }
+
+    fun submitSponsorRequest(
+        companyName: String,
+        contactInfo: String,
+        packageType: String,
+        budget: String,
+        message: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            newsRepository.submitSponsorRequest(
+                companyName = companyName,
+                contactInfo = contactInfo,
+                packageType = packageType,
+                budget = budget,
+                message = message
+            ).onSuccess {
+                _statusMessage.value = if (isEn) {
+                    "Sponsorship request sent — Owner will contact you shortly"
+                } else {
+                    "تم إرسال طلب الرعاية بنجاح — سيتواصل معك المالك قريباً"
+                }
+                onSuccess()
+            }.onFailure { err ->
+                _statusMessage.value = err.localizedMessage ?: if (isEn) "Sign in required to submit request" else "يرجى تسجيل الدخول لإرسال طلب الرعاية"
+            }
+        }
+    }
+
+    fun updateSponsorRequestStatus(requestId: String, status: String) {
+        viewModelScope.launch {
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            newsRepository.updateSponsorRequestStatus(requestId, status)
+                .onSuccess {
+                    _statusMessage.value = if (isEn) "Sponsor request updated" else "تم تحديث حالة طلب الرعاية"
+                }
+                .onFailure { err ->
+                    _statusMessage.value = err.localizedMessage ?: "تعذر تحديث الطلب"
+                }
+        }
+    }
+
+    fun updateCommercialBannerVideoUrl(videoUrl: String) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "تحديث فيديو البنر للمالك فقط"
+            return
+        }
+        viewModelScope.launch {
+            val isEn = preferences.value.appLanguage == AppLanguage.EN
+            newsRepository.updateCommercialBannerVideoUrl(videoUrl, publicSettings.value)
+                .onSuccess {
+                    _statusMessage.value = if (isEn) "Commercial banner video URL updated" else "تم تحديث رابط فيديو البنر الإعلاني بنجاح"
+                }
+                .onFailure { err ->
+                    _statusMessage.value = err.localizedMessage ?: "تعذر تحديث رابط البنر"
+                }
         }
     }
 
@@ -1093,7 +1246,12 @@ class NegmMainViewModel @JvmOverloads constructor(
             }
     }
 
-    fun splitVideoInto15SecClips(context: Context, sourceUri: Uri) {
+    fun splitVideoInto15SecClips(
+        context: Context,
+        sourceUri: Uri,
+        brandedOverlay: Boolean = false,
+        breakingHeadline: String = ""
+    ) {
         if (_isSplittingVideo.value) return
         viewModelScope.launch {
             val isEn = preferences.value.appLanguage == AppLanguage.EN
@@ -1103,6 +1261,8 @@ class NegmMainViewModel @JvmOverloads constructor(
             val result = VideoSplitterHelper.splitVideoTo15SecClips(
                 context = context,
                 sourceUri = sourceUri,
+                brandedOverlay = brandedOverlay,
+                breakingHeadline = breakingHeadline,
                 onProgress = { cur, total -> _videoSplitProgress.value = cur to total }
             )
             _isSplittingVideo.value = false
@@ -1110,9 +1270,11 @@ class NegmMainViewModel @JvmOverloads constructor(
             result.onSuccess { clips ->
                 _splitVideoClips.value = clips
                 _statusMessage.value = if (isEn) {
-                    "Split complete: ${clips.size} clips (max 15s each)"
+                    val coverMsg = if (brandedOverlay) " with branded covers" else ""
+                    "Split complete: ${clips.size} clips (max 15s each)$coverMsg"
                 } else {
-                    "تم تقسيم الفيديو بنجاح إلى ${clips.size} مقاطع (كل مقطع حتى 15 ثانية)"
+                    val coverMsg = if (brandedOverlay) " مع أغلفة شعار نجم نيوز" else ""
+                    "تم تقسيم الفيديو بنجاح إلى ${clips.size} مقاطع (حتى 15 ثانية لكل مقطع)$coverMsg"
                 }
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage
@@ -1233,6 +1395,57 @@ class NegmMainViewModel @JvmOverloads constructor(
             val currentlyOn = preferences.value.subscribedTopics.contains(topic)
             preferencesStore.toggleTopicSubscription(topic)
             userRepository.updateTopicSubscription(topic, !currentlyOn)
+        }
+    }
+
+    fun resyncFcmTopics(silent: Boolean = false) {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            val fcm = FirebaseSafe.getMessaging(getApplication())
+            if (fcm == null) {
+                if (!silent) {
+                    _statusMessage.value = if (prefs.appLanguage == AppLanguage.EN) {
+                        "Cloud push service is currently unavailable on this device."
+                    } else {
+                        "خدمة إشعارات FCM غير متاحة حالياً على هذا الجهاز."
+                    }
+                }
+                return@launch
+            }
+            val token = runCatching { fcm.token.await() }.getOrNull().orEmpty()
+            if (token.isNotBlank()) {
+                preferencesStore.setFcmToken(token)
+            }
+            val masterEnabled = prefs.notificationsEnabled
+            listOf("breaking_news", "all_news", "app_updates").forEach { topic ->
+                val shouldSub = masterEnabled && (topic in prefs.subscribedTopics || topic == "breaking_news")
+                userRepository.updateTopicSubscription(topic, shouldSub)
+            }
+            if (!silent) {
+                _statusMessage.value = if (prefs.appLanguage == AppLanguage.EN) {
+                    "FCM breaking push alerts & topics synced!"
+                } else {
+                    "تم تحديث اشتراكات إشعارات FCM العاجلة ومفتاح الجهاز بنجاح."
+                }
+            }
+        }
+    }
+
+    fun setNeonAccentTheme(themeKey: String) {
+        viewModelScope.launch {
+            preferencesStore.setNeonAccentTheme(themeKey)
+        }
+    }
+
+    fun setNeonGlowLevel(level: Int) {
+        viewModelScope.launch {
+            preferencesStore.setNeonGlowLevel(level)
+        }
+    }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setHapticFeedbackEnabled(enabled)
         }
     }
 

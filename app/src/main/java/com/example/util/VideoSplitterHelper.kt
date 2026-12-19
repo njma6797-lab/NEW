@@ -1,17 +1,32 @@
 package com.example.util
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.Log
 import androidx.core.content.FileProvider
+import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 
 data class SplitVideoClip(
@@ -21,7 +36,9 @@ data class SplitVideoClip(
     val endMs: Long,
     val durationMs: Long,
     val file: File,
-    val uri: Uri
+    val uri: Uri,
+    val posterFile: File? = null,
+    val posterUri: Uri? = null
 )
 
 object VideoSplitterHelper {
@@ -46,6 +63,8 @@ object VideoSplitterHelper {
     suspend fun splitVideoTo15SecClips(
         context: Context,
         sourceUri: Uri,
+        brandedOverlay: Boolean = false,
+        breakingHeadline: String = "",
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
     ): Result<List<SplitVideoClip>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -75,6 +94,30 @@ object VideoSplitterHelper {
                     outFile = outFile
                 )
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+                var posterFile: File? = null
+                var posterUri: Uri? = null
+                if (brandedOverlay) {
+                    val coverFile = File(outDir, "negm_cover_${idx + 1}_of_${total}_$stamp.jpg")
+                    val generated = runCatching {
+                        generateBrandedClipPoster(
+                            context = context,
+                            sourceUri = sourceUri,
+                            frameTimeMs = range.first + ((range.last - range.first) / 3L),
+                            partIndex = idx + 1,
+                            totalParts = total,
+                            breakingHeadline = breakingHeadline,
+                            outFile = coverFile
+                        )
+                    }.getOrNull()
+                    if (generated != null && generated.exists()) {
+                        posterFile = generated
+                        posterUri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            generated
+                        )
+                    }
+                }
                 clips += SplitVideoClip(
                     index = idx + 1,
                     totalCount = total,
@@ -82,13 +125,159 @@ object VideoSplitterHelper {
                     endMs = range.last,
                     durationMs = (range.last - range.first).coerceAtLeast(1L),
                     file = outFile,
-                    uri = uri
+                    uri = uri,
+                    posterFile = posterFile,
+                    posterUri = posterUri
                 )
             }
             clips
         }.onFailure {
             Log.e(TAG, "Video split failed", it)
         }
+    }
+
+    internal fun generateBrandedClipPoster(
+        context: Context,
+        sourceUri: Uri,
+        frameTimeMs: Long,
+        partIndex: Int,
+        totalParts: Int,
+        breakingHeadline: String,
+        outFile: File
+    ): File {
+        val width = 1080
+        val height = 1920
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.parseColor("#0B0D12"))
+
+        val retriever = MediaMetadataRetriever()
+        val frame = runCatching {
+            retriever.setDataSource(context, sourceUri)
+            retriever.getFrameAtTime(frameTimeMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        }.getOrNull()
+        runCatching { retriever.release() }
+
+        if (frame != null) {
+            val scale = maxOf(width.toFloat() / frame.width, height.toFloat() / frame.height)
+            val drawW = frame.width * scale
+            val drawH = frame.height * scale
+            val left = (width - drawW) / 2f
+            val top = (height - drawH) / 2f
+            canvas.drawBitmap(frame, null, RectF(left, top, left + drawW, top + drawH), Paint(Paint.ANTI_ALIAS_FLAG))
+            frame.recycle()
+        }
+
+        // Top and bottom broadcast scrims
+        val topScrim = Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, 380f, Color.argb(220, 8, 10, 16), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), 380f, topScrim)
+
+        val bottomScrim = Paint().apply {
+            shader = LinearGradient(0f, height - 680f, 0f, height.toFloat(), Color.TRANSPARENT, Color.argb(245, 8, 10, 16), Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, height - 680f, width.toFloat(), height.toFloat(), bottomScrim)
+
+        // Crimson & Gold broadcast frame border
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 10f
+            color = Color.parseColor("#E31C25")
+        }
+        canvas.drawRoundRect(20f, 20f, width - 20f, height - 20f, 36f, 36f, borderPaint)
+
+        val goldLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = Color.parseColor("#D4AF37")
+        }
+        canvas.drawRoundRect(34f, 34f, width - 34f, height - 34f, 28f, 28f, goldLinePaint)
+
+        // Official logo watermark badge (top-left)
+        val logoBitmap = runCatching {
+            BitmapFactory.decodeResource(context.resources, R.drawable.img_negm_official_logo)
+        }.getOrNull()
+        val logoRect = RectF(64f, 72f, 204f, 212f)
+        val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(215, 16, 20, 29) }
+        canvas.drawRoundRect(RectF(56f, 64f, 212f, 220f), 28f, 28f, badgeBg)
+        if (logoBitmap != null) {
+            canvas.drawBitmap(logoBitmap, null, logoRect, Paint(Paint.ANTI_ALIAS_FLAG))
+            logoBitmap.recycle()
+        }
+
+        // Brand title next to logo
+        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 44f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("NEGM NEWS | نجم نيوز", 236f, 134f, brandPaint)
+        val subBrandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#D4AF37")
+            textSize = 28f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("الجزء $partIndex / $totalParts • 15s REEL", 236f, 184f, subBrandPaint)
+
+        // Breaking badge pill (bottom chyron)
+        val pillRect = RectF(width - 330f, height - 470f, width - 64f, height - 394f)
+        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E31C25") }
+        canvas.drawRoundRect(pillRect, 18f, 18f, pillPaint)
+        val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 36f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("عاجل • LIVE", pillRect.centerX(), pillRect.centerY() + 13f, pillTextPaint)
+
+        // Breaking bar background
+        val barRect = RectF(56f, height - 376f, width - 56f, height - 132f)
+        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 16, 20, 29) }
+        canvas.drawRoundRect(barRect, 24f, 24f, barPaint)
+        val barAccent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E31C25") }
+        canvas.drawRect(barRect.right - 14f, barRect.top + 16f, barRect.right, barRect.bottom - 16f, barAccent)
+
+        // Headline text wrapped cleanly
+        val headline = breakingHeadline.trim().ifBlank {
+            "تغطية حصرية من غرفة أخبار نجم نيوز — الجزء $partIndex من $totalParts"
+        }
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 46f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val textWidth = (barRect.width() - 88f).toInt().coerceAtLeast(200)
+        @Suppress("DEPRECATION")
+        val layout = StaticLayout(
+            headline,
+            textPaint,
+            textWidth,
+            Layout.Alignment.ALIGN_OPPOSITE,
+            1.2f,
+            0f,
+            false
+        )
+        canvas.save()
+        val drawY = barRect.top + ((barRect.height() - layout.height).coerceAtLeast(24f) / 2f)
+        canvas.translate(barRect.left + 32f, drawY)
+        layout.draw(canvas)
+        canvas.restore()
+
+        // Footer watermark
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(210, 226, 232, 240)
+            textSize = 28f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("negmnews.duckdns.org  •  Mohamed negm", width / 2f, height - 74f, footerPaint)
+
+        FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+        }
+        bitmap.recycle()
+        return outFile
     }
 
     private fun queryDurationMs(context: Context, uri: Uri): Long {

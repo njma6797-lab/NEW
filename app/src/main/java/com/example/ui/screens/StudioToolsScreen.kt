@@ -67,9 +67,15 @@ import com.example.data.local.InvoiceRecord
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.LocalNegmStrings
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material3.Switch
+import com.example.ui.theme.LocalNeonEffectsEnabled
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmNeonCyan
+import com.example.ui.theme.NegmNeonEmerald
+import com.example.ui.theme.NegmNeonGold
 import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.util.NewsPrintHelper
@@ -82,10 +88,13 @@ import java.util.Locale
 @Composable
 fun StudioToolsScreen(
     invoices: List<InvoiceRecord> = emptyList(),
+    isCloudSyncingInvoices: Boolean = false,
+    isOwnerCloudSynced: Boolean = false,
     isSplittingVideo: Boolean = false,
     videoSplitProgress: Pair<Int, Int>? = null,
     splitVideoClips: List<SplitVideoClip> = emptyList(),
     onPickAndSplitVideo: (Uri) -> Unit = {},
+    onPickAndSplitVideoOverlay: ((Uri, Boolean, String) -> Unit)? = null,
     onClearSplitClips: () -> Unit = {},
     onAddInvoice: (clientName: String, category: String, amount: Double, currency: String, notes: String) -> Unit = { _, _, _, _, _ -> },
     onToggleInvoicePaid: (String) -> Unit = {},
@@ -96,13 +105,20 @@ fun StudioToolsScreen(
     val context = LocalContext.current
     val strings = LocalNegmStrings.current
     val isEn = strings.isEnglish
+    val neonOn = LocalNeonEffectsEnabled.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    var watermarkOverlayEnabled by remember { mutableStateOf(true) }
+    var overlayHeadlineInput by remember { mutableStateOf("") }
 
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            onPickAndSplitVideo(uri)
+            if (onPickAndSplitVideoOverlay != null) {
+                onPickAndSplitVideoOverlay(uri, watermarkOverlayEnabled, overlayHeadlineInput)
+            } else {
+                onPickAndSplitVideo(uri)
+            }
         }
     }
 
@@ -186,6 +202,41 @@ fun StudioToolsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isEn) "Branded Logo & Breaking Bar Cover" else "إضافة شعار نجم نيوز وشريط عاجل",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (isEn) "Generates a 1080×1920 newsroom cover per 15s clip" else "إنشاء غلاف إخباري 1080×1920 بالشعار لكل مقطع",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = watermarkOverlayEnabled,
+                                        onCheckedChange = { watermarkOverlayEnabled = it },
+                                        modifier = Modifier.testTag("studio_watermark_overlay_switch")
+                                    )
+                                }
+                                if (watermarkOverlayEnabled) {
+                                    OutlinedTextField(
+                                        value = overlayHeadlineInput,
+                                        onValueChange = { overlayHeadlineInput = it },
+                                        label = { Text(if (isEn) "Breaking Headline Overlay (optional)" else "عنوان الشريط العاجل على الغلاف (اختياري)") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("studio_overlay_headline_input")
+                                    )
+                                }
 
                                 Button(
                                     onClick = {
@@ -341,6 +392,28 @@ fun StudioToolsScreen(
                                             Icon(Icons.Default.Share, contentDescription = strings.share, modifier = Modifier.size(16.dp))
                                         }
                                     }
+                                    val posterUri = clip.posterUri
+                                    if (posterUri != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                ShareHelper.shareMediaFileToPlatform(
+                                                    context = context,
+                                                    uri = posterUri,
+                                                    mimeType = "image/jpeg",
+                                                    caption = overlayHeadlineInput.ifBlank { "NEGM NEWS • غلاف الجزء ${clip.index}/${clip.totalCount}" },
+                                                    targetPackage = null
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("split_clip_cover_btn_${clip.index}")
+                                        ) {
+                                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (isEn) "Share Branded Newsroom Cover (JPG)" else "مشاركة غلاف نجم نيوز بالشعار (JPG)")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -369,6 +442,35 @@ fun StudioToolsScreen(
                                     title = if (isEn) "Register Commercial Invoice" else "تسجيل فاتورة جديدة",
                                     badge = "${invoices.size}"
                                 )
+                                Surface(
+                                    color = (if (isOwnerCloudSynced) NegmNeonEmerald else NegmGoldAccent).copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(0.9.dp, (if (isOwnerCloudSynced) NegmNeonEmerald else NegmGoldAccent).copy(alpha = 0.6f)),
+                                    modifier = Modifier.testTag("invoices_cloud_sync_badge")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CloudDone,
+                                            contentDescription = null,
+                                            tint = if (isOwnerCloudSynced) NegmNeonEmerald else NegmGoldAccent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = when {
+                                                isCloudSyncingInvoices -> if (isEn) "Syncing owner invoices..." else "جاري مزامنة فواتير المالك..."
+                                                isOwnerCloudSynced -> if (isEn) "Owner Cloud Sync Active" else "مزامنة سحابية نشطة (للمالك فقط)"
+                                                else -> if (isEn) "Saved Locally on Device" else "محفوظة محلياً على الجهاز"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isOwnerCloudSynced) NegmNeonEmerald else NegmGoldAccent
+                                        )
+                                    }
+                                }
                                 OutlinedTextField(
                                     value = clientInput,
                                     onValueChange = { clientInput = it },

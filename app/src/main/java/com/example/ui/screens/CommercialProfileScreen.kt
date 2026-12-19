@@ -40,10 +40,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.data.model.NewsArticle
+import com.example.data.model.SponsorRequest
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.ui.components.NegmNewsImage
 import com.example.ui.components.SectionHeaderRow
@@ -65,10 +73,15 @@ import com.example.ui.components.VerifiedJournalistBadge
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
+import com.example.ui.theme.LocalNeonEffectsEnabled
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmCyanAccent
 import com.example.ui.theme.NegmGoldAccent
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmNeonCrimson
+import com.example.ui.theme.NegmNeonCyan
+import com.example.ui.theme.NegmNeonEmerald
+import com.example.ui.theme.NegmNeonGold
 import com.example.ui.theme.NegmSapphire
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
@@ -77,13 +90,18 @@ import com.example.util.DateFormatters
 fun MutedCommercialVideoBannerCard(
     autoPlay: Boolean = true,
     isEnglish: Boolean = false,
+    bannerVideoUrl: String = "",
     modifier: Modifier = Modifier
 ) {
+    val neonOn = LocalNeonEffectsEnabled.current
+    val remoteUrl = bannerVideoUrl.trim().takeIf {
+        it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+    }
     Surface(
         color = Color(0xFF060910),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.2.dp, NegmGoldAccent.copy(alpha = 0.72f)),
-        shadowElevation = 4.dp,
+        border = BorderStroke(if (neonOn) 1.6.dp else 1.2.dp, if (neonOn) NegmNeonGold else NegmGoldAccent.copy(alpha = 0.72f)),
+        shadowElevation = if (neonOn) 8.dp else 4.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("commercial_muted_video_banner")
@@ -97,8 +115,10 @@ fun MutedCommercialVideoBannerCard(
             AndroidView(
                 factory = { ctx ->
                     VideoView(ctx).apply {
-                        val videoUri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.negm_commercial_banner}")
-                        setVideoURI(videoUri)
+                        val fallbackUri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.negm_commercial_banner}")
+                        val targetUri = if (remoteUrl != null) Uri.parse(remoteUrl) else fallbackUri
+                        tag = targetUri.toString()
+                        setVideoURI(targetUri)
                         setOnPreparedListener { mp ->
                             mp.isLooping = true
                             mp.setVolume(0f, 0f)
@@ -106,10 +126,25 @@ fun MutedCommercialVideoBannerCard(
                                 runCatching { start() }
                             }
                         }
-                        setOnErrorListener { _, _, _ -> true }
+                        setOnErrorListener { _, _, _ ->
+                            if (tag != fallbackUri.toString()) {
+                                tag = fallbackUri.toString()
+                                runCatching {
+                                    setVideoURI(fallbackUri)
+                                    if (autoPlay) start()
+                                }
+                            }
+                            true
+                        }
                     }
                 },
                 update = { view ->
+                    val fallbackUri = Uri.parse("android.resource://${view.context.packageName}/${R.raw.negm_commercial_banner}")
+                    val targetUri = if (remoteUrl != null) Uri.parse(remoteUrl) else fallbackUri
+                    if (view.tag != targetUri.toString()) {
+                        view.tag = targetUri.toString()
+                        runCatching { view.setVideoURI(targetUri) }
+                    }
                     if (autoPlay && !view.isPlaying) {
                         runCatching { view.start() }
                     } else if (!autoPlay && view.isPlaying) {
@@ -213,6 +248,12 @@ fun MutedCommercialVideoBannerCard(
 fun CommercialProfileScreen(
     publishedNews: List<NewsArticle>,
     autoPlayBanner: Boolean = true,
+    bannerVideoUrl: String = "",
+    isOwner: Boolean = false,
+    sponsorRequests: List<SponsorRequest> = emptyList(),
+    onSubmitSponsorRequest: (companyName: String, contactInfo: String, packageType: String, budget: String, message: String, onSuccess: () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
+    onUpdateSponsorStatus: (requestId: String, status: String) -> Unit = { _, _ -> },
+    onUpdateBannerVideoUrl: (String) -> Unit = {},
     onOpenArticle: (NewsArticle) -> Unit = {},
     onShareChannel: () -> Unit = {},
     onOpenStudioTools: () -> Unit = {},
@@ -221,7 +262,14 @@ fun CommercialProfileScreen(
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
     val isEn = strings.isEnglish
+    val neonOn = LocalNeonEffectsEnabled.current
     val ownerStories = publishedNews.take(15)
+    var companyInput by remember { mutableStateOf("") }
+    var contactInput by remember { mutableStateOf("") }
+    var selectedPkg by remember { mutableStateOf("banner") }
+    var budgetInput by remember { mutableStateOf("") }
+    var messageInput by remember { mutableStateOf("") }
+    var bannerUrlDraft by remember(bannerVideoUrl) { mutableStateOf(bannerVideoUrl) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -367,8 +415,220 @@ fun CommercialProfileScreen(
             item {
                 MutedCommercialVideoBannerCard(
                     autoPlay = autoPlayBanner,
-                    isEnglish = isEn
+                    isEnglish = isEn,
+                    bannerVideoUrl = bannerVideoUrl
                 )
+            }
+
+            if (isOwner) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(if (neonOn) 1.4.dp else 1.dp, if (neonOn) NegmNeonCyan else NegmCyanAccent),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (isEn) "Owner: Remote Promo Video URL" else "تحكم المالك: رابط فيديو البنر الصامت",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (neonOn) NegmNeonCyan else NegmCyanAccent
+                            )
+                            OutlinedTextField(
+                                value = bannerUrlDraft,
+                                onValueChange = { bannerUrlDraft = it },
+                                label = { Text(if (isEn) "Direct MP4 HTTPS URL (leave blank for bundled)" else "رابط فيديو MP4 مباشر (اتركه فارغاً للافتراضي)") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("commercial_banner_url_input")
+                            )
+                            Button(
+                                onClick = { onUpdateBannerVideoUrl(bannerUrlDraft.trim()) },
+                                colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("commercial_save_banner_btn")
+                            ) {
+                                Text(
+                                    text = if (isEn) "Save Commercial Banner URL" else "حفظ رابط فيديو البنر",
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(if (neonOn) 1.4.dp else 1.dp, if (neonOn) NegmNeonCrimson else NegmCrimson.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("commercial_sponsor_form_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SectionHeaderRow(
+                            title = if (isEn) "Book Sponsorship / Ad Campaign" else "احجز رعاية أو حملة إعلانية",
+                            badge = "100M+"
+                        )
+                        OutlinedTextField(
+                            value = companyInput,
+                            onValueChange = { companyInput = it },
+                            label = { Text(if (isEn) "Company / Brand Name" else "اسم الشركة أو العلامة التجارية") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("commercial_sponsor_company_input")
+                        )
+                        OutlinedTextField(
+                            value = contactInput,
+                            onValueChange = { contactInput = it },
+                            label = { Text(if (isEn) "Phone / WhatsApp / Email" else "رقم الواتساب أو البريد الإلكتروني") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("commercial_sponsor_contact_input")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "banner" to (if (isEn) "Banner" else "بانر"),
+                                "video" to (if (isEn) "Video Ad" else "فيديو"),
+                                "ticker" to (if (isEn) "Ticker" else "شريط عاجل"),
+                                "full_takeover" to (if (isEn) "Full" else "حملة شاملة")
+                            ).forEach { (key, label) ->
+                                FilterChip(
+                                    selected = selectedPkg == key,
+                                    onClick = { selectedPkg = key },
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = if (neonOn) NegmNeonCrimson else NegmCrimson,
+                                        selectedLabelColor = NegmWhite
+                                    ),
+                                    modifier = Modifier.testTag("commercial_sponsor_pkg_$key")
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = budgetInput,
+                            onValueChange = { budgetInput = it },
+                            label = { Text(if (isEn) "Estimated Budget (optional)" else "الميزانية التقديرية (اختياري)") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("commercial_sponsor_budget_input")
+                        )
+                        OutlinedTextField(
+                            value = messageInput,
+                            onValueChange = { messageInput = it },
+                            label = { Text(if (isEn) "Campaign Details" else "تفاصيل الحملة المطلوبة") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("commercial_sponsor_message_input")
+                        )
+                        Button(
+                            onClick = {
+                                onSubmitSponsorRequest(
+                                    companyInput.trim(),
+                                    contactInput.trim(),
+                                    selectedPkg,
+                                    budgetInput.trim(),
+                                    messageInput.trim()
+                                ) {
+                                    companyInput = ""
+                                    contactInput = ""
+                                    budgetInput = ""
+                                    messageInput = ""
+                                }
+                            },
+                            enabled = companyInput.trim().length >= 2 && contactInput.trim().length >= 4,
+                            colors = ButtonDefaults.buttonColors(containerColor = if (neonOn) NegmNeonCrimson else NegmCrimson),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("commercial_submit_sponsor_btn")
+                        ) {
+                            Icon(Icons.Default.Campaign, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (isEn) "Submit Sponsorship Request" else "إرسال طلب الحملة الإعلانية",
+                                color = NegmWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isOwner && sponsorRequests.isNotEmpty()) {
+                item {
+                    SectionHeaderRow(
+                        title = if (isEn) "Sponsor Requests Queue" else "طلبات الرعاية الواردة",
+                        badge = "${sponsorRequests.size}"
+                    )
+                }
+                items(sponsorRequests, key = { "sp_${it.id}" }) { req ->
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, if (req.status == "approved") NegmNeonEmerald else NegmGoldAccent.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(req.companyName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Surface(
+                                    color = (if (req.status == "approved") NegmNeonEmerald else NegmGoldAccent).copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = req.status.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (req.status == "approved") NegmNeonEmerald else NegmGoldAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text("${req.contactInfo} • ${req.packageType} • ${req.budget}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (req.message.isNotBlank()) {
+                                Text(req.message, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { onUpdateSponsorStatus(req.id, "contacted") }) {
+                                    Text(if (isEn) "Contacted" else "تم التواصل")
+                                }
+                                Button(
+                                    onClick = { onUpdateSponsorStatus(req.id, "approved") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmLiveEmerald)
+                                ) {
+                                    Text(if (isEn) "Approve" else "قبول", color = NegmWhite)
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item {

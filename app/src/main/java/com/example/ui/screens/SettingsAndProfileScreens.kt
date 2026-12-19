@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -150,12 +151,25 @@ import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LineSpacingOption
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
+import com.example.ui.theme.LocalNeonEffectsEnabled
 import com.example.ui.theme.NegmCrimson
 import com.example.ui.theme.NegmFacebookBlue
 import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmLiveEmerald
+import com.example.ui.theme.NegmNeonCrimson
+import com.example.ui.theme.NegmNeonCyan
+import com.example.ui.theme.NegmNeonEmerald
+import com.example.ui.theme.NegmNeonFacebook
+import com.example.ui.theme.NegmNeonGold
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 import com.example.util.ShareHelper
@@ -208,6 +222,18 @@ fun SettingsScreen(
     onToggleConfirmExternalLinks: (Boolean) -> Unit = {},
     onSelectDefaultSpeechRate: (Float) -> Unit = {},
     onToggleWidgetShowClock: (Boolean) -> Unit = {},
+    onToggleQuietHours: (Boolean) -> Unit = {},
+    onChangeQuietHoursStart: (Int) -> Unit = {},
+    onChangeQuietHoursEnd: (Int) -> Unit = {},
+    onToggleBreakingDigest: (Boolean) -> Unit = {},
+    onToggleNeonEffects: (Boolean) -> Unit = {},
+    onToggleAutoRefreshOnOpen: (Boolean) -> Unit = {},
+    pendingSponsorRequestsCount: Int = 0,
+    onSelectNeonAccentTheme: (String) -> Unit = {},
+    onSelectNeonGlowLevel: (Int) -> Unit = {},
+    onToggleHapticFeedback: (Boolean) -> Unit = {},
+    onToggleTopicSubscription: (String) -> Unit = {},
+    onResyncFcmTopics: () -> Unit = {},
     onResetDefaults: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -777,47 +803,136 @@ fun SettingsScreen(
                 }
             }
 
-            // Owner Dashboard button (shown ONLY when verified Owner njma6797@gmail.com is signed in)
+            // Owner Full Control Command Center (shown ONLY when verified Owner njma6797@gmail.com is signed in)
             if (session.canPublishAsOwner()) {
                 item {
+                    val neonOn = LocalNeonEffectsEnabled.current
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onNavigate(NegmRoutes.ADMIN) }
                             .testTag("open_admin_dashboard_card"),
-                        colors = CardDefaults.cardColors(containerColor = NegmCrimson),
-                        shape = RoundedCornerShape(16.dp)
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(
+                            width = if (neonOn) 1.6.dp else 1.2.dp,
+                            color = if (neonOn) NegmNeonCrimson else NegmCrimson
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = if (neonOn) 8.dp else 2.dp)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        listOf(NegmCrimson.copy(alpha = 0.24f), NegmGold.copy(alpha = 0.08f))
+                                    )
+                                )
                                 .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(28.dp))
-                                Column {
-                                    Text(
-                                        text = strings.adminDashboardTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NegmWhite
-                                    )
-                                    Text(
-                                        text = if (strings.isEnglish)
-                                            "News, watermarking, breaking ticker, comments & analytics"
-                                        else
-                                            "إدارة الأخبار، التعليقات، العلامة المائية، العاجل، والإحصائيات",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NegmWhite.copy(alpha = 0.9f)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Surface(
+                                        color = if (neonOn) NegmNeonCrimson else NegmCrimson,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(26.dp))
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = if (strings.isEnglish) "Owner Full Control Center" else "لوحة تحكم المدير الكاملة",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (strings.isEnglish)
+                                                "Full command over news, ticker, live TV, sponsors, invoices & updates"
+                                            else
+                                                "تحكم كامل بكل الأخبار، الشريط العاجل، البث المباشر، الرعايات، الفواتير والتحديثات",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (neonOn) NegmNeonGold else NegmGold)
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OwnerStatusBadge(
+                                    label = if (appSettings.breakingTickerEnabled)
+                                        (if (strings.isEnglish) "Ticker ON" else "العاجل: نشط")
+                                    else (if (strings.isEnglish) "Ticker OFF" else "العاجل: متوقف"),
+                                    accent = if (appSettings.breakingTickerEnabled) NegmNeonEmerald else NegmCrimson
+                                )
+                                OwnerStatusBadge(
+                                    label = if (appSettings.commentsEnabled)
+                                        (if (strings.isEnglish) "Comments ON" else "التعليقات: نشطة")
+                                    else (if (strings.isEnglish) "Comments OFF" else "التعليقات: مغلقة"),
+                                    accent = if (appSettings.commentsEnabled) NegmNeonCyan else NegmGold
+                                )
+                                OwnerStatusBadge(
+                                    label = if (appSettings.ownerLiveActive)
+                                        (if (strings.isEnglish) "LIVE ON AIR" else "بث المالك: مباشر")
+                                    else (if (strings.isEnglish) "Live Standby" else "البث: جاهز"),
+                                    accent = if (appSettings.ownerLiveActive) NegmNeonCrimson else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (pendingSponsorRequestsCount > 0) {
+                                    OwnerStatusBadge(
+                                        label = if (strings.isEnglish) "Sponsors: $pendingSponsorRequestsCount" else "طلبات رعاية: $pendingSponsorRequestsCount",
+                                        accent = NegmNeonGold
                                     )
                                 }
                             }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = NegmWhite)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onNavigate(NegmRoutes.ADMIN) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (neonOn) NegmNeonCrimson else NegmCrimson),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_owner_open_dashboard_btn")
+                                ) {
+                                    Text(
+                                        text = if (strings.isEnglish) "Control Panel" else "فتح التحكم",
+                                        color = NegmWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onNavigate(NegmRoutes.STUDIO_TOOLS) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_owner_open_invoices_btn")
+                                ) {
+                                    Text(
+                                        text = if (strings.isEnglish) "Invoices & 15s" else "الفواتير و15ث",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -898,6 +1013,123 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Neon Broadcast Lighting" else "إضاءة النيون الإخبارية (Neon Glow)",
+                            subtitle = if (strings.isEnglish) "Crisp neon accents across top bar, dock, tickers and cards" else "إطارات وألوان نيون احترافية على الشريط العلوي والسفلي والبطاقات",
+                            icon = Icons.Default.Bolt,
+                            checked = preferences.neonEffectsEnabled,
+                            onCheckedChange = onToggleNeonEffects,
+                            testTag = "settings_neon_effects_switch"
+                        )
+
+                        // 360° Neon Studio Accent & Glow Intensity Picker
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = if (strings.isEnglish) "Neon Accent Color" else "لون إضاءة النيون الأساسي",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val accentOptions = listOf(
+                                    Triple("crimson", if (strings.isEnglish) "Crimson" else "قرمزي", NegmNeonCrimson),
+                                    Triple("cyan", if (strings.isEnglish) "Cyber Cyan" else "سماوي", NegmNeonCyan),
+                                    Triple("gold", if (strings.isEnglish) "Hyper Gold" else "ذهبي", NegmNeonGold),
+                                    Triple("emerald", if (strings.isEnglish) "Emerald" else "زمردي", NegmNeonEmerald)
+                                )
+                                accentOptions.forEach { (key, label, swatch) ->
+                                    val selected = preferences.neonAccentTheme.equals(key, ignoreCase = true)
+                                    Surface(
+                                        color = if (selected) swatch.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(
+                                            if (selected) 1.5.dp else 0.9.dp,
+                                            if (selected) swatch else MaterialTheme.colorScheme.outline
+                                        ),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { onSelectNeonAccentTheme(key) }
+                                            .testTag("neon_accent_chip_$key")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatch)
+                                            )
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                color = if (selected) swatch else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = if (strings.isEnglish) "Glow Intensity" else "قوة التوهج النيوني",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val levels = listOf(
+                                    0 to (if (strings.isEnglish) "Off" else "إيقاف"),
+                                    1 to (if (strings.isEnglish) "Crisp" else "ناعم"),
+                                    2 to (if (strings.isEnglish) "Hyper" else "أقصى")
+                                )
+                                levels.forEach { (lvl, lbl) ->
+                                    val selected = preferences.neonGlowLevel == lvl
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onSelectNeonGlowLevel(lvl) },
+                                        label = { Text(lbl, fontWeight = FontWeight.Bold) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("neon_glow_chip_$lvl")
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Haptic Feedback" else "الاهتزاز التفاعلي عند الضغط",
+                            subtitle = if (strings.isEnglish) "Subtle tactile response on buttons and switches" else "استجابة لمسية ناعمة عند استخدام الأزرار والتبديلات",
+                            icon = Icons.Default.Tune,
+                            checked = preferences.hapticFeedbackEnabled,
+                            onCheckedChange = onToggleHapticFeedback,
+                            testTag = "settings_haptic_switch"
+                        )
+                    }
+                }
+            }
+
+            // 2b. Dedicated Arabic Font & Typography Card
+            item {
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Typography & Reading Comfort" else "الخطوط وراحة القراءة",
+                    badge = preferences.fontStyle.arabicName
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         // Font Selection + Live Newspaper Preview
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1498,6 +1730,208 @@ fun SettingsScreen(
                 }
             }
 
+            // 3A. Smart Alert Controls: Digest, Quiet Hours & Auto-Refresh
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Breaking News Digest (3+)" else "تجميع العاجل (ملخص تلقائي)",
+                            subtitle = if (strings.isEnglish) "Bundle 3 or more urgent stories into one clean notification" else "دمج 3 أخبار عاجلة أو أكثر في إشعار ملخص واحد مرتب",
+                            icon = Icons.Default.NotificationsActive,
+                            checked = preferences.breakingDigestEnabled,
+                            onCheckedChange = onToggleBreakingDigest,
+                            testTag = "settings_breaking_digest_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Quiet Hours (Silent Alerts)" else "ساعات الهدوء (إسكات التنبيهات ليلاً)",
+                            subtitle = if (strings.isEnglish) "Silence sound & vibration during sleep hours" else "كتم الصوت والاهتزاز تلقائياً خلال الساعات المحددة",
+                            icon = Icons.Default.Bedtime,
+                            checked = preferences.quietHoursEnabled,
+                            onCheckedChange = onToggleQuietHours,
+                            testTag = "settings_quiet_hours_switch"
+                        )
+                        if (preferences.quietHoursEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                QuietHourStepper(
+                                    label = if (strings.isEnglish) "From" else "من الساعة",
+                                    hour = preferences.quietHoursStartHour,
+                                    onDecrement = { onChangeQuietHoursStart((preferences.quietHoursStartHour + 23) % 24) },
+                                    onIncrement = { onChangeQuietHoursStart((preferences.quietHoursStartHour + 1) % 24) },
+                                    tagPrefix = "quiet_start",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                QuietHourStepper(
+                                    label = if (strings.isEnglish) "To" else "إلى الساعة",
+                                    hour = preferences.quietHoursEndHour,
+                                    onDecrement = { onChangeQuietHoursEnd((preferences.quietHoursEndHour + 23) % 24) },
+                                    onIncrement = { onChangeQuietHoursEnd((preferences.quietHoursEndHour + 1) % 24) },
+                                    tagPrefix = "quiet_end",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Auto-Refresh on Launch" else "تحديث الأخبار تلقائياً عند الفتح",
+                            subtitle = if (strings.isEnglish) "Fetch latest wire stories right when opening NEGM NEWS" else "جلب أحدث الأخبار فور تشغيل التطبيق",
+                            icon = Icons.Default.Refresh,
+                            checked = preferences.autoRefreshOnOpen,
+                            onCheckedChange = onToggleAutoRefreshOnOpen,
+                            testTag = "settings_auto_refresh_open_switch"
+                        )
+                    }
+                }
+            }
+
+            // 3A-FCM. Firebase Cloud Messaging (FCM) Breaking Push Control Center
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.2.dp, NegmNeonCyan.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_fcm_center_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = NegmNeonCyan)
+                                Column {
+                                    Text(
+                                        text = if (strings.isEnglish) "FCM Breaking Push Center" else "مركز إشعارات العاجل الفورية (FCM)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = if (strings.isEnglish) "Real-time cloud topics & device push token" else "اشتراك مباشر في قنوات التنبيهات السحابية ومفتاح الجهاز",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = if (preferences.fcmToken.isNotBlank()) NegmNeonEmerald.copy(alpha = 0.16f) else NegmNeonGold.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (preferences.fcmToken.isNotBlank()) NegmNeonEmerald else NegmNeonGold
+                                )
+                            ) {
+                                Text(
+                                    text = if (preferences.fcmToken.isNotBlank()) {
+                                        if (strings.isEnglish) "LIVE" else "متصل"
+                                    } else {
+                                        if (strings.isEnglish) "SYNC" else "مزامنة"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (preferences.fcmToken.isNotBlank()) NegmNeonEmerald else NegmNeonGold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val fcmTopics = listOf(
+                                "breaking_news" to (if (strings.isEnglish) "Breaking News" else "الأخبار العاجلة"),
+                                "all_news" to (if (strings.isEnglish) "All Headlines" else "كل الأخبار"),
+                                "app_updates" to (if (strings.isEnglish) "App Updates" else "تحديثات التطبيق")
+                            )
+                            fcmTopics.forEach { (topicKey, topicLabel) ->
+                                val subscribed = topicKey in preferences.subscribedTopics
+                                FilterChip(
+                                    selected = subscribed,
+                                    onClick = { onToggleTopicSubscription(topicKey) },
+                                    label = { Text(topicLabel, fontWeight = FontWeight.Bold) },
+                                    modifier = Modifier.testTag("fcm_topic_chip_$topicKey")
+                                )
+                            }
+                        }
+
+                        if (preferences.fcmToken.isNotBlank()) {
+                            val preview = if (preferences.fcmToken.length > 26) {
+                                "${preferences.fcmToken.take(14)}...${preferences.fcmToken.takeLast(8)}"
+                            } else preferences.fcmToken
+                            Text(
+                                text = if (strings.isEnglish) "Device Token: $preview" else "معرّف الجهاز: $preview",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onResyncFcmTopics,
+                                colors = ButtonDefaults.buttonColors(containerColor = NegmNeonCyan),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_fcm_resync_btn")
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Resync FCM" else "تحديث الاشتراك",
+                                    color = Color(0xFF05070D),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (preferences.fcmToken.isNotBlank()) {
+                                        ShareHelper.copyPlainText(context, "FCM Token", preferences.fcmToken)
+                                        onAuthFeedback(if (strings.isEnglish) "FCM token copied." else "تم نسخ مفتاح FCM للجهاز.")
+                                    } else {
+                                        onResyncFcmTopics()
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_fcm_copy_token_btn")
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Copy Token" else "نسخ المفتاح",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 3B. Home Screen Live Broadcast Clock & Breaking Ticker Widget
             item {
                 Card(
@@ -1774,7 +2208,147 @@ fun SettingsScreen(
                 }
             }
 
-            // 3E. Commercial Channel (100M+) & Studio Tools Entry Cards
+            // 3E. Dedicated Standalone Official Facebook Page Section
+            item {
+                val neonOn = LocalNeonEffectsEnabled.current
+                val fbAccent = if (neonOn) NegmNeonFacebook else NegmFacebookBlue
+                val fbUriHandler = LocalUriHandler.current
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Official Facebook Page" else "صفحة فيسبوك الرسمية",
+                    badge = "LIVE PAGE"
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(if (neonOn) 1.5.dp else 1.dp, fbAccent.copy(alpha = if (neonOn) 0.9f else 0.55f)),
+                    shape = RoundedCornerShape(18.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = if (neonOn) 6.dp else 1.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_facebook_page_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(fbAccent.copy(alpha = 0.16f), Color.Transparent)
+                                )
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = fbAccent,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "f",
+                                        color = NegmWhite,
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = if (strings.isEnglish) "NEGM NEWS • Official Page" else "نجم نيوز • الصفحة الرسمية",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Verified,
+                                        contentDescription = strings.verifiedOwnerTag,
+                                        tint = fbAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = OFFICIAL_FACEBOOK_HANDLE,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = fbAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (strings.isEnglish)
+                                        "Instant breaking reels, live news broadcasts & direct reader updates"
+                                    else
+                                        "بث الأخبار العاجلة، الريلز اليومية، والتغطيات الحصرية لحظة بلحظة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { runCatching { fbUriHandler.openUri(OFFICIAL_FACEBOOK_URL) } },
+                                colors = ButtonDefaults.buttonColors(containerColor = fbAccent),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_open_facebook_page_btn")
+                            ) {
+                                Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (strings.isEnglish) "Visit Facebook Page" else "فتح صفحة فيسبوك",
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    ShareHelper.copyPlainText(context, "NEGM NEWS Facebook", OFFICIAL_FACEBOOK_URL)
+                                    onAuthFeedback(
+                                        if (strings.isEnglish) "Facebook page link copied" else "تم نسخ رابط صفحة فيسبوك الرسمية"
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("settings_copy_facebook_link_btn")
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = if (strings.isEnglish) "Copy link" else "نسخ الرابط", tint = fbAccent, modifier = Modifier.size(18.dp))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "تابع صفحة نجم نيوز الرسمية على فيسبوك:\n$OFFICIAL_FACEBOOK_URL")
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(shareIntent, "NEGM NEWS Facebook"))
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("settings_share_facebook_btn")
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = strings.share, tint = fbAccent, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3F. Commercial Channel (100M+) & Studio Tools Entry Cards
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -2015,6 +2589,81 @@ private fun SettingsToggleRow(
 }
 
 @Composable
+private fun OwnerStatusBadge(
+    label: String,
+    accent: Color
+) {
+    Surface(
+        color = accent.copy(alpha = 0.16f),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.65f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = accent,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuietHourStepper(
+    label: String,
+    hour: Int,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    tagPrefix: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                androidx.compose.material3.IconButton(
+                    onClick = onDecrement,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${tagPrefix}_dec_btn")
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = "Decrease hour")
+                }
+                Text(
+                    text = String.format(Locale.US, "%02d:00", hour),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                androidx.compose.material3.IconButton(
+                    onClick = onIncrement,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${tagPrefix}_inc_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Increase hour")
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ProfileScreen(
     session: AuthUserSession?,
     bookmarksCount: Int,
@@ -2030,7 +2679,12 @@ fun ProfileScreen(
     onFeedback: (String) -> Unit = {},
     autoPlayCommercialBanner: Boolean = true,
     onNavigateToCommercialChannel: () -> Unit = {},
-    onNavigateToStudioTools: () -> Unit = {}
+    onNavigateToStudioTools: () -> Unit = {},
+    onToggleNeonEffects: (Boolean) -> Unit = {},
+    onToggleNotifications: (Boolean) -> Unit = {},
+    onToggleDarkTheme: (Boolean) -> Unit = {},
+    onNavigateToBreaking: () -> Unit = {},
+    onNavigateToLive: () -> Unit = {}
 ) {
     val strings = LocalNegmStrings.current
     val context = LocalContext.current
@@ -2049,6 +2703,109 @@ fun ProfileScreen(
                 autoPlay = autoPlayCommercialBanner,
                 isEnglish = strings.isEnglish
             )
+
+            // 360° Neon User Command Dashboard
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.2.dp, NegmNeonCyan.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_reader_dashboard_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = if (strings.isEnglish) "⚡ Personal Control Panel" else "⚡ لوحة تحكم المستخدم السريعة",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = NegmNeonCyan
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ProfileStatMiniCard(
+                            value = bookmarksCount.toString(),
+                            label = if (strings.isEnglish) "Saved" else "محفوظة",
+                            accent = NegmNeonCrimson,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatMiniCard(
+                            value = preferences.favoriteCategories.size.toString(),
+                            label = if (strings.isEnglish) "Sections" else "أقسامي",
+                            accent = NegmNeonGold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatMiniCard(
+                            value = preferences.subscribedTopics.size.toString(),
+                            label = if (strings.isEnglish) "FCM" else "تنبيهات",
+                            accent = NegmNeonEmerald,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onNavigateToBreaking,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("profile_quick_breaking_btn")
+                        ) {
+                            Text(if (strings.isEnglish) "Urgent" else "عاجل", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onNavigateToLive,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("profile_quick_live_btn")
+                        ) {
+                            Text(if (strings.isEnglish) "Live" else "مباشر", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onNavigateToBookmarks,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("profile_quick_bookmarks_btn")
+                        ) {
+                            Text(if (strings.isEnglish) "Saved" else "حفظ", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    SettingsToggleRow(
+                        title = if (strings.isEnglish) "Neon Glow Lighting" else "أنوار النيون الاحترافية",
+                        subtitle = if (strings.isEnglish) "Toggle glowing newsroom borders" else "تشغيل أو إيقاف الإضاءة النيونية",
+                        icon = Icons.Default.Bolt,
+                        checked = preferences.neonEffectsEnabled,
+                        onCheckedChange = onToggleNeonEffects,
+                        testTag = "profile_quick_neon_switch"
+                    )
+                    SettingsToggleRow(
+                        title = if (strings.isEnglish) "Breaking Push Alerts (FCM)" else "إشعارات العاجل الفورية (FCM)",
+                        subtitle = if (strings.isEnglish) "Instant urgent alerts on your phone" else "تصلك التنبيهات العاجلة فوراً",
+                        icon = Icons.Default.NotificationsActive,
+                        checked = preferences.notificationsEnabled,
+                        onCheckedChange = onToggleNotifications,
+                        testTag = "profile_quick_push_switch"
+                    )
+                    SettingsToggleRow(
+                        title = if (strings.isEnglish) "Dark Broadcast Mode" else "الوضع الليلي الإخباري",
+                        subtitle = if (strings.isEnglish) "Deep obsidian reading comfort" else "راحة بصرية فائقة مع خلفية داكنة",
+                        icon = Icons.Default.DarkMode,
+                        checked = preferences.darkTheme,
+                        onCheckedChange = onToggleDarkTheme,
+                        testTag = "profile_quick_dark_switch"
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2725,3 +3482,39 @@ fun LegalDocumentScreen(title: String, paragraphs: List<String>) {
         }
     }
 }
+
+@Composable
+private fun ProfileStatMiniCard(
+    value: String,
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = accent.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = accent
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

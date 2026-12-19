@@ -2,33 +2,43 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// NEGM NEWS — Flagship Broadcast Network & Archival Editorial Library Palette
-val NegmObsidian = Color(0xFF0A0C10)          // Deep Studio Obsidian Background
-val NegmCarbonSurface = Color(0xFF11151E)     // Broadcast Control Room Surface
-val NegmElevatedCharcoal = Color(0xFF181E2B)  // Editorial Desk Card
-val NegmSurfaceHighest = Color(0xFF222B3D)    // Elevated Desk Layer
-val NegmBorderDark = Color(0xFF273145)        // Crisp Hairline Rule
+// NEGM NEWS — 360° Ultra-Neon Broadcast Obsidian Palette
+val NegmObsidian = Color(0xFF05070D)          // Deep Space Obsidian Background
+val NegmCarbonSurface = Color(0xFF0B101E)     // Midnight Broadcast Glass Surface
+val NegmElevatedCharcoal = Color(0xFF11182C)  // Neon Editorial Desk Card
+val NegmSurfaceHighest = Color(0xFF1A243E)    // Elevated Glass Layer
+val NegmBorderDark = Color(0xFF233252)        // Crisp Electric Hairline Rule
 
 // Brand & Editorial Accents (Authoritative Broadcast Crimson, Navy & Brass)
-val NegmCrimson = Color(0xFFC8102E)           // Flagship Broadcast Crimson
-val NegmCrimsonDeep = Color(0xFF990B22)       // Deep Studio Red
-val NegmCrimsonSoft = Color(0x2AC8102E)
+val NegmCrimson = Color(0xFFFF1744)           // Electric Broadcast Crimson
+val NegmCrimsonDeep = Color(0xFFAD0B2C)       // Deep Studio Laser Red
+val NegmCrimsonSoft = Color(0x33FF1744)
 val NegmSapphire = Color(0xFF1E3A8A)          // Network Navy Blue
-val NegmCyanAccent = Color(0xFF4A90D9)        // Editorial Steel Blue (Refined Telemetry Accent)
-val NegmGoldAccent = Color(0xFFC6933A)        // Broadsheet Editorial Brass
-val NegmGold = Color(0xFFF5DFAC)
+val NegmCyanAccent = Color(0xFF00E5FF)        // Electric Cyber Cyan
+val NegmGoldAccent = Color(0xFFFFC400)        // Broadcast Hyper Gold
+val NegmGold = Color(0xFFFFE57F)
 val NegmFacebookBlue = Color(0xFF1877F2)
-val NegmLiveEmerald = Color(0xFF16A34A)
+val NegmLiveEmerald = Color(0xFF00E676)
 
 // Dark Text
 val NegmWhite = Color(0xFFF8FAFC)
-val NegmAshGray = Color(0xFFA3B1C6)
-val NegmMutedSlate = Color(0xFF6B788E)
+val NegmAshGray = Color(0xFFAEBCD3)
+val NegmMutedSlate = Color(0xFF6B7F9E)
 
 // NEGM NEWS — Warm Broadsheet Newsprint Light Palette
-val NegmLightBackground = Color(0xFFF6F4EF)   // Warm Newsprint Ivory
-val NegmLightSurface = Color(0xFFFFFFFF)      // Clean Editorial Sheet
-val NegmLightSurfaceVariant = Color(0xFFECE8DE) // Archival Secondary Tint
-val NegmLightBorder = Color(0xFFD6D0C4)       // Crisp Broadsheet Rule
-val NegmLightTextPrimary = Color(0xFF10141C)  // Deep Editorial Ink
-val NegmLightTextSecondary = Color(0xFF4B5565)
+val NegmLightBackground = Color(0xFFF4F6FA)   // Crisp Ice Editorial Sheet
+val NegmLightSurface = Color(0xFFFFFFFF)      // Clean Editorial Card
+val NegmLightSurfaceVariant = Color(0xFFE8EDF5) // Cool Archival Tint
+val NegmLightBorder = Color(0xFFCFD8E6)       // Crisp Editorial Rule
+val NegmLightTextPrimary = Color(0xFF0D1320)  // Deep Editorial Ink
+val NegmLightTextSecondary = Color(0xFF475569)
+
+// Neon Broadcast Lighting Accents (crisp newsroom edge glows)
+val NegmNeonCrimson = Color(0xFFFF1744)
+val NegmNeonCyan = Color(0xFF00E5FF)
+val NegmNeonGold = Color(0xFFFFD600)
+val NegmNeonEmerald = Color(0xFF00E676)
+val NegmNeonFacebook = Color(0xFF298DFF)
+val NegmNeonViolet = Color(0xFFB388FF)
+
+

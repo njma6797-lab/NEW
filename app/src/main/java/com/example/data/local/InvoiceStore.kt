@@ -83,6 +83,22 @@ class InvoiceStore(private val context: Context) {
         }
     }
 
+    suspend fun upsertInvoice(record: InvoiceRecord) {
+        context.negmInvoicesDataStore.edit { prefs ->
+            val current = decodeInvoicesJson(prefs[Keys.INVOICES_JSON].orEmpty())
+                .filterNot { it.id == record.id }
+                .toMutableList()
+            current.add(0, record)
+            prefs[Keys.INVOICES_JSON] = encodeInvoicesJson(current.sortedByDescending { it.createdEpochMs })
+        }
+    }
+
+    suspend fun replaceAllFromCloud(records: List<InvoiceRecord>) {
+        context.negmInvoicesDataStore.edit { prefs ->
+            prefs[Keys.INVOICES_JSON] = encodeInvoicesJson(records.sortedByDescending { it.createdEpochMs })
+        }
+    }
+
     companion object {
         fun encodeInvoicesJson(records: List<InvoiceRecord>): String {
             val arr = JSONArray()

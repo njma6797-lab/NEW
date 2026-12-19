@@ -146,7 +146,10 @@ class MainActivity : ComponentActivity() {
                 showSummariesInFeed = prefs.showSummariesInFeed,
                 appLanguage = prefs.appLanguage,
                 compactFeedMode = prefs.compactFeedMode,
-                showReadingTime = prefs.showReadingTime
+                showReadingTime = prefs.showReadingTime,
+                neonEffectsEnabled = prefs.neonEffectsEnabled,
+                neonAccentTheme = prefs.neonAccentTheme,
+                neonGlowLevel = prefs.neonGlowLevel
             ) {
                 NegmNewsAppRoot(
                     viewModel = viewModel,
@@ -252,10 +255,33 @@ fun NegmNewsAppRoot(
     val weatherState by viewModel.weatherState.collectAsStateWithLifecycle()
     val floatingBubbleState by viewModel.floatingBubbleState.collectAsStateWithLifecycle()
     val invoices by viewModel.invoices.collectAsStateWithLifecycle()
+    val isCloudSyncingInvoices by viewModel.isCloudSyncingInvoices.collectAsStateWithLifecycle()
+    val sponsorRequests by viewModel.sponsorRequests.collectAsStateWithLifecycle()
     val isSplittingVideo by viewModel.isSplittingVideo.collectAsStateWithLifecycle()
     val videoSplitProgress by viewModel.videoSplitProgress.collectAsStateWithLifecycle()
     val splitVideoClips by viewModel.splitVideoClips.collectAsStateWithLifecycle()
     val isOwnerStaff = session.canPublishAsOwner()
+
+    var isOnline by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(context) {
+        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        fun checkOnline(): Boolean {
+            if (cm == null) return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+        isOnline = checkOnline()
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { isOnline = true }
+            override fun onLost(network: android.net.Network) { isOnline = checkOnline() }
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                isOnline = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+    }
 
     val effectiveBreakingTicker = remember(breakingItems, publishedNews) {
         if (breakingItems.isNotEmpty()) {
@@ -496,6 +522,8 @@ fun NegmNewsAppRoot(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 Column {
+                    val isReadingView = currentRoute == NegmRoutes.NEWS_DETAIL
+                    val readingFontPercent = kotlin.math.round(preferences.fontScale.factor * 100f).toInt()
                     NegmTopAppBar(
                         pageTitle = pageTitle,
                         showBack = showBack,
@@ -510,7 +538,13 @@ fun NegmNewsAppRoot(
                             } else {
                                 navigateSingleTop(NegmRoutes.PROFILE)
                             }
-                        }
+                        },
+                        onDecreaseFontScale = if (isReadingView) ({ viewModel.stepFontScale(-1) }) else null,
+                        onIncreaseFontScale = if (isReadingView) ({ viewModel.stepFontScale(1) }) else null,
+                        canDecreaseFontScale = preferences.fontScale.ordinal > 0,
+                        canIncreaseFontScale = preferences.fontScale.ordinal < FontScaleOption.entries.lastIndex,
+                        fontScaleLabel = if (isReadingView) "${readingFontPercent}%" else null,
+                        onResetFontScale = if (isReadingView) ({ viewModel.setFontScale(FontScaleOption.MEDIUM) }) else null
                     )
                     BreakingNewsTicker(
                         items = effectiveBreakingTicker,
@@ -523,6 +557,13 @@ fun NegmNewsAppRoot(
                             }
                         }
                     )
+                    if (!isOnline) {
+                        com.example.ui.components.OfflineStatusBanner(
+                            cachedCount = publishedNews.size,
+                            lastSyncEpochMs = preferences.lastSyncEpochMs,
+                            onRetryClick = { viewModel.refreshNewsFeed(notifyOnDone = true) }
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -907,6 +948,18 @@ fun NegmNewsAppRoot(
                     onToggleConfirmExternalLinks = viewModel::setConfirmExternalLinks,
                     onSelectDefaultSpeechRate = viewModel::setDefaultSpeechRate,
                     onToggleWidgetShowClock = viewModel::setWidgetShowClock,
+                    onToggleQuietHours = viewModel::setQuietHoursEnabled,
+                    onChangeQuietHoursStart = viewModel::setQuietHoursStartHour,
+                    onChangeQuietHoursEnd = viewModel::setQuietHoursEndHour,
+                    onToggleBreakingDigest = viewModel::setBreakingDigestEnabled,
+                    onToggleNeonEffects = viewModel::setNeonEffectsEnabled,
+                    onToggleAutoRefreshOnOpen = viewModel::setAutoRefreshOnOpen,
+                    pendingSponsorRequestsCount = sponsorRequests.count { it.status == "pending" },
+                    onSelectNeonAccentTheme = viewModel::setNeonAccentTheme,
+                    onSelectNeonGlowLevel = viewModel::setNeonGlowLevel,
+                    onToggleHapticFeedback = viewModel::setHapticFeedbackEnabled,
+                    onToggleTopicSubscription = viewModel::toggleTopicSubscription,
+                    onResyncFcmTopics = { viewModel.resyncFcmTopics(silent = false) },
                     onResetDefaults = viewModel::resetUserPreferences
                 )
             }
@@ -927,7 +980,12 @@ fun NegmNewsAppRoot(
                     onFeedback = viewModel::postStatusMessage,
                     autoPlayCommercialBanner = preferences.autoPlayCommercialBanner,
                     onNavigateToCommercialChannel = openCommercialProfile,
-                    onNavigateToStudioTools = { navigateSingleTop(NegmRoutes.STUDIO_TOOLS) }
+                    onNavigateToStudioTools = { navigateSingleTop(NegmRoutes.STUDIO_TOOLS) },
+                    onToggleNeonEffects = viewModel::setNeonEffectsEnabled,
+                    onToggleNotifications = viewModel::setNotificationsEnabled,
+                    onToggleDarkTheme = viewModel::setDarkTheme,
+                    onNavigateToBreaking = { navigateSingleTop(NegmRoutes.BREAKING) },
+                    onNavigateToLive = { navigateBottomTab(NegmRoutes.LIVE) }
                 )
             }
 
@@ -935,6 +993,12 @@ fun NegmNewsAppRoot(
                 CommercialProfileScreen(
                     publishedNews = publishedNews,
                     autoPlayBanner = preferences.autoPlayCommercialBanner,
+                    bannerVideoUrl = publicSettings.commercialBannerVideoUrl,
+                    isOwner = session?.isPrimaryOwner == true || isOwnerStaff,
+                    sponsorRequests = sponsorRequests,
+                    onSubmitSponsorRequest = viewModel::submitSponsorRequest,
+                    onUpdateSponsorStatus = viewModel::updateSponsorRequestStatus,
+                    onUpdateBannerVideoUrl = viewModel::updateCommercialBannerVideoUrl,
                     onOpenArticle = openArticle,
                     onShareChannel = {
                         ShareHelper.shareSiteWithBrandPoster(context, strings.isEnglish, scope)
@@ -947,10 +1011,15 @@ fun NegmNewsAppRoot(
             composable(NegmRoutes.STUDIO_TOOLS) {
                 StudioToolsScreen(
                     invoices = invoices,
+                    isCloudSyncingInvoices = isCloudSyncingInvoices,
+                    isOwnerCloudSynced = session?.isPrimaryOwner == true,
                     isSplittingVideo = isSplittingVideo,
                     videoSplitProgress = videoSplitProgress,
                     splitVideoClips = splitVideoClips,
                     onPickAndSplitVideo = { uri -> viewModel.splitVideoInto15SecClips(context, uri) },
+                    onPickAndSplitVideoOverlay = { uri, overlay, headline ->
+                        viewModel.splitVideoInto15SecClips(context, uri, overlay, headline)
+                    },
                     onClearSplitClips = viewModel::clearSplitClips,
                     onAddInvoice = viewModel::addInvoice,
                     onToggleInvoicePaid = viewModel::toggleInvoicePaid,
