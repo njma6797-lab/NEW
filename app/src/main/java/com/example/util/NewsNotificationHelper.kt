@@ -60,6 +60,14 @@ object NewsNotificationHelper {
         }
     }
 
+    fun isSystemNotificationsEnabled(context: Context): Boolean {
+        val granted = hasNotificationPermission(context)
+        if (!granted) return false
+        return runCatching {
+            androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }.getOrDefault(true)
+    }
+
     fun resolveLatestChannelId(soundEnabled: Boolean, vibrationEnabled: Boolean): String = when {
         soundEnabled && vibrationEnabled -> CHANNEL_ID_LATEST_15MIN
         !soundEnabled && vibrationEnabled -> CHANNEL_ID_LATEST_VIBRATE_ONLY

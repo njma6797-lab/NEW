@@ -89,6 +89,7 @@ import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AdminNewsEditorScreen
 import com.example.ui.screens.ArticleFeedListScreen
 import com.example.ui.screens.BookmarksScreen
+import com.example.ui.screens.BreakingReelsScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.CommercialProfileScreen
 import com.example.ui.screens.ContactScreen
@@ -257,6 +258,8 @@ fun NegmNewsAppRoot(
     val invoices by viewModel.invoices.collectAsStateWithLifecycle()
     val isCloudSyncingInvoices by viewModel.isCloudSyncingInvoices.collectAsStateWithLifecycle()
     val sponsorRequests by viewModel.sponsorRequests.collectAsStateWithLifecycle()
+    val managedFacebookPages by viewModel.managedFacebookPages.collectAsStateWithLifecycle()
+    val isFetchingFbPages by viewModel.isFetchingFbPages.collectAsStateWithLifecycle()
     val isSplittingVideo by viewModel.isSplittingVideo.collectAsStateWithLifecycle()
     val videoSplitProgress by viewModel.videoSplitProgress.collectAsStateWithLifecycle()
     val splitVideoClips by viewModel.splitVideoClips.collectAsStateWithLifecycle()
@@ -607,6 +610,8 @@ fun NegmNewsAppRoot(
                         onCopyArticleLink = copyArticleLink,
                         onWhatsAppShare = shareArticleWhatsApp,
                         onOpenOwnerProfile = openCommercialProfile,
+                        favoriteCategoryIds = preferences.favoriteCategories,
+                        onOpenReels = { navigateSingleTop(NegmRoutes.REELS) },
                         appSettings = publicSettings,
                         currentVersionCode = BuildConfig.VERSION_CODE,
                         dismissedUpdateVersionCode = preferences.dismissedUpdateVersionCode,
@@ -618,6 +623,22 @@ fun NegmNewsAppRoot(
                         onDismissUpdateBanner = viewModel::dismissUpdateBanner
                     )
                 }
+
+            composable(NegmRoutes.REELS) {
+                BreakingReelsScreen(
+                    articles = publishedNews,
+                    favoriteCategoryIds = preferences.favoriteCategories,
+                    bookmarkedIds = bookmarkedIds,
+                    isOwnerStaff = isOwnerStaff,
+                    onBack = { navController.popBackStack() },
+                    onOpenArticle = openArticle,
+                    onToggleBookmark = { viewModel.toggleBookmark(it) },
+                    onWhatsAppShare = shareArticleWhatsApp,
+                    onShareArticle = shareArticle,
+                    onCopyLink = copyArticleLink,
+                    onOpenFacebookStudio = openFacebookPostStudio
+                )
+            }
 
             composable(NegmRoutes.LIVE) {
                 LiveStreamsScreen(
@@ -985,7 +1006,8 @@ fun NegmNewsAppRoot(
                     onToggleNotifications = viewModel::setNotificationsEnabled,
                     onToggleDarkTheme = viewModel::setDarkTheme,
                     onNavigateToBreaking = { navigateSingleTop(NegmRoutes.BREAKING) },
-                    onNavigateToLive = { navigateBottomTab(NegmRoutes.LIVE) }
+                    onNavigateToLive = { navigateBottomTab(NegmRoutes.LIVE) },
+                    onNavigateToReels = { navigateSingleTop(NegmRoutes.REELS) }
                 )
             }
 
@@ -1066,7 +1088,17 @@ fun NegmNewsAppRoot(
                     onPublishAppUpdate = viewModel::publishAppUpdateRelease,
                     onUpdateOwnerLiveBroadcast = viewModel::updateOwnerLiveBroadcast,
                     upgradeRequests = adminUpgradeRequests,
-                    onReviewUpgradeRequest = viewModel::reviewUpgradeRequest
+                    onReviewUpgradeRequest = viewModel::reviewUpgradeRequest,
+                    preferences = preferences,
+                    managedFacebookPages = managedFacebookPages,
+                    isFetchingFbPages = isFetchingFbPages,
+                    onToggleFbAutoPublish = viewModel::setFbAutoPublishEnabled,
+                    onSaveFbAutoPublishTarget = viewModel::saveFbAutoPublishTarget,
+                    onSelectFbAutoPublishInterval = viewModel::setFbAutoPublishIntervalMinutes,
+                    onFetchManagedFbPages = viewModel::fetchManagedFacebookPages,
+                    onSelectManagedFbPage = viewModel::selectManagedFacebookPage,
+                    onPublishNextFbAutoPostNow = viewModel::publishNextFacebookAutoPostNow,
+                    onResetFbAutoPublishQueue = viewModel::resetFbAutoPublishQueue
                 )
             }
 

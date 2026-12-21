@@ -3169,6 +3169,9 @@ fun FacebookPostStudioDialog(
                             PosterStylePreset.ROYAL_EMERALD -> NegmLiveEmerald
                             PosterStylePreset.MASTHEAD_3D -> Color(0xFFF43F5E)
                             PosterStylePreset.URGENT_GOLD -> Color(0xFFF59E0B)
+                            PosterStylePreset.CYBER_NEON_PULSE -> NegmNeonCyan
+                            PosterStylePreset.BREAKING_LASER_RED -> NegmNeonCrimson
+                            PosterStylePreset.MIDNIGHT_GOLD_LIVE -> NegmNeonGold
                         }
                         Surface(
                             color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
@@ -3186,6 +3189,84 @@ fun FacebookPostStudioDialog(
                                 color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
+                        }
+                    }
+                }
+
+                // One-Tap Neon Social Card Templates for Facebook
+                Surface(
+                    color = Color(0xFF0A1022),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, NegmNeonCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("studio_quick_neon_bar")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "⚡ One-Tap Neon Facebook Cards" else "⚡ قوالب نيون بضغطة واحدة لفيسبوك",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = NegmNeonCyan
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                Triple(
+                                    PosterStylePreset.CYBER_NEON_PULSE,
+                                    if (strings.isEnglish) "Cyber" else "سايبر",
+                                    NegmNeonCyan to "studio_one_tap_cyber"
+                                ),
+                                Triple(
+                                    PosterStylePreset.BREAKING_LASER_RED,
+                                    if (strings.isEnglish) "Laser Red" else "ليزر عاجل",
+                                    NegmNeonCrimson to "studio_one_tap_laser"
+                                ),
+                                Triple(
+                                    PosterStylePreset.MIDNIGHT_GOLD_LIVE,
+                                    if (strings.isEnglish) "Gold Live" else "ذهبي ليلي",
+                                    NegmNeonGold to "studio_one_tap_gold"
+                                )
+                            ).forEach { (preset, lbl, colorAndTag) ->
+                                val (clr, tag) = colorAndTag
+                                val isActive = state.stylePreset == preset && state.aspectMode == PosterAspectMode.FACEBOOK_SQUARE
+                                Surface(
+                                    color = if (isActive) clr else clr.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, clr),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            onMediaModeChange(StudioMediaMode.HD_POSTER)
+                                            onUpdateOptions(
+                                                PosterAspectMode.FACEBOOK_SQUARE,
+                                                preset,
+                                                PublishPlatform.FACEBOOK
+                                            )
+                                        }
+                                        .testTag(tag)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = lbl,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (isActive) Color(0xFF05070D) else clr,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

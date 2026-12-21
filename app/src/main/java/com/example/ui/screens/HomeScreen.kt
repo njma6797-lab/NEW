@@ -36,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -78,6 +79,7 @@ import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
+import com.example.ui.theme.editorialCategoryAccent
 import com.example.ui.theme.LocalNeonAccentColor
 import com.example.ui.theme.LocalNeonEffectsEnabled
 import com.example.ui.theme.NegmCrimson
@@ -122,7 +124,9 @@ fun HomeScreen(
     onFacebookPost: (NewsArticle) -> Unit = {},
     onCopyArticleLink: (NewsArticle) -> Unit = {},
     onWhatsAppShare: (NewsArticle) -> Unit = {},
-    onOpenOwnerProfile: () -> Unit = {}
+    onOpenOwnerProfile: () -> Unit = {},
+    favoriteCategoryIds: Set<String> = emptySet(),
+    onOpenReels: () -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
@@ -131,9 +135,23 @@ fun HomeScreen(
     var selectedCategoryId by remember { mutableStateOf("all") }
     var weatherMenuExpanded by remember { mutableStateOf(false) }
 
-    val filteredFeed = remember(publishedNews, selectedCategoryId) {
+    val filteredFeed = remember(publishedNews, selectedCategoryId, favoriteCategoryIds) {
         when (selectedCategoryId) {
             "all" -> publishedNews
+            "for_you" -> if (favoriteCategoryIds.isNotEmpty()) {
+                publishedNews.sortedByDescending {
+                    (if (it.categoryId in favoriteCategoryIds) 1_000_000L else 0L) +
+                        (if (it.breaking || it.categoryId == "breaking") 250_000L else 0L) +
+                        (if (it.pinned) 100_000L else 0L) +
+                        ((it.publishedAt?.toDate()?.time ?: it.createdAt?.toDate()?.time ?: 0L) / 10_000L)
+                }
+            } else {
+                publishedNews.sortedByDescending {
+                    (if (it.breaking || it.categoryId == "breaking") 250_000L else 0L) +
+                        (if (it.pinned) 100_000L else 0L) +
+                        ((it.publishedAt?.toDate()?.time ?: it.createdAt?.toDate()?.time ?: 0L) / 10_000L)
+                }
+            }
             "breaking" -> publishedNews.filter { it.breaking || it.categoryId == "breaking" }
             else -> publishedNews.filter { it.categoryId == selectedCategoryId }
         }
@@ -235,18 +253,40 @@ fun HomeScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Surface(
-                                        color = NegmNeonGold.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(999.dp),
-                                        border = BorderStroke(0.9.dp, NegmNeonGold.copy(alpha = 0.72f))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
-                                            text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = NegmNeonGold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
+                                        Surface(
+                                            color = NegmNeonCyan.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(1.dp, NegmNeonCyan.copy(alpha = 0.8f)),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable(onClick = onOpenReels)
+                                                .testTag("home_open_reels_btn")
+                                        ) {
+                                            Text(
+                                                text = if (strings.isEnglish) "REELS ⚡" else "ريلز ⚡",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = NegmNeonCyan,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            color = NegmNeonGold.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(0.9.dp, NegmNeonGold.copy(alpha = 0.72f))
+                                        ) {
+                                            Text(
+                                                text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = NegmNeonGold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
                                 }
 
@@ -378,6 +418,36 @@ fun HomeScreen(
                                 )
                             }
                         }
+                        item(key = "cat_for_you") {
+                            val isSelected = selectedCategoryId == "for_you"
+                            Surface(
+                                color = if (isSelected) NegmNeonCyan else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(999.dp),
+                                shadowElevation = if (isSelected && neonOn) 8.dp else 0.dp,
+                                border = BorderStroke(
+                                    if (isSelected) 1.3.dp else 1.dp,
+                                    if (isSelected) NegmWhite.copy(alpha = 0.75f) else NegmNeonCyan.copy(alpha = 0.65f)
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        selectedCategoryId = if (isSelected) "all" else "for_you"
+                                    }
+                                    .testTag("home_cat_chip_for_you")
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) {
+                                        if (favoriteCategoryIds.isNotEmpty()) "★ For You (${favoriteCategoryIds.size})" else "★ For You"
+                                    } else {
+                                        if (favoriteCategoryIds.isNotEmpty()) "★ لك (${favoriteCategoryIds.size})" else "★ لك خصيصاً"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isSelected) Color(0xFF05070D) else NegmNeonCyan,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
                         items(categories, key = { it.id }) { cat ->
                             val isSelected = selectedCategoryId == cat.id
                             Surface(
@@ -404,6 +474,55 @@ fun HomeScreen(
                                     color = if (isSelected) NegmWhite else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Personalized "For You" setup prompt when no favorites picked yet
+                if (selectedCategoryId == "for_you" && favoriteCategoryIds.isEmpty()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.2.dp, NegmNeonCyan.copy(alpha = 0.7f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (strings.isEnglish) "Personalize Your Feed" else "خصّص موجز «لك» حسب اهتماماتك",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = if (strings.isEnglish) "Pick favorite sections in Settings to rank your stories first." else "اختر أقسامك المفضلة من الإعدادات لتظهر أخبارها أولاً.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    color = NegmNeonCyan,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { onNavigate(NegmRoutes.SETTINGS) }
+                                        .testTag("for_you_pick_favorites_btn")
+                                ) {
+                                    Text(
+                                        text = if (strings.isEnglish) "Pick" else "اختر",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF05070D),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -798,7 +917,7 @@ fun HomeScreen(
                         }
                     }
 
-                    // 9. NINTH: Curated Editorial Category Spotlights
+                    // 9. NINTH: Major-Newsroom Editorial Desk Blocks (Youm7 / BBC / Reuters rhythm)
                     val editorialCategoryIds = listOf(
                         "politics", "world", "economy", "local",
                         "tech", "sports", "art", "accidents", "variety"
@@ -809,21 +928,14 @@ fun HomeScreen(
                         val catArticles = publishedNews.filter { it.categoryId == catId }.take(5)
                         if (catArticles.isNotEmpty()) {
                             item(key = "sec_$catId") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    SectionHeaderRow(
-                                        title = catName,
-                                        badge = "${catArticles.size}",
-                                        onMoreClick = { onNavigate(NegmRoutes.categoryDetail(catId)) }
-                                    )
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        items(catArticles, key = { "cat_${catId}_${it.id}" }) { article ->
-                                            NewsHorizontalCard(
-                                                article = article,
-                                                onClick = { onOpenArticle(article) }
-                                            )
-                                        }
-                                    }
-                                }
+                                EditorialSectionSpotlightBlock(
+                                    categoryId = catId,
+                                    categoryName = catName,
+                                    articles = catArticles,
+                                    lang = lang,
+                                    onMoreClick = { onNavigate(NegmRoutes.categoryDetail(catId)) },
+                                    onOpenArticle = onOpenArticle
+                                )
                             }
                         }
                     }
@@ -905,7 +1017,9 @@ private fun RankedEditorialDigestCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${article.sourceName} • ${DateFormatters.formatRelative(article.effectivePublishedMs(), lang)}",
+                    text = "${article.sourceName} • ${DateFormatters.formatRelative(article.effectivePublishedMs(), lang)} • ${
+                        if (lang == AppLanguage.EN) "${article.estimatedReadingMinutes()} min" else "${article.estimatedReadingMinutes()} د"
+                    }",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -923,3 +1037,234 @@ private fun RankedEditorialDigestCard(
         }
     }
 }
+
+/**
+ * Major-newsroom desk block inspired by Youm7 / BBC / Reuters:
+ * colored top section rule + featured lead story + compact numbered brief headlines.
+ */
+@Composable
+private fun EditorialSectionSpotlightBlock(
+    categoryId: String,
+    categoryName: String,
+    articles: List<NewsArticle>,
+    lang: AppLanguage,
+    onMoreClick: () -> Unit,
+    onOpenArticle: (NewsArticle) -> Unit
+) {
+    val accent = editorialCategoryAccent(categoryId)
+    val lead = articles.first()
+    val briefs = articles.drop(1)
+    val isEn = lang == AppLanguage.EN
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("editorial_desk_$categoryId")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Bold colored top desk rule (classic Youm7 / BBC section marker)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.5.dp)
+                    .background(accent)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Header row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 4.dp, height = 20.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(accent)
+                        )
+                        Text(
+                            text = categoryName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = AmiriFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = accent.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "${articles.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onMoreClick)
+                    ) {
+                        Text(
+                            text = if (isEn) "More ›" else "المزيد ‹",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                // Lead featured photo story
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenArticle(lead) }
+                        .padding(bottom = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(178.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    ) {
+                        NegmNewsImage(
+                            imageUrl = lead.imageUrl,
+                            contentDescription = lead.title,
+                            modifier = Modifier.fillMaxSize(),
+                            showWatermarkChip = false
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color(0xBB05070D))
+                                    )
+                                )
+                        )
+                        Surface(
+                            color = accent,
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = if (lead.breaking) (if (isEn) "BREAKING" else "عاجل") else categoryName,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NegmWhite,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Text(
+                            text = "${DateFormatters.formatRelative(lead.effectivePublishedMs(), lang)} • ${
+                                if (isEn) "${lead.estimatedReadingMinutes()} min read" else "${lead.estimatedReadingMinutes()} د قراءة"
+                            }",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NegmWhite.copy(alpha = 0.92f),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                    Text(
+                        text = lead.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = AmiriFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (lead.summary.isNotBlank()) {
+                        Text(
+                            text = lead.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Compact stacked newsroom brief rows
+                if (briefs.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+                    briefs.forEachIndexed { idx, brief ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onOpenArticle(brief) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "0${idx + 1}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accent.copy(alpha = 0.85f)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = brief.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${brief.sourceName} • ${DateFormatters.formatRelative(brief.effectivePublishedMs(), lang)} • ${
+                                        if (isEn) "${brief.estimatedReadingMinutes()}m" else "${brief.estimatedReadingMinutes()} د"
+                                    }",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            NegmNewsImage(
+                                imageUrl = brief.imageUrl,
+                                contentDescription = brief.title,
+                                showWatermarkChip = false,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                            )
+                        }
+                        if (idx < briefs.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

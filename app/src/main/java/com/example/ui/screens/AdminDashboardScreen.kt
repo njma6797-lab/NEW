@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -87,11 +88,14 @@ import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.NegmUserAvatar
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.theme.NegmCrimson
+import com.example.data.local.UserPreferences
+import com.example.ui.components.FacebookAutoPublishControlCard
 import com.example.ui.theme.NegmFacebookBlue
 import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
+import com.example.worker.ManagedFacebookPage
 
 @Composable
 fun AdminDashboardScreen(
@@ -130,7 +134,17 @@ fun AdminDashboardScreen(
     onPublishAppUpdate: (Int, String, String, String) -> Unit = { _, _, _, _ -> },
     onUpdateOwnerLiveBroadcast: (Boolean, String, String) -> Unit = { _, _, _ -> },
     upgradeRequests: List<UpgradeRequest> = emptyList(),
-    onReviewUpgradeRequest: (UpgradeRequest, Boolean, String) -> Unit = { _, _, _ -> }
+    onReviewUpgradeRequest: (UpgradeRequest, Boolean, String) -> Unit = { _, _, _ -> },
+    preferences: UserPreferences = UserPreferences(),
+    managedFacebookPages: List<ManagedFacebookPage> = emptyList(),
+    isFetchingFbPages: Boolean = false,
+    onToggleFbAutoPublish: (Boolean) -> Unit = {},
+    onSaveFbAutoPublishTarget: (String, String, String) -> Unit = { _, _, _ -> },
+    onSelectFbAutoPublishInterval: (Int) -> Unit = {},
+    onFetchManagedFbPages: (String) -> Unit = {},
+    onSelectManagedFbPage: (ManagedFacebookPage) -> Unit = {},
+    onPublishNextFbAutoPostNow: () -> Unit = {},
+    onResetFbAutoPublishQueue: () -> Unit = {}
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -157,7 +171,8 @@ fun AdminDashboardScreen(
         "الإشعارات",
         "التعليقات (${allComments.size})",
         "الرسائل (${contactMessages.size})",
-        "الإعدادات"
+        "الإعدادات",
+        if (preferences.fbAutoPublishEnabled) "نشر فيسبوك • نشط" else "نشر فيسبوك (15 د)"
     )
     var selectedTab by remember { mutableIntStateOf(0) }
     var commentStatusFilter by remember { mutableStateOf("all") }
@@ -240,6 +255,80 @@ fun AdminDashboardScreen(
             // Quick 1-Tap Breaking Dispatch Studio
             item {
                 QuickBreakingStudioCard(onPublish = onQuickPublishBreaking)
+            }
+
+            // Prominent Facebook 15-Minute Auto-Publish Quick Access Banner
+            item {
+                val fbConfigured = preferences.fbAutoPublishPageId.isNotBlank() && preferences.fbAutoPublishPageToken.isNotBlank()
+                val fbActive = preferences.fbAutoPublishEnabled && fbConfigured
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (fbActive) NegmLiveEmerald.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface
+                    ),
+                    border = BorderStroke(
+                        1.1.dp,
+                        if (fbActive) NegmLiveEmerald.copy(alpha = 0.72f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_fb_auto_status_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = null,
+                                tint = if (fbActive) NegmLiveEmerald else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "النشر التلقائي على فيسبوك • كل ${preferences.fbAutoPublishIntervalMinutes} د",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (fbActive) {
+                                        "نشط • ${preferences.fbAutoPublishPageName.ifBlank { "NEGM NEWS" }} • النشرة القادمة #${preferences.fbAutoPublishEditionNumber.toString().padStart(3, '0')}"
+                                    } else if (fbConfigured) {
+                                        "الصفحة جاهزة — اضغط للتفعيل أو النشر الفوري"
+                                    } else {
+                                        "أضف Access Token واختر صفحتك لتفعيل الأخبار المرقّمة"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { selectedTab = 8 },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("admin_open_fb_auto_tab_btn")
+                        ) {
+                            Text(
+                                text = if (fbActive) "إدارة" else "إعداد",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             // Cloud RSS Wire Sync & CSV Export Actions
@@ -548,12 +637,45 @@ fun AdminDashboardScreen(
 
                 7 -> {
                     item {
+                        FacebookAutoPublishControlCard(
+                            preferences = preferences,
+                            sampleArticle = allNews.firstOrNull { it.status == ArticleStatus.PUBLISHED.wireValue } ?: allNews.firstOrNull(),
+                            managedPages = managedFacebookPages,
+                            isFetchingPages = isFetchingFbPages,
+                            onToggleEnabled = onToggleFbAutoPublish,
+                            onSaveTarget = onSaveFbAutoPublishTarget,
+                            onSelectIntervalMinutes = onSelectFbAutoPublishInterval,
+                            onFetchPages = onFetchManagedFbPages,
+                            onSelectManagedPage = onSelectManagedFbPage,
+                            onPublishNextNow = onPublishNextFbAutoPostNow,
+                            onResetQueue = onResetFbAutoPublishQueue
+                        )
+                    }
+                    item {
                         PlatformSettingsAdminSection(
                             appSettings = appSettings,
                             allNews = allNews,
                             onSaveSettings = onSaveAppSettings,
                             onPublishAppUpdate = onPublishAppUpdate,
                             onUpdateOwnerLiveBroadcast = onUpdateOwnerLiveBroadcast
+                        )
+                    }
+                }
+
+                8 -> {
+                    item {
+                        FacebookAutoPublishControlCard(
+                            preferences = preferences,
+                            sampleArticle = allNews.firstOrNull { it.status == ArticleStatus.PUBLISHED.wireValue } ?: allNews.firstOrNull(),
+                            managedPages = managedFacebookPages,
+                            isFetchingPages = isFetchingFbPages,
+                            onToggleEnabled = onToggleFbAutoPublish,
+                            onSaveTarget = onSaveFbAutoPublishTarget,
+                            onSelectIntervalMinutes = onSelectFbAutoPublishInterval,
+                            onFetchPages = onFetchManagedFbPages,
+                            onSelectManagedPage = onSelectManagedFbPage,
+                            onPublishNextNow = onPublishNextFbAutoPostNow,
+                            onResetQueue = onResetFbAutoPublishQueue
                         )
                     }
                 }

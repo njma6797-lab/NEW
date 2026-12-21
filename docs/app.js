@@ -1236,6 +1236,8 @@ function renderFeed() {
           <span>•</span>
           <span>${formatTimeAgo(hero.publishedMs)}</span>
           <span>•</span>
+          <span>${estimateReadMinutes(hero)} ${state.lang === "en" ? "min read" : "د قراءة"}</span>
+          <span>•</span>
           <span>✓ ${escapeHtml(hero.authorName || VERIFIED_JOURNALIST)}</span>
         </div>
       </div>
@@ -1245,17 +1247,19 @@ function renderFeed() {
   trendingBox.innerHTML = trending
     .map(
       (t, i) => `
-      <a class="trending-item" style="--item-idx:${i}" href="${escapeHtml(buildArticleUrl(t.id))}" data-open-id="${escapeHtml(t.id)}">
+      <a class="trending-item" style="--item-idx:${i};--desk-accent:${getDeskAccentColor(t.categoryId)}" href="${escapeHtml(buildArticleUrl(t.id))}" data-open-id="${escapeHtml(t.id)}">
         <div class="trending-num">0${i + 1}</div>
         <div>
           <h4>${escapeHtml(t.title)}</h4>
-          <span>${escapeHtml(getCategoryLabel(t.categoryId, t.categoryName))} • ${formatTimeAgo(t.publishedMs)}</span>
+          <span>${escapeHtml(getCategoryLabel(t.categoryId, t.categoryName))} • ${formatTimeAgo(t.publishedMs)} • ${estimateReadMinutes(t)}${state.lang === "en" ? "m" : " د"}</span>
         </div>
       </a>`
     )
     .join("");
 
   grid.innerHTML = gridItems.map((art) => renderArticleCardHtml(art)).join("");
+  updateEditorialDateline(items.length);
+  renderEditorialDesks(items);
 }
 
 function renderArticleCardHtml(art) {
@@ -1276,7 +1280,7 @@ function renderArticleCardHtml(art) {
        </div>`;
 
   return `
-    <article class="news-card${isUrgentGridItem ? " is-breaking" : ""}">
+    <article class="news-card${isUrgentGridItem ? " is-breaking" : ""}" style="--desk-accent:${getDeskAccentColor(art.categoryId)}">
       <a class="card-media" href="${escapeHtml(articleHref)}" data-open-id="${escapeHtml(art.id)}">
         ${mediaHtml}
         <img class="img-watermark-badge" src="./assets/logo.png" alt="NEGM NEWS" />
@@ -1287,7 +1291,7 @@ function renderArticleCardHtml(art) {
             ${isUrgentGridItem ? `<span class="breaking-pill sm urgent-glow"><span class="pulse-dot white"></span><span>${state.lang === "en" ? "BREAKING" : "عاجل"}</span></span>` : ""}
             <a class="cat-badge" href="${escapeHtml(buildCategoryUrl(art.categoryId))}" data-cat="${escapeHtml(art.categoryId)}">${escapeHtml(getCategoryLabel(art.categoryId, art.categoryName))}</a>
           </div>
-          <span class="card-time">${formatTimeAgo(art.publishedMs)}</span>
+          <span class="card-time">${formatTimeAgo(art.publishedMs)} • ${estimateReadMinutes(art)}${state.lang === "en" ? "m" : " د"}</span>
         </div>
         <a class="card-title-link" href="${escapeHtml(articleHref)}" data-open-id="${escapeHtml(art.id)}">
           <h3 class="card-title">${escapeHtml(art.title)}</h3>
@@ -5496,4 +5500,392 @@ if (!redirectedToApp) {
     }, 550);
   }
 }
+
+// --- MAJOR-NEWSROOM EDITORIAL HELPERS (Youm7 / BBC / Reuters rhythm) ---
+function estimateReadMinutes(art) {
+  const txt = `${art?.title || ""} ${art?.summary || ""} ${art?.content || ""}`.trim();
+  if (!txt) return 1;
+  const words = txt.split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.min(15, Math.ceil(words / 170)));
+}
+
+function getDeskAccentColor(categoryId) {
+  const key = String(categoryId || "").toLowerCase();
+  const map = {
+    breaking: "#ff1744",
+    politics: "#2563eb",
+    world: "#0ea5e9",
+    economy: "#00c853",
+    local: "#f59e0b",
+    tech: "#a855f7",
+    sports: "#10b981",
+    art: "#f43f5e",
+    accidents: "#dc2626",
+    variety: "#f97316"
+  };
+  return map[key] || "#ff1744";
+}
+
+function updateEditorialDateline(storyCount) {
+  const dateEl = $("editorialLiveDate");
+  const countEl = $("editorialStoryCount");
+  const clockEl = $("editorialCairoClock");
+  const locale = state.lang === "en" ? "en-GB" : "ar-EG";
+  const now = new Date();
+  if (dateEl) {
+    try {
+      dateEl.textContent = now.toLocaleDateString(locale, {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+      });
+    } catch (_) {}
+  }
+  if (countEl && typeof storyCount === "number") {
+    countEl.textContent = state.lang === "en" ? `${storyCount} live stories` : `${storyCount} خبر متاح الآن`;
+  }
+  if (clockEl) {
+    try {
+      clockEl.textContent = now.toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Africa/Cairo"
+      }) + (state.lang === "en" ? " Cairo" : " بتوقيت القاهرة");
+    } catch (_) {}
+  }
+}
+
+function renderEditorialDesks(allItems) {
+  const wrap = $("editorialSectionsWrap");
+  if (!wrap) return;
+  if (state.activeCategory !== "all" || (state.searchQuery && state.searchQuery.trim())) {
+    wrap.innerHTML = "";
+    return;
+  }
+  const deskOrder = ["politics", "world", "economy", "local", "sports", "tech", "art", "variety"];
+  const blocks = [];
+  for (const catId of deskOrder) {
+    const bucket = allItems.filter((a) => String(a.categoryId || "").toLowerCase() === catId).slice(0, 5);
+    if (bucket.length < 2) continue;
+    const accent = getDeskAccentColor(catId);
+    const label = getCategoryLabel(catId, bucket[0].categoryName);
+    const lead = bucket[0];
+    const briefs = bucket.slice(1);
+    const moreLabel = state.lang === "en" ? "More ›" : "المزيد ‹";
+    const leadImg = lead.imageUrl || "./assets/studio.jpg";
+    blocks.push(`
+      <section class="editorial-desk-card" style="--desk-accent:${accent}">
+        <div class="editorial-desk-top-rule"></div>
+        <div class="editorial-desk-head">
+          <h3><span class="desk-bar"></span>${escapeHtml(label)}</h3>
+          <a class="desk-more-link" href="${escapeHtml(buildCategoryUrl(catId))}" data-cat="${escapeHtml(catId)}">${moreLabel}</a>
+        </div>
+        <a class="editorial-desk-lead" href="${escapeHtml(buildArticleUrl(lead.id))}" data-open-id="${escapeHtml(lead.id)}">
+          <div class="desk-lead-media">
+            <img loading="lazy" src="${escapeHtml(leadImg)}" alt="${escapeHtml(lead.title)}" onerror="this.src='./assets/studio.jpg'" />
+            <div class="desk-lead-scrim"></div>
+            <span class="desk-lead-badge">${lead.breaking ? (state.lang === "en" ? "BREAKING" : "عاجل") : escapeHtml(label)}</span>
+          </div>
+          <h4>${escapeHtml(lead.title)}</h4>
+          <div class="desk-lead-meta">
+            <span>${escapeHtml(lead.sourceName || "نجم نيوز")}</span>
+            <span>•</span>
+            <span>${formatTimeAgo(lead.publishedMs)}</span>
+            <span>•</span>
+            <span>${estimateReadMinutes(lead)} ${state.lang === "en" ? "min" : "د قراءة"}</span>
+          </div>
+        </a>
+        <div class="editorial-desk-briefs">
+          ${briefs
+            .map(
+              (b, idx) => `
+              <a class="editorial-brief-row" href="${escapeHtml(buildArticleUrl(b.id))}" data-open-id="${escapeHtml(b.id)}">
+                <span class="brief-num">0${idx + 1}</span>
+                <div class="brief-copy">
+                  <strong>${escapeHtml(b.title)}</strong>
+                  <small>${escapeHtml(b.sourceName || "نجم نيوز")} • ${formatTimeAgo(b.publishedMs)} • ${estimateReadMinutes(b)}${state.lang === "en" ? "m" : " د"}</small>
+                </div>
+                ${b.imageUrl ? `<img loading="lazy" class="brief-thumb" src="${escapeHtml(b.imageUrl)}" alt="" onerror="this.style.display='none'" />` : ""}
+              </a>`
+            )
+            .join("")}
+        </div>
+      </section>
+    `);
+  }
+  wrap.innerHTML = blocks.join("");
+}
+
+setInterval(() => updateEditorialDateline(), 30 * 1000);
+
+// --- WEB OWNER FACEBOOK 15-MINUTE NUMBERED AUTO-PUBLISHER (Meta Graph API v21.0) ---
+const FB_AUTO_STORAGE_KEY = "negm_fb_auto_publish_v1";
+const FB_GRAPH_BASE = "https://graph.facebook.com/v21.0";
+let fbAutoTimerHandle = null;
+
+function loadFbAutoCfg() {
+  try {
+    const raw = localStorage.getItem(FB_AUTO_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      enabled: Boolean(parsed.enabled),
+      intervalMin: [15, 30, 60, 120].includes(Number(parsed.intervalMin)) ? Number(parsed.intervalMin) : 15,
+      pageId: String(parsed.pageId || ""),
+      pageName: String(parsed.pageName || "NEGM NEWS"),
+      token: String(parsed.token || ""),
+      edition: Math.max(1, Number(parsed.edition) || 1),
+      publishedIds: Array.isArray(parsed.publishedIds) ? parsed.publishedIds : [],
+      lastStatus: String(parsed.lastStatus || "")
+    };
+  } catch (_) {
+    return { enabled: false, intervalMin: 15, pageId: "", pageName: "NEGM NEWS", token: "", edition: 1, publishedIds: [], lastStatus: "" };
+  }
+}
+
+function saveFbAutoCfg(cfg) {
+  try {
+    localStorage.setItem(FB_AUTO_STORAGE_KEY, JSON.stringify(cfg));
+  } catch (_) {}
+}
+
+function buildNumberedFbPost(art, editionNumber, pageName) {
+  const num = String(Math.max(1, editionNumber || 1)).padStart(3, "0");
+  const stamp = new Date().toISOString().slice(0, 16).replace("T", " • ");
+  const header = art.breaking
+    ? `🚨 عاجل | نشرة نجم نيوز رقم #${num}`
+    : `📰 خبر رقم #${num} | ${pageName || "NEGM NEWS"}`;
+  const summary = String(art.summary || art.content || "").trim().slice(0, 360);
+  const bullets = summary.split(/[.\n؟!]+/).map((s) => s.trim()).filter((s) => s.length > 10).slice(0, 4);
+  const catName = art.categoryName || "أخبار";
+  const url = buildArticleUrl(art.id || "home");
+  const lines = [
+    header,
+    "━━━━━━━━━━━━━━━━━━",
+    `📌 ${String(art.title || "").trim()}`,
+    ""
+  ];
+  if (bullets.length) {
+    bullets.forEach((b, i) => lines.push(`${i + 1}. ${b}.`));
+    lines.push("");
+  } else if (summary) {
+    lines.push(summary, "");
+  }
+  lines.push(
+    `🗂 القسم: ${catName}`,
+    `✍️ إعداد: ${VERIFIED_JOURNALIST}`,
+    `🕒 التوقيت: ${stamp}`,
+    `🔗 التفاصيل الكاملة: ${url}`,
+    "━━━━━━━━━━━━━━━━━━",
+    `#نجم_نيوز #NEGM_NEWS #عاجل #${catName.replace(/[^\p{L}\p{N}]+/gu, "_")}`
+  );
+  return lines.join("\n");
+}
+
+function renderFbAutoUI(cfg) {
+  const chk = $("fbAutoEnabledCheck");
+  const nextEl = $("fbAutoNextNum");
+  const countEl = $("fbAutoPublishedCount");
+  const intEl = $("fbAutoIntervalDisplay");
+  const pageIdEl = $("fbAutoPageIdInput");
+  const pageNameEl = $("fbAutoPageNameInput");
+  const tokEl = $("fbAutoTokenInput");
+  const statusEl = $("fbAutoStatusBox");
+  if (chk) chk.checked = cfg.enabled;
+  if (nextEl) nextEl.textContent = `#${String(cfg.edition).padStart(3, "0")}`;
+  if (countEl) countEl.textContent = String(cfg.publishedIds.length);
+  if (intEl) intEl.textContent = `${cfg.intervalMin} د`;
+  if (pageIdEl && document.activeElement !== pageIdEl) pageIdEl.value = cfg.pageId;
+  if (pageNameEl && document.activeElement !== pageNameEl) pageNameEl.value = cfg.pageName;
+  if (tokEl && document.activeElement !== tokEl) tokEl.value = cfg.token;
+  document.querySelectorAll("[data-fb-interval]").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.getAttribute("data-fb-interval")) === cfg.intervalMin);
+  });
+  if (statusEl) {
+    if (cfg.lastStatus) {
+      statusEl.textContent = cfg.lastStatus;
+      statusEl.classList.remove("hidden");
+    } else {
+      statusEl.classList.add("hidden");
+    }
+  }
+}
+
+async function runFbAutoPublishOnce(manual = false) {
+  const cfg = loadFbAutoCfg();
+  if (!cfg.enabled && !manual) return;
+  if (!cfg.pageId || !cfg.token) {
+    cfg.lastStatus = "أدخل Page ID و Access Token أولاً لتفعيل النشر التلقائي.";
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    return;
+  }
+  const pool = (typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [])
+    .filter((a) => !cfg.publishedIds.includes(a.id));
+  const next = pool.find((a) => a.breaking) || pool[0];
+  if (!next) {
+    cfg.lastStatus = "لا توجد أخبار جديدة غير منشورة حالياً على الصفحة.";
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    return;
+  }
+  try {
+    const body = new URLSearchParams({
+      message: buildNumberedFbPost(next, cfg.edition, cfg.pageName),
+      link: buildArticleUrl(next.id),
+      access_token: cfg.token
+    });
+    const resp = await fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/feed`, {
+      method: "POST",
+      body
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+    }
+    const numStr = String(cfg.edition).padStart(3, "0");
+    cfg.publishedIds.push(next.id);
+    if (cfg.publishedIds.length > 200) cfg.publishedIds = cfg.publishedIds.slice(-200);
+    cfg.edition += 1;
+    cfg.lastStatus = `✓ تم نشر النشرة #${numStr} بنجاح (${data.id || "published"})`;
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    if (manual) showToast(cfg.lastStatus);
+  } catch (err) {
+    cfg.lastStatus = `تعذر النشر عبر Meta: ${err.message}`;
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    if (manual) showToast(cfg.lastStatus);
+  }
+}
+
+function scheduleFbAutoTimer() {
+  if (fbAutoTimerHandle) {
+    clearInterval(fbAutoTimerHandle);
+    fbAutoTimerHandle = null;
+  }
+  const cfg = loadFbAutoCfg();
+  if (cfg.enabled && cfg.pageId && cfg.token) {
+    fbAutoTimerHandle = setInterval(() => runFbAutoPublishOnce(false), cfg.intervalMin * 60 * 1000);
+  }
+}
+
+function initOwnerFbAutoPublisher() {
+  if (!$("ownerFbAutoCard")) return;
+  let cfg = loadFbAutoCfg();
+  renderFbAutoUI(cfg);
+  scheduleFbAutoTimer();
+
+  $("fbAutoEnabledCheck")?.addEventListener("change", (e) => {
+    cfg = loadFbAutoCfg();
+    cfg.enabled = Boolean(e.target.checked);
+    cfg.lastStatus = cfg.enabled
+      ? `تم تفعيل النشر التلقائي كل ${cfg.intervalMin} دقيقة (تأكد من حفظ Page ID والرمز).`
+      : "تم إيقاف النشر التلقائي مؤقتاً.";
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    scheduleFbAutoTimer();
+  });
+
+  document.querySelectorAll("[data-fb-interval]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      cfg = loadFbAutoCfg();
+      cfg.intervalMin = Number(btn.getAttribute("data-fb-interval")) || 15;
+      saveFbAutoCfg(cfg);
+      renderFbAutoUI(cfg);
+      scheduleFbAutoTimer();
+    });
+  });
+
+  $("fbAutoSaveBtn")?.addEventListener("click", () => {
+    cfg = loadFbAutoCfg();
+    cfg.pageId = ($("fbAutoPageIdInput")?.value || "").trim();
+    cfg.pageName = ($("fbAutoPageNameInput")?.value || "NEGM NEWS").trim() || "NEGM NEWS";
+    cfg.token = ($("fbAutoTokenInput")?.value || "").trim();
+    cfg.lastStatus = cfg.pageId && cfg.token
+      ? `✓ تم حفظ إعدادات صفحة «${cfg.pageName}» محلياً بنجاح.`
+      : "أدخل Page ID و Access Token لحفظ الإعدادات.";
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    scheduleFbAutoTimer();
+    showToast(cfg.lastStatus);
+  });
+
+  $("fbAutoFetchPagesBtn")?.addEventListener("click", async () => {
+    const token = ($("fbAutoTokenInput")?.value || "").trim();
+    const listBox = $("fbAutoPagesList");
+    if (!token) {
+      showToast("أدخل Access Token أولاً لجلب صفحاتك.");
+      return;
+    }
+    try {
+      const resp = await fetch(
+        `${FB_GRAPH_BASE}/me/accounts?fields=id,name,access_token&access_token=${encodeURIComponent(token)}`
+      );
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+      const pages = Array.isArray(data.data) ? data.data : [];
+      if (!pages.length) throw new Error("لم يتم العثور على صفحات مُدارة بهذا الرمز.");
+      if (listBox) {
+        listBox.classList.remove("hidden");
+        listBox.innerHTML = pages
+          .map(
+            (p) =>
+              `<button type="button" class="mini-item fb-page-pick-btn" data-pid="${escapeHtml(p.id)}" data-pname="${escapeHtml(p.name)}" data-ptok="${escapeHtml(p.access_token || "")}"><strong>${escapeHtml(p.name)}</strong><span>ID: ${escapeHtml(p.id)}</span></button>`
+          )
+          .join("");
+        listBox.querySelectorAll(".fb-page-pick-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            cfg = loadFbAutoCfg();
+            cfg.pageId = b.getAttribute("data-pid") || "";
+            cfg.pageName = b.getAttribute("data-pname") || "NEGM NEWS";
+            const ptok = b.getAttribute("data-ptok") || "";
+            if (ptok) cfg.token = ptok;
+            cfg.lastStatus = `✓ تم اختيار صفحة «${cfg.pageName}» (${cfg.pageId}).`;
+            saveFbAutoCfg(cfg);
+            renderFbAutoUI(cfg);
+            scheduleFbAutoTimer();
+            showToast(cfg.lastStatus);
+          });
+        });
+      }
+    } catch (err) {
+      showToast(`خطأ Meta API: ${err.message}`);
+    }
+  });
+
+  $("fbAutoPublishNowBtn")?.addEventListener("click", () => runFbAutoPublishOnce(true));
+
+  $("fbAutoPreviewBtn")?.addEventListener("click", () => {
+    const box = $("fbAutoPreviewBox");
+    if (!box) return;
+    if (!box.classList.contains("hidden")) {
+      box.classList.add("hidden");
+      return;
+    }
+    cfg = loadFbAutoCfg();
+    const sample = (typeof getAllDisplayArticles === "function" ? getAllDisplayArticles()[0] : null) || {
+      id: "preview",
+      title: "خبر تجريبي لعرض قالب النشر التلقائي المرقّم",
+      summary: "تغطية إخبارية لحظية من غرفة أخبار نجم نيوز. متابعة كاملة على مدار الساعة.",
+      categoryName: "الأخبار العاجلة",
+      breaking: true
+    };
+    box.textContent = buildNumberedFbPost(sample, cfg.edition, cfg.pageName);
+    box.classList.remove("hidden");
+  });
+
+  $("fbAutoResetQueueBtn")?.addEventListener("click", () => {
+    cfg = loadFbAutoCfg();
+    cfg.edition = 1;
+    cfg.publishedIds = [];
+    cfg.lastStatus = "تم تصفير العداد — النشرة القادمة ستبدأ من #001.";
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    showToast(cfg.lastStatus);
+  });
+}
+
+initOwnerFbAutoPublisher();
+
 

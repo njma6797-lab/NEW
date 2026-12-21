@@ -329,6 +329,18 @@
 
     <!-- HOME VIEW -->
     <section id="view-home" class="view-section active">
+      <!-- Major-Newsroom Edition & Live Dateline Bar (Youm7 / BBC / Reuters style) -->
+      <div id="editorialDatelineBar" class="editorial-edition-bar" aria-label="شريط الطبعة الإخبارية">
+        <div class="edition-left">
+          <span class="edition-live-pill"><span class="pulse-dot white"></span><span data-i18n="on_air_short">بث مباشر 24/7</span></span>
+          <span id="editorialLiveDate" class="edition-date-text">طبعة اليوم — تغطية متواصلة</span>
+        </div>
+        <div class="edition-right">
+          <span id="editorialStoryCount" class="edition-meta-chip">جاري التحديث...</span>
+          <span id="editorialCairoClock" class="edition-clock-chip">--:--</span>
+        </div>
+      </div>
+
       <!-- Category Strip -->
       <div class="desk-toolbar">
         <div id="categoryStrip" class="category-strip" role="tablist" aria-label="الأقسام"></div>
@@ -368,6 +380,9 @@
       <div id="feedEmptyState" class="empty-card hidden">
         <p>لا توجد أخبار مطابقة للبحث أو القسم المحدد حالياً.</p>
       </div>
+
+      <!-- Major-Newsroom Editorial Section Showcase Blocks (Youm7 / BBC / Reuters rhythm) -->
+      <div id="editorialSectionsWrap" class="editorial-desks-wrap"></div>
     </section>
 
     <!-- LIVE TV 24/7 VIEW -->
@@ -592,6 +607,72 @@
         </div>
 
         <div class="owner-side-col">
+          <!-- Owner-Only Facebook 15-Minute Numbered Auto-Publisher (Meta Graph API v21.0) -->
+          <div id="ownerFbAutoCard" class="owner-card fb-auto-card">
+            <div class="fb-auto-head">
+              <div>
+                <h3>النشر التلقائي على فيسبوك (كل 15 دقيقة)</h3>
+                <p class="muted-note" style="margin:2px 0 0;">نشر مرقّم ومنسّق تلقائياً عبر Meta Graph API v21.0 — يُحفظ الرمز محلياً فقط في متصفحك.</p>
+              </div>
+              <label class="chk fb-auto-toggle">
+                <input id="fbAutoEnabledCheck" type="checkbox" />
+                <span>تفعيل</span>
+              </label>
+            </div>
+
+            <div class="fb-auto-kpis">
+              <div class="fb-kpi-box">
+                <small>النشرة القادمة</small>
+                <strong id="fbAutoNextNum">#001</strong>
+              </div>
+              <div class="fb-kpi-box">
+                <small>تم نشرها</small>
+                <strong id="fbAutoPublishedCount">0</strong>
+              </div>
+              <div class="fb-kpi-box">
+                <small>الفاصل الزمني</small>
+                <strong id="fbAutoIntervalDisplay">15 د</strong>
+              </div>
+            </div>
+
+            <div class="fb-auto-intervals" role="group" aria-label="الفاصل الزمني للنشر">
+              <button type="button" class="filter-chip active" data-fb-interval="15">كل 15 دقيقة</button>
+              <button type="button" class="filter-chip" data-fb-interval="30">كل 30 دقيقة</button>
+              <button type="button" class="filter-chip" data-fb-interval="60">كل ساعة</button>
+              <button type="button" class="filter-chip" data-fb-interval="120">كل ساعتين</button>
+            </div>
+
+            <div class="stack-form" style="margin-top:8px;">
+              <label class="field-label">Page / User Access Token (محلي فقط)</label>
+              <input id="fbAutoTokenInput" type="password" placeholder="EAAG..." autocomplete="off" />
+              <button id="fbAutoFetchPagesBtn" type="button" class="btn-outline-sm">جلب صفحاتي من Facebook واختيار الصفحة</button>
+              <div id="fbAutoPagesList" class="mini-list hidden"></div>
+
+              <div class="form-row-2">
+                <div>
+                  <label class="field-label">Page ID</label>
+                  <input id="fbAutoPageIdInput" type="text" placeholder="مثال: 1029384756" />
+                </div>
+                <div>
+                  <label class="field-label">اسم الصفحة</label>
+                  <input id="fbAutoPageNameInput" type="text" value="NEGM NEWS" placeholder="NEGM NEWS" />
+                </div>
+              </div>
+
+              <div class="form-actions-row">
+                <button id="fbAutoSaveBtn" type="button" class="btn-fb">حفظ إعدادات الصفحة</button>
+                <button id="fbAutoPublishNowBtn" type="button" class="btn-update-emerald">نشر التالي الآن</button>
+              </div>
+              <div class="form-actions-row">
+                <button id="fbAutoPreviewBtn" type="button" class="btn-outline-sm">معاينة القالب المرقّم</button>
+                <button id="fbAutoResetQueueBtn" type="button" class="btn-outline-sm">تصفير الترقيم #001</button>
+              </div>
+
+              <pre id="fbAutoPreviewBox" class="fb-auto-preview hidden"></pre>
+              <div id="fbAutoStatusBox" class="fb-auto-status hidden"></div>
+            </div>
+          </div>
+
           <div class="owner-card">
             <h3>إدارة الشريط العاجل</h3>
             <form id="breakingForm" class="inline-form">

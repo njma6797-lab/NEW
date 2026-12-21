@@ -195,4 +195,52 @@ object FirebaseSafe {
         }
         return null
     }
+
+    data class FirebaseDiagnosticsReport(
+        val firebaseAppReady: Boolean,
+        val projectId: String,
+        val applicationId: String,
+        val hasWebClientId: Boolean,
+        val firestoreDbId: String,
+        val authSignedIn: Boolean,
+        val authEmail: String,
+        val activeSha1: String,
+        val lastError: String
+    ) {
+        fun toSummaryText(isEnglish: Boolean): String = buildString {
+            appendLine("NEGM NEWS • Firebase & Auth Diagnostics")
+            appendLine("App ID: $applicationId")
+            appendLine("FirebaseApp Ready: $firebaseAppReady")
+            appendLine("Project ID: ${projectId.ifBlank { "MISSING" }}")
+            appendLine("Firestore DB: $firestoreDbId")
+            appendLine("Web Client ID Present: $hasWebClientId")
+            appendLine("Auth Signed In: $authSignedIn${if (authEmail.isNotBlank()) " ($authEmail)" else ""}")
+            appendLine("Signing SHA-1: ${activeSha1.ifBlank { "UNAVAILABLE" }}")
+            if (lastError.isNotBlank()) appendLine("Last Error: $lastError")
+            if (isEnglish) append("Status: ${if (firebaseAppReady && hasWebClientId) "OK" else "ACTION_NEEDED"}")
+            else append("الحالة: ${if (firebaseAppReady && hasWebClientId) "جاهز" else "يحتاج مراجعة"}")
+        }
+    }
+
+    fun collectDiagnostics(context: Context): FirebaseDiagnosticsReport {
+        val app = ensureFirebaseApp(context)
+        val projectId = resolveString(context, "project_id", "negm_project_id")
+            ?: directString(context, R.string.negm_project_id).orEmpty()
+        val hasWebClient = !getDefaultWebClientId(context).isNullOrBlank()
+        val auth = if (app != null) runCatching { FirebaseAuth.getInstance(app) }.getOrNull() else null
+        val activeUser = auth?.currentUser
+        val sha1 = runCatching { GoogleAuthManager.getApkSigningSha1Hex(context).orEmpty() }.getOrDefault("")
+        return FirebaseDiagnosticsReport(
+            firebaseAppReady = app != null,
+            projectId = projectId,
+            applicationId = context.packageName,
+            hasWebClientId = hasWebClient,
+            firestoreDbId = getFirestoreDatabaseId(context),
+            authSignedIn = activeUser != null,
+            authEmail = activeUser?.email.orEmpty(),
+            activeSha1 = sha1,
+            lastError = lastInitError.orEmpty()
+        )
+    }
 }
+

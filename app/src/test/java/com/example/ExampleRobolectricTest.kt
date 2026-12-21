@@ -58,7 +58,9 @@ import com.example.data.remote.RssFeedSource
 import com.example.data.remote.RssWireClient
 import com.example.data.remote.YouTubeVideoFeedSource
 import com.example.ui.components.BreakingNewsTicker
+import com.example.ui.components.FacebookAutoPublishControlCard
 import com.example.ui.components.FacebookPostStudioDialog
+import com.example.worker.FacebookGraphPublisher
 import com.example.ui.components.NegmAppUpdateBanner
 import com.example.ui.components.NegmBottomBar
 import com.example.ui.components.NegmCenteredMiniAppPopup
@@ -72,6 +74,7 @@ import com.example.ui.navigation.NegmRoutes
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AdminNewsEditorScreen
 import com.example.ui.screens.BookmarksScreen
+import com.example.ui.screens.BreakingReelsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveStreamsScreen
 import com.example.ui.screens.NewsDetailScreen
@@ -2348,12 +2351,15 @@ class ExampleRobolectricTest {
         assertTrue(ArabicFontOption.entries.contains(ArabicFontOption.IPHONE_SF))
         assertEquals("خط الآيفون", ArabicFontOption.IPHONE_SF.arabicName)
 
-        // 2. All 10 PosterStylePreset entries exist
-        assertEquals(10, PosterStylePreset.entries.size)
+        // 2. All 13 PosterStylePreset entries exist (including 3 one-tap neon FB presets)
+        assertEquals(13, PosterStylePreset.entries.size)
         assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.NEON_TICKER_PRO))
         assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.ROYAL_EMERALD))
         assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.MASTHEAD_3D))
         assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.URGENT_GOLD))
+        assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.CYBER_NEON_PULSE))
+        assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.BREAKING_LASER_RED))
+        assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.MIDNIGHT_GOLD_LIVE))
 
         // 3. Direct WhatsApp share URL builder
         val waUrl = ShareHelper.buildWhatsAppShareUrl("عاجل: نجم نيوز https://negmnews.duckdns.org/docs/")
@@ -2774,6 +2780,190 @@ class ExampleRobolectricTest {
         assertEquals(NegmNeonCrimson, resolveNeonAccentColor("crimson"))
         assertEquals(NegmNeonCrimson, resolveNeonAccentColor("unknown"))
     }
+
+    @Test
+    fun `breaking reels screen displays story controls filter pills and triggers actions`() {
+        var readClicked = false
+        var whatsappClicked = false
+        val articles = listOf(
+            NewsArticle(
+                id = "reel_1",
+                title = "عاجل: تغطية مباشرة لحدث مهم",
+                summary = "تفاصيل عاجلة من غرفة أخبار نجم نيوز.",
+                categoryId = "breaking",
+                categoryName = "الأخبار العاجلة",
+                breaking = true
+            )
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                BreakingReelsScreen(
+                    articles = articles,
+                    favoriteCategoryIds = setOf("tech"),
+                    onBack = {},
+                    onOpenArticle = { readClicked = true },
+                    onToggleBookmark = {},
+                    onWhatsAppShare = { whatsappClicked = true },
+                    onShareArticle = {},
+                    onCopyLink = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("breaking_reels_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reels_filter_for_you").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("reels_read_btn").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("reels_whatsapp_btn").assertIsDisplayed().performClick()
+        assertTrue(readClicked)
+        assertTrue(whatsappClicked)
+        assertEquals(NegmRoutes.REELS, NegmRoutes.resolveDeepLinkRoute(Uri.parse("negmnews://reels")))
+        assertEquals(NegmRoutes.REELS, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=reels")))
+    }
+
+    @Test
+    fun `home screen shows reels launch button and for you personalized chip`() {
+        var openedReels = false
+        val articles = listOf(
+            NewsArticle(id = "f1", title = "خبر تقني مفضل", categoryId = "tech", categoryName = "التكنولوجيا", publishedAt = com.google.firebase.Timestamp(1L, 0)),
+            NewsArticle(id = "f2", title = "خبر رياضي", categoryId = "sports", categoryName = "الرياضة", publishedAt = com.google.firebase.Timestamp(9L, 0))
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                HomeScreen(
+                    publishedNews = articles,
+                    todayTop50News = articles,
+                    mostReadNews = articles,
+                    categories = DefaultCategories.canonical,
+                    bookmarkedIds = emptySet(),
+                    isRefreshing = false,
+                    isFirebaseConfigured = true,
+                    favoriteCategoryIds = setOf("tech"),
+                    onOpenReels = { openedReels = true },
+                    onRefresh = {},
+                    onNavigate = {},
+                    onOpenArticle = {},
+                    onToggleBookmark = {},
+                    onShareArticle = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_open_reels_btn").assertIsDisplayed().performClick()
+        assertTrue(openedReels)
+        composeTestRule.onNodeWithTag("home_cat_chip_for_you").assertIsDisplayed().performClick()
+    }
+
+    @Test
+    fun `settings screen shows enhanced fcm controls and firebase diagnostics card`() {
+        var testAlertSent = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                SettingsScreen(
+                    session = null,
+                    preferences = UserPreferences(fcmToken = "fcm_tok_987654321"),
+                    categories = DefaultCategories.canonical,
+                    isFirebaseConfigured = true,
+                    onToggleDarkTheme = {},
+                    onSelectFontScale = {},
+                    onToggleNotifications = {},
+                    onToggleFavoriteCategory = {},
+                    onSendTestRichNotification = { testAlertSent = true },
+                    onSignOut = {},
+                    onAuthFeedback = {},
+                    onNavigate = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_fcm_test_breaking_btn"))
+        composeTestRule.onNodeWithTag("settings_fcm_os_status_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_fcm_test_breaking_btn").assertIsDisplayed().performClick()
+        assertTrue(testAlertSent)
+
+        composeTestRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_firebase_diagnostics_card"))
+        composeTestRule.onNodeWithTag("settings_firebase_diagnostics_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_diag_retry_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_diag_copy_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun `facebook post studio dialog exposes one tap neon card templates`() {
+        var chosenPreset: PosterStylePreset? = null
+        val article = NewsArticle(
+            id = "fb_neon_1",
+            title = "خبر عاجل بتصميم نيون",
+            categoryId = "breaking",
+            categoryName = "الأخبار العاجلة",
+            breaking = true
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                FacebookPostStudioDialog(
+                    state = FacebookPostStudioState(article = article),
+                    onHeadlineRegenerate = {},
+                    onUpdateOptions = { _, preset, _ -> if (preset != null) chosenPreset = preset },
+                    onCaptionChange = {},
+                    onCopyCaption = {},
+                    onPublishFacebook = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("studio_quick_neon_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("studio_one_tap_cyber").assertIsDisplayed().performClick()
+        assertEquals(PosterStylePreset.CYBER_NEON_PULSE, chosenPreset)
+        composeTestRule.onNodeWithTag("studio_one_tap_laser").assertIsDisplayed().performClick()
+        assertEquals(PosterStylePreset.BREAKING_LASER_RED, chosenPreset)
+        composeTestRule.onNodeWithTag("studio_one_tap_gold").assertIsDisplayed().performClick()
+        assertEquals(PosterStylePreset.MIDNIGHT_GOLD_LIVE, chosenPreset)
+    }
+
+    @Test
+    fun `facebook auto publish formatter builds numbered structured post and control card renders`() {
+        val sample = NewsArticle(
+            id = "fb_auto_42",
+            title = "انطلاق القمة العربية للتكنولوجيا",
+            summary = "جلسات موسعة حول الذكاء الاصطناعي. مشاركة وفود من 20 دولة. اتفاقيات تعاون جديدة.",
+            categoryId = "breaking",
+            categoryName = "الأخبار العاجلة",
+            breaking = true
+        )
+        val formatted = FacebookGraphPublisher.buildFormattedPost(sample, editionNumber = 7, pageName = "نجم نيوز")
+        assertTrue(formatted.contains("#007"))
+        assertTrue(formatted.contains("عاجل"))
+        assertTrue(formatted.contains("1. جلسات موسعة"))
+        assertTrue(formatted.contains("Mohamed negm"))
+        assertTrue(formatted.contains("fb_auto_42"))
+
+        var toggled = false
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.IPHONE_SF, appLanguage = AppLanguage.AR) {
+                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    FacebookAutoPublishControlCard(
+                        preferences = UserPreferences(fbAutoPublishEditionNumber = 7),
+                        sampleArticle = sample,
+                        onToggleEnabled = { toggled = it },
+                        onSaveTarget = { _, _, _ -> },
+                        onSelectIntervalMinutes = {},
+                        onFetchPages = {},
+                        onSelectManagedPage = {},
+                        onPublishNextNow = {},
+                        onResetQueue = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_fb_auto_publish_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_auto_publish_switch").performClick()
+        assertTrue(toggled)
+        composeTestRule.onNodeWithTag("fb_auto_preview_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("fb_auto_preview_box").performScrollTo().assertIsDisplayed()
+    }
 }
+
+
 
 

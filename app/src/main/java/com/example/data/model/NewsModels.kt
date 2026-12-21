@@ -135,6 +135,14 @@ data class NewsArticle(
     fun permanentLink(): String = "$DEEP_LINK_HOST/?news=${Uri.encode(id)}"
 
     @Exclude
+    fun estimatedReadingMinutes(): Int {
+        val text = "${title} ${summary} ${content}".trim()
+        if (text.isBlank()) return 1
+        val words = text.split(Regex("\\s+")).count { it.isNotBlank() }
+        return ((words + 169) / 170).coerceIn(1, 15)
+    }
+
+    @Exclude
     fun paragraphs(): List<String> =
         content
             .replace("\r\n", "\n")

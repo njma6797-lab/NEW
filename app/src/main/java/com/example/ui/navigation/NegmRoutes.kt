@@ -28,6 +28,7 @@ object NegmRoutes {
     const val TERMS = "terms"
     const val COMMERCIAL_PROFILE = "commercial_profile"
     const val STUDIO_TOOLS = "studio_tools"
+    const val REELS = "reels"
 
     fun categoryDetail(id: String): String = "category/${Uri.encode(id)}"
     fun newsDetail(id: String): String = "news/${Uri.encode(id)}"
@@ -66,6 +67,7 @@ object NegmRoutes {
                     qTab == "owner" -> "/admin"
                     qTab == "channel" || qTab == "commercial" -> "/channel"
                     qTab == "studio" || qTab == "tools" -> "/studio"
+                    qTab == "reels" || qTab == "shorts" -> "/reels"
                     qSearch.isNotBlank() -> "/search"
                     else -> strippedPath
                 }
@@ -96,6 +98,7 @@ object NegmRoutes {
             normalizedPath == "/profile" -> PROFILE
             normalizedPath == "/channel" || normalizedPath == "/commercial" || normalizedPath == "/commercial_profile" -> COMMERCIAL_PROFILE
             normalizedPath == "/studio" || normalizedPath == "/tools" || normalizedPath == "/studio_tools" -> STUDIO_TOOLS
+            normalizedPath == "/reels" || normalizedPath == "/shorts" -> REELS
             normalizedPath == "/admin" -> ADMIN
             normalizedPath == "/admin/add" -> ADMIN_ADD
             normalizedPath.startsWith("/admin/edit/") -> {
@@ -122,6 +125,7 @@ object NegmRoutes {
         route == ADMIN -> "$DEEP_LINK_HOST/?tab=owner"
         route == COMMERCIAL_PROFILE -> "$DEEP_LINK_HOST/?tab=channel"
         route == STUDIO_TOOLS -> "$DEEP_LINK_HOST/?tab=studio"
+        route == REELS -> "$DEEP_LINK_HOST/?tab=reels"
         route == SEARCH -> "$DEEP_LINK_HOST/?tab=home&q="
         else -> "$DEEP_LINK_HOST/?tab=${Uri.encode(route)}"
     }

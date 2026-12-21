@@ -87,8 +87,21 @@ data class UserPreferences(
     val fcmToken: String = "",
     val neonAccentTheme: String = "crimson",
     val neonGlowLevel: Int = 2,
-    val hapticFeedbackEnabled: Boolean = true
+    val hapticFeedbackEnabled: Boolean = true,
+    val fbAutoPublishEnabled: Boolean = false,
+    val fbAutoPublishPageId: String = "",
+    val fbAutoPublishPageName: String = "",
+    val fbAutoPublishPageToken: String = "",
+    val fbAutoPublishEditionNumber: Int = 1,
+    val fbAutoPublishPublishedIdsCsv: String = "",
+    val fbAutoPublishLastRunMs: Long = 0L,
+    val fbAutoPublishLastStatus: String = "",
+    val fbAutoPublishIntervalMinutes: Int = 15
 ) {
+    fun hasFbAutoPublished(articleId: String): Boolean {
+        if (articleId.isBlank() || fbAutoPublishPublishedIdsCsv.isBlank()) return false
+        return fbAutoPublishPublishedIdsCsv.split("|").any { it == articleId }
+    }
     fun isInQuietHours(hourOfDay: Int): Boolean {
         if (!quietHoursEnabled) return false
         val h = hourOfDay.coerceIn(0, 23)
@@ -164,6 +177,15 @@ class PreferencesStore(private val context: Context) {
         val NEON_ACCENT_THEME = stringPreferencesKey("neon_accent_theme")
         val NEON_GLOW_LEVEL = intPreferencesKey("neon_glow_level")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val FB_AUTO_PUBLISH_ENABLED = booleanPreferencesKey("fb_auto_publish_enabled")
+        val FB_AUTO_PUBLISH_PAGE_ID = stringPreferencesKey("fb_auto_publish_page_id")
+        val FB_AUTO_PUBLISH_PAGE_NAME = stringPreferencesKey("fb_auto_publish_page_name")
+        val FB_AUTO_PUBLISH_PAGE_TOKEN = stringPreferencesKey("fb_auto_publish_page_token")
+        val FB_AUTO_PUBLISH_EDITION_NUM = intPreferencesKey("fb_auto_publish_edition_num")
+        val FB_AUTO_PUBLISH_PUBLISHED_IDS = stringPreferencesKey("fb_auto_publish_published_ids")
+        val FB_AUTO_PUBLISH_LAST_RUN_MS = longPreferencesKey("fb_auto_publish_last_run_ms")
+        val FB_AUTO_PUBLISH_LAST_STATUS = stringPreferencesKey("fb_auto_publish_last_status")
+        val FB_AUTO_PUBLISH_INTERVAL_MIN = intPreferencesKey("fb_auto_publish_interval_min")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
@@ -210,7 +232,16 @@ class PreferencesStore(private val context: Context) {
             fcmToken = prefs[Keys.FCM_TOKEN] ?: "",
             neonAccentTheme = prefs[Keys.NEON_ACCENT_THEME] ?: "crimson",
             neonGlowLevel = (prefs[Keys.NEON_GLOW_LEVEL] ?: 2).coerceIn(0, 2),
-            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
+            fbAutoPublishEnabled = prefs[Keys.FB_AUTO_PUBLISH_ENABLED] ?: false,
+            fbAutoPublishPageId = prefs[Keys.FB_AUTO_PUBLISH_PAGE_ID] ?: "",
+            fbAutoPublishPageName = prefs[Keys.FB_AUTO_PUBLISH_PAGE_NAME] ?: "",
+            fbAutoPublishPageToken = prefs[Keys.FB_AUTO_PUBLISH_PAGE_TOKEN] ?: "",
+            fbAutoPublishEditionNumber = (prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] ?: 1).coerceAtLeast(1),
+            fbAutoPublishPublishedIdsCsv = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS] ?: "",
+            fbAutoPublishLastRunMs = prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] ?: 0L,
+            fbAutoPublishLastStatus = prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] ?: "",
+            fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 15).coerceIn(15, 180)
         )
     }
 
@@ -402,6 +433,50 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
         context.negmDataStore.edit { it[Keys.HAPTIC_FEEDBACK_ENABLED] = enabled }
+    }
+
+    suspend fun setFbAutoPublishEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.FB_AUTO_PUBLISH_ENABLED] = enabled }
+    }
+
+    suspend fun setFbAutoPublishTarget(pageId: String, pageName: String, pageToken: String) {
+        context.negmDataStore.edit {
+            it[Keys.FB_AUTO_PUBLISH_PAGE_ID] = pageId.trim()
+            it[Keys.FB_AUTO_PUBLISH_PAGE_NAME] = pageName.trim()
+            it[Keys.FB_AUTO_PUBLISH_PAGE_TOKEN] = pageToken.trim()
+        }
+    }
+
+    suspend fun setFbAutoPublishIntervalMinutes(minutes: Int) {
+        context.negmDataStore.edit { it[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] = minutes.coerceIn(15, 180) }
+    }
+
+    suspend fun recordFbAutoPublishSuccess(articleId: String, editionNumber: Int, statusMessage: String) {
+        context.negmDataStore.edit { prefs ->
+            val existing = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS].orEmpty()
+                .split("|")
+                .filter { it.isNotBlank() && it != articleId }
+            val updated = (listOf(articleId) + existing).take(120).joinToString("|")
+            prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS] = updated
+            prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] = (editionNumber + 1).coerceAtLeast(1)
+            prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] = System.currentTimeMillis()
+            prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] = statusMessage
+        }
+    }
+
+    suspend fun recordFbAutoPublishStatus(statusMessage: String) {
+        context.negmDataStore.edit { prefs ->
+            prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] = System.currentTimeMillis()
+            prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] = statusMessage
+        }
+    }
+
+    suspend fun resetFbAutoPublishQueue() {
+        context.negmDataStore.edit { prefs ->
+            prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS] = ""
+            prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] = 1
+            prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] = "تم تصفير سجل النشر وإعادة الترقيم إلى #001"
+        }
     }
 
     suspend fun resetToDefaults() {

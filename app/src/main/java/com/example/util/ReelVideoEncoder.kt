@@ -295,6 +295,9 @@ object ReelVideoEncoder {
             PosterStylePreset.ROYAL_EMERALD -> emeraldGlow
             PosterStylePreset.MASTHEAD_3D -> Color.rgb(244, 63, 94)
             PosterStylePreset.URGENT_GOLD -> neonAmber
+            PosterStylePreset.CYBER_NEON_PULSE -> Color.rgb(0, 229, 255)
+            PosterStylePreset.BREAKING_LASER_RED -> Color.rgb(255, 23, 68)
+            PosterStylePreset.MIDNIGHT_GOLD_LIVE -> Color.rgb(255, 196, 0)
         }
 
         canvas.drawColor(studioNavy)

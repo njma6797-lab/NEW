@@ -57,6 +57,9 @@ import com.example.util.ShareHelper
 import com.example.util.SplitVideoClip
 import com.example.util.VideoSplitterHelper
 import com.example.widget.NegmLiveNewsWidgetProvider
+import com.example.worker.FacebookAutoPublishScheduler
+import com.example.worker.FacebookGraphPublisher
+import com.example.worker.ManagedFacebookPage
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
@@ -1446,6 +1449,92 @@ class NegmMainViewModel @JvmOverloads constructor(
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesStore.setHapticFeedbackEnabled(enabled)
+        }
+    }
+
+    // --- OWNER FACEBOOK 15-MIN AUTO-PUBLISHER ---
+    private val _managedFacebookPages = MutableStateFlow<List<ManagedFacebookPage>>(emptyList())
+    val managedFacebookPages: StateFlow<List<ManagedFacebookPage>> = _managedFacebookPages.asStateFlow()
+
+    private val _isFetchingFbPages = MutableStateFlow(false)
+    val isFetchingFbPages: StateFlow<Boolean> = _isFetchingFbPages.asStateFlow()
+
+    fun setFbAutoPublishEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setFbAutoPublishEnabled(enabled)
+            val prefs = preferencesStore.preferences.first()
+            if (enabled) {
+                FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), prefs.fbAutoPublishIntervalMinutes)
+                _statusMessage.value = if (prefs.fbAutoPublishPageId.isNotBlank() && prefs.fbAutoPublishPageToken.isNotBlank()) {
+                    "تم تفعيل النشر التلقائي على فيسبوك كل ${prefs.fbAutoPublishIntervalMinutes} دقيقة."
+                } else {
+                    "تم تفعيل الجدولة — يرجى تحديد الصفحة وإدخال Page Access Token لبدء النشر الفعلي."
+                }
+            } else {
+                FacebookAutoPublishScheduler.cancel(getApplication())
+                _statusMessage.value = "تم إيقاف النشر التلقائي على فيسبوك."
+            }
+        }
+    }
+
+    fun saveFbAutoPublishTarget(pageId: String, pageName: String, pageToken: String) {
+        viewModelScope.launch {
+            preferencesStore.setFbAutoPublishTarget(pageId, pageName, pageToken)
+            val prefs = preferencesStore.preferences.first()
+            if (prefs.fbAutoPublishEnabled) {
+                FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), prefs.fbAutoPublishIntervalMinutes)
+            }
+            _statusMessage.value = "تم حفظ إعدادات الصفحة (${pageName.ifBlank { pageId }}) محلياً بنجاح."
+        }
+    }
+
+    fun setFbAutoPublishIntervalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            preferencesStore.setFbAutoPublishIntervalMinutes(minutes)
+            val prefs = preferencesStore.preferences.first()
+            if (prefs.fbAutoPublishEnabled) {
+                FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), minutes)
+            }
+        }
+    }
+
+    fun fetchManagedFacebookPages(userAccessToken: String) {
+        viewModelScope.launch {
+            _isFetchingFbPages.value = true
+            val result = FacebookGraphPublisher.fetchManagedPages(userAccessToken)
+            _isFetchingFbPages.value = false
+            result.fold(
+                onSuccess = { pages ->
+                    _managedFacebookPages.value = pages
+                    _statusMessage.value = "تم جلب ${pages.size} صفحة بنجاح — اختر الصفحة المطلوبة."
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "تعذر جلب الصفحات من Facebook."
+                }
+            )
+        }
+    }
+
+    fun selectManagedFacebookPage(page: ManagedFacebookPage) {
+        saveFbAutoPublishTarget(page.id, page.name, page.accessToken)
+    }
+
+    fun publishNextFacebookAutoPostNow() {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            if (prefs.fbAutoPublishPageId.isBlank() || prefs.fbAutoPublishPageToken.isBlank()) {
+                _statusMessage.value = "يرجى تحديد معرف الصفحة وإدخال Page Access Token أولاً."
+                return@launch
+            }
+            FacebookAutoPublishScheduler.triggerImmediate(getApplication())
+            _statusMessage.value = "تم إرسال مهمة نشر الخبر التالي المرقّم إلى Facebook..."
+        }
+    }
+
+    fun resetFbAutoPublishQueue() {
+        viewModelScope.launch {
+            preferencesStore.resetFbAutoPublishQueue()
+            _statusMessage.value = "تم تصفير سجل النشر وإعادة الترقيم إلى #001."
         }
     }
 

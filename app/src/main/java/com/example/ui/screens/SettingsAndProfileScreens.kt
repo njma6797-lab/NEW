@@ -141,7 +141,9 @@ import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.model.canPublishAsOwner
 import com.example.data.model.hasNewerUpdate
 import com.example.data.model.localizedName
+import com.example.data.remote.FirebaseSafe
 import com.example.data.remote.GoogleAuthManager
+import com.example.util.NewsNotificationHelper
 import com.example.ui.components.ApkFingerprintCopyCard
 import com.example.ui.components.NegmBrandLogo
 import com.example.ui.components.NegmUserAvatar
@@ -1928,6 +1930,301 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        // Live OS Notification Status & Sound/Quiet Hours summary
+                        val sysNotifOn = remember(preferences.notificationsEnabled) {
+                            NewsNotificationHelper.isSystemNotificationsEnabled(context)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = (if (sysNotifOn) NegmNeonEmerald else NegmNeonCrimson).copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(0.8.dp, if (sysNotifOn) NegmNeonEmerald else NegmNeonCrimson),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        if (!sysNotifOn) {
+                                            runCatching {
+                                                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                }
+                                                context.startActivity(intent)
+                                            }
+                                        }
+                                    }
+                                    .testTag("settings_fcm_os_status_pill")
+                            ) {
+                                Text(
+                                    text = if (sysNotifOn) {
+                                        if (strings.isEnglish) "OS: ALLOWED" else "النظام: مسموح"
+                                    } else {
+                                        if (strings.isEnglish) "OS: BLOCKED (Tap)" else "النظام: محظور (اضغط)"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (sysNotifOn) NegmNeonEmerald else NegmNeonCrimson,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                val modeText = when {
+                                    preferences.quietHoursEnabled -> if (strings.isEnglish) "Quiet Hours ON" else "ساعات الهدوء مفعّلة"
+                                    preferences.notificationSoundEnabled && preferences.notificationVibrationEnabled -> if (strings.isEnglish) "Sound + Vibe" else "صوت + اهتزاز"
+                                    preferences.notificationSoundEnabled -> if (strings.isEnglish) "Sound Only" else "صوت فقط"
+                                    preferences.notificationVibrationEnabled -> if (strings.isEnglish) "Vibe Only" else "اهتزاز فقط"
+                                    else -> if (strings.isEnglish) "Silent" else "صامت"
+                                }
+                                Text(
+                                    text = modeText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onSendTestRichNotification,
+                            border = BorderStroke(1.dp, NegmNeonCrimson),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_fcm_test_breaking_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = NegmNeonCrimson,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (strings.isEnglish) "Send Breaking Alert Preview" else "إرسال إشعار عاجل تجريبي الآن",
+                                color = NegmNeonCrimson,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3A-DIAG. In-App Firebase & Google Sign-In Diagnostics Card
+            item {
+                var diagTick by remember { mutableStateOf(0) }
+                val diagReport = remember(diagTick, session?.uid) {
+                    FirebaseSafe.collectDiagnostics(context)
+                }
+                val allOk = diagReport.firebaseAppReady && diagReport.hasWebClientId
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        1.2.dp,
+                        if (allOk) NegmNeonEmerald.copy(alpha = 0.65f) else NegmNeonCrimson.copy(alpha = 0.78f)
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_firebase_diagnostics_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = if (allOk) NegmNeonEmerald else NegmNeonCrimson
+                                )
+                                Column {
+                                    Text(
+                                        text = if (strings.isEnglish) "Firebase & Sign-In Diagnostics" else "تشخيص Firebase وتسجيل دخول Google",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = if (strings.isEnglish) "Live health check for cloud auth & build keys" else "فحص مباشر لحالة الاتصال السحابي ومفاتيح التطبيق",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = (if (allOk) NegmNeonEmerald else NegmNeonCrimson).copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = if (allOk) {
+                                        if (strings.isEnglish) "HEALTHY" else "سليم"
+                                    } else {
+                                        if (strings.isEnglish) "CHECK" else "تحقق"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (allOk) NegmNeonEmerald else NegmNeonCrimson,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val checkItems = listOf(
+                                Triple(
+                                    if (strings.isEnglish) "FirebaseApp" else "تهيئة FirebaseApp",
+                                    diagReport.firebaseAppReady,
+                                    if (diagReport.firebaseAppReady) diagReport.projectId.ifBlank { "OK" } else "Missing"
+                                ),
+                                Triple(
+                                    if (strings.isEnglish) "Google Web Client ID" else "معرّف Google OAuth",
+                                    diagReport.hasWebClientId,
+                                    if (diagReport.hasWebClientId) "OK" else "Missing"
+                                ),
+                                Triple(
+                                    if (strings.isEnglish) "Auth Session" else "جلسة الحساب",
+                                    diagReport.authSignedIn,
+                                    if (diagReport.authSignedIn) diagReport.authEmail.ifBlank { "Active" } else (if (strings.isEnglish) "Guest" else "زائر")
+                                ),
+                                Triple(
+                                    if (strings.isEnglish) "Signing SHA-1" else "بصمة التوقيع SHA-1",
+                                    diagReport.activeSha1.isNotBlank(),
+                                    if (diagReport.activeSha1.length > 14) "${diagReport.activeSha1.take(8)}...${diagReport.activeSha1.takeLast(6)}" else diagReport.activeSha1.ifBlank { "N/A" }
+                                )
+                            )
+                            checkItems.forEach { (label, ok, detail) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "• $label",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = detail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (ok) NegmNeonEmerald else NegmNeonGold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        if (diagReport.lastError.isNotBlank()) {
+                            Surface(
+                                color = NegmNeonCrimson.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(0.8.dp, NegmNeonCrimson.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = diagReport.lastError,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NegmNeonCrimson,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    diagTick += 1
+                                    val fresh = FirebaseSafe.collectDiagnostics(context)
+                                    onAuthFeedback(
+                                        if (fresh.firebaseAppReady && fresh.hasWebClientId) {
+                                            if (strings.isEnglish) "Firebase & Auth check passed!" else "فحص Firebase وتسجيل الدخول سليم بالكامل!"
+                                        } else {
+                                            fresh.lastError.ifBlank {
+                                                if (strings.isEnglish) "Check incomplete Firebase config." else "يوجد نقص في مفاتيح تهيئة Firebase."
+                                            }
+                                        }
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = if (allOk) NegmNeonEmerald else NegmNeonCrimson),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_diag_retry_btn")
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Re-Check" else "إعادة الفحص",
+                                    color = Color(0xFF05070D),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    ShareHelper.copyPlainText(
+                                        context,
+                                        "NEGM Diagnostics",
+                                        diagReport.toSummaryText(strings.isEnglish)
+                                    )
+                                    onAuthFeedback(if (strings.isEnglish) "Diagnostics report copied." else "تم نسخ تقرير التشخيص.")
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_diag_copy_btn")
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Copy Report" else "نسخ التقرير",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        if (!diagReport.authSignedIn) {
+                            OutlinedButton(
+                                onClick = {
+                                    GoogleAuthManager.signInWithGoogleWebOAuth(
+                                        context = context,
+                                        scope = scope,
+                                        onAuthSuccess = {
+                                            diagTick += 1
+                                            onAuthFeedback(if (strings.isEnglish) "Signed in via Google!" else "تم تسجيل الدخول عبر Google بنجاح!")
+                                        },
+                                        onAuthError = { msg -> onAuthFeedback(msg) },
+                                        onAuthCancelled = { msg -> if (!msg.isNullOrBlank()) onAuthFeedback(msg) }
+                                    )
+                                },
+                                border = BorderStroke(1.dp, NegmNeonGold.copy(alpha = 0.75f)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_diag_web_oauth_btn")
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Open Google Browser Sign-In Fallback" else "الدخول البديل عبر متصفح Google",
+                                    color = NegmNeonGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2684,7 +2981,8 @@ fun ProfileScreen(
     onToggleNotifications: (Boolean) -> Unit = {},
     onToggleDarkTheme: (Boolean) -> Unit = {},
     onNavigateToBreaking: () -> Unit = {},
-    onNavigateToLive: () -> Unit = {}
+    onNavigateToLive: () -> Unit = {},
+    onNavigateToReels: () -> Unit = {}
 ) {
     val strings = LocalNegmStrings.current
     val context = LocalContext.current
@@ -2777,6 +3075,20 @@ fun ProfileScreen(
                         ) {
                             Text(if (strings.isEnglish) "Saved" else "حفظ", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
+                    }
+                    Button(
+                        onClick = onNavigateToReels,
+                        colors = ButtonDefaults.buttonColors(containerColor = NegmNeonCyan),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_quick_reels_btn")
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "⚡ Launch Breaking News Reels" else "⚡ فتح ريلز الأخبار العاجلة (سحب عمودي)",
+                            color = Color(0xFF05070D),
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     SettingsToggleRow(

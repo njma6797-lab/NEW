@@ -41,4 +41,17 @@ val NegmNeonEmerald = Color(0xFF00E676)
 val NegmNeonFacebook = Color(0xFF298DFF)
 val NegmNeonViolet = Color(0xFFB388FF)
 
-
+/** Signature editorial desk color per news section (Youm7 / BBC / Reuters style). */
+fun editorialCategoryAccent(categoryId: String): Color = when (categoryId.lowercase()) {
+    "breaking" -> NegmCrimson
+    "politics" -> Color(0xFF2563EB)
+    "world" -> Color(0xFF0EA5E9)
+    "economy" -> NegmLiveEmerald
+    "local" -> NegmGoldAccent
+    "tech" -> NegmNeonViolet
+    "sports" -> Color(0xFF10B981)
+    "art" -> Color(0xFFF43F5E)
+    "accidents" -> NegmCrimsonDeep
+    "variety" -> Color(0xFFF59E0B)
+    else -> NegmCrimson
+}

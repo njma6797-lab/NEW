@@ -68,7 +68,10 @@ enum class PosterStylePreset(val labelAr: String, val labelEn: String) {
     NEON_TICKER_PRO("نيون مباشر", "Neon Ticker Pro"),
     ROYAL_EMERALD("زمردي موثق", "Royal Emerald"),
     MASTHEAD_3D("عنوان ثلاثي الأبعاد", "3D Masthead"),
-    URGENT_GOLD("ذهبي عاجل", "Urgent Gold")
+    URGENT_GOLD("ذهبي عاجل", "Urgent Gold"),
+    CYBER_NEON_PULSE("سايبر نيون", "Cyber Neon"),
+    BREAKING_LASER_RED("ليزر عاجل", "Laser Breaking"),
+    MIDNIGHT_GOLD_LIVE("ذهبي ليلي", "Midnight Gold")
 }
 
 object ImageWatermarkProcessor {
@@ -292,6 +295,9 @@ object ImageWatermarkProcessor {
                 PosterStylePreset.ROYAL_EMERALD -> emeraldGlow
                 PosterStylePreset.MASTHEAD_3D -> Color.rgb(244, 63, 94)
                 PosterStylePreset.URGENT_GOLD -> neonAmber
+                PosterStylePreset.CYBER_NEON_PULSE -> Color.rgb(0, 229, 255)
+                PosterStylePreset.BREAKING_LASER_RED -> Color.rgb(255, 23, 68)
+                PosterStylePreset.MIDNIGHT_GOLD_LIVE -> Color.rgb(255, 196, 0)
             }
             val studioBgHex = when (stylePreset) {
                 PosterStylePreset.BROADCAST_CLASSIC -> Color.rgb(10, 12, 16)
@@ -304,6 +310,9 @@ object ImageWatermarkProcessor {
                 PosterStylePreset.ROYAL_EMERALD -> Color.rgb(6, 20, 16)
                 PosterStylePreset.MASTHEAD_3D -> Color.rgb(14, 10, 20)
                 PosterStylePreset.URGENT_GOLD -> Color.rgb(22, 12, 8)
+                PosterStylePreset.CYBER_NEON_PULSE -> Color.rgb(5, 7, 15)
+                PosterStylePreset.BREAKING_LASER_RED -> Color.rgb(18, 4, 10)
+                PosterStylePreset.MIDNIGHT_GOLD_LIVE -> Color.rgb(8, 10, 18)
             }
             canvas.drawColor(studioBgHex)
 
@@ -573,6 +582,67 @@ object ImageWatermarkProcessor {
                             color = neonAmber
                         }
                     )
+                }
+
+                PosterStylePreset.CYBER_NEON_PULSE,
+                PosterStylePreset.BREAKING_LASER_RED,
+                PosterStylePreset.MIDNIGHT_GOLD_LIVE -> {
+                    val secondaryGlow = when (stylePreset) {
+                        PosterStylePreset.CYBER_NEON_PULSE -> Color.rgb(255, 23, 68)
+                        PosterStylePreset.BREAKING_LASER_RED -> Color.rgb(255, 196, 0)
+                        else -> Color.rgb(0, 229, 255)
+                    }
+                    // Top laser bar
+                    canvas.drawRect(
+                        0f, 0f, posterW.toFloat(), 16f * s,
+                        Paint().apply {
+                            shader = LinearGradient(
+                                0f, 0f, posterW.toFloat(), 0f,
+                                intArrayOf(primaryAccent, secondaryGlow, primaryAccent),
+                                null, Shader.TileMode.CLAMP
+                            )
+                        }
+                    )
+                    // Outer soft neon aura frame
+                    canvas.drawRoundRect(
+                        RectF(14f * s, 14f * s, posterW - 14f * s, posterH - 14f * s),
+                        24f * s, 24f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 10f * s
+                            color = Color.argb(65, Color.red(primaryAccent), Color.green(primaryAccent), Color.blue(primaryAccent))
+                        }
+                    )
+                    // Sharp inner neon frame
+                    canvas.drawRoundRect(
+                        RectF(20f * s, 20f * s, posterW - 20f * s, posterH - 20f * s),
+                        20f * s, 20f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 3.5f * s
+                            shader = LinearGradient(
+                                0f, 0f, posterW.toFloat(), posterH.toFloat(),
+                                intArrayOf(primaryAccent, secondaryGlow, primaryAccent),
+                                null, Shader.TileMode.CLAMP
+                            )
+                        }
+                    )
+                    // Cyber corner brackets
+                    val bLen = 58f * s
+                    val bPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 6f * s
+                        color = primaryAccent
+                    }
+                    val m = 34f * s
+                    canvas.drawLine(m, m, m + bLen, m, bPaint)
+                    canvas.drawLine(m, m, m, m + bLen, bPaint)
+                    canvas.drawLine(posterW - m, m, posterW - m - bLen, m, bPaint)
+                    canvas.drawLine(posterW - m, m, posterW - m, m + bLen, bPaint)
+                    canvas.drawLine(m, posterH - m, m + bLen, posterH - m, bPaint)
+                    canvas.drawLine(m, posterH - m, m, posterH - m - bLen, bPaint)
+                    canvas.drawLine(posterW - m, posterH - m, posterW - m - bLen, posterH - m, bPaint)
+                    canvas.drawLine(posterW - m, posterH - m, posterW - m, posterH - m - bLen, bPaint)
                 }
 
                 else -> {
@@ -867,6 +937,36 @@ object ImageWatermarkProcessor {
                             strokeWidth = 2.6f * s
                             color = neonAmber
                         }
+                    )
+                }
+
+                PosterStylePreset.CYBER_NEON_PULSE,
+                PosterStylePreset.BREAKING_LASER_RED,
+                PosterStylePreset.MIDNIGHT_GOLD_LIVE -> {
+                    canvas.drawRoundRect(
+                        chyronRect, 18f * s, 18f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(226, 6, 10, 22) }
+                    )
+                    canvas.drawRoundRect(
+                        chyronRect, 18f * s, 18f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 5f * s
+                            color = Color.argb(72, Color.red(primaryAccent), Color.green(primaryAccent), Color.blue(primaryAccent))
+                        }
+                    )
+                    canvas.drawRoundRect(
+                        chyronRect, 18f * s, 18f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2.5f * s
+                            color = primaryAccent
+                        }
+                    )
+                    canvas.drawRoundRect(
+                        RectF(chyronRect.left + 12f * s, chyronRect.top + 10f * s, chyronRect.left + 22f * s, chyronRect.bottom - 10f * s),
+                        6f * s, 6f * s,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = primaryAccent }
                     )
                 }
 
