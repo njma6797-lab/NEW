@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
@@ -48,6 +49,8 @@ import androidx.compose.material.icons.filled.FormatLineSpacing
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mail
@@ -236,6 +239,9 @@ fun SettingsScreen(
     onToggleHapticFeedback: (Boolean) -> Unit = {},
     onToggleTopicSubscription: (String) -> Unit = {},
     onResyncFcmTopics: () -> Unit = {},
+    onSelectThemeMode: (String) -> Unit = {},
+    onToggleHiddenCategory: (String) -> Unit = {},
+    onSetCategoryOrder: (List<String>) -> Unit = {},
     onResetDefaults: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -978,6 +984,30 @@ fun SettingsScreen(
                                 onCheckedChange = onToggleDarkTheme,
                                 modifier = Modifier.testTag("dark_mode_switch")
                             )
+                        }
+
+                        // 3-Way Theme Mode: Light / Dark / Follow System
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "DARK" to (if (strings.isEnglish) "Dark" else "غامق"),
+                                "LIGHT" to (if (strings.isEnglish) "Light" else "فاتح"),
+                                "SYSTEM" to (if (strings.isEnglish) "System" else "حسب الجهاز")
+                            ).forEach { (mode, label) ->
+                                val selected = preferences.themeMode.equals(mode, ignoreCase = true)
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSelectThemeMode(mode) },
+                                    label = { Text(label, fontWeight = FontWeight.Bold) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = NegmCrimson,
+                                        selectedLabelColor = NegmWhite
+                                    ),
+                                    modifier = Modifier.testTag("theme_mode_chip_$mode")
+                                )
+                            }
                         }
 
                         if (preferences.darkTheme) {
@@ -2690,6 +2720,125 @@ fun SettingsScreen(
                         )
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Hidden Sections" else "إخفاء أقسام من الرئيسية",
+                    badge = if (preferences.hiddenCategories.isNotEmpty()) "${preferences.hiddenCategories.size}" else null
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (strings.isEnglish) "Tap a section to hide it from your Home feed and desk blocks." else "اضغط على أي قسم لإخفائه مؤقتاً من الرئيسية وأقسام التصفح.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.forEach { cat ->
+                        val isHidden = preferences.hiddenCategories.contains(cat.id)
+                        FilterChip(
+                            selected = isHidden,
+                            onClick = { onToggleHiddenCategory(cat.id) },
+                            label = { Text(if (isHidden) "✕ ${cat.localizedName(lang)}" else cat.localizedName(lang)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            modifier = Modifier.testTag("settings_hide_cat_${cat.id}")
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                SectionHeaderRow(
+                    title = if (strings.isEnglish) "Section Order" else "ترتيب الأقسام في الرئيسية"
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (strings.isEnglish) "Reorder how sections appear in the Home strip and desk blocks." else "رتّب ظهور الأقسام في شريط الرئيسية وبلوكات الأقسام.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                val orderedCats = remember(categories, preferences.categoryOrderCsv) {
+                    val idxMap = preferences.categoryOrderCsv.split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .withIndex()
+                        .associate { it.value to it.index }
+                    categories.sortedBy { idxMap[it.id] ?: Int.MAX_VALUE }
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        orderedCats.forEachIndexed { index, cat ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${index + 1}. ${cat.localizedName(lang)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (cat.id in preferences.hiddenCategories) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.IconButton(
+                                        onClick = {
+                                            if (index > 0) {
+                                                val ids = orderedCats.map { it.id }.toMutableList()
+                                                val tmp = ids[index - 1]
+                                                ids[index - 1] = ids[index]
+                                                ids[index] = tmp
+                                                onSetCategoryOrder(ids)
+                                            }
+                                        },
+                                        enabled = index > 0,
+                                        modifier = Modifier.testTag("settings_cat_order_up_${cat.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowUp,
+                                            contentDescription = if (strings.isEnglish) "Move ${cat.localizedName(lang)} up" else "تقديم قسم ${cat.localizedName(lang)}"
+                                        )
+                                    }
+                                    androidx.compose.material3.IconButton(
+                                        onClick = {
+                                            if (index < orderedCats.lastIndex) {
+                                                val ids = orderedCats.map { it.id }.toMutableList()
+                                                val tmp = ids[index + 1]
+                                                ids[index + 1] = ids[index]
+                                                ids[index] = tmp
+                                                onSetCategoryOrder(ids)
+                                            }
+                                        },
+                                        enabled = index < orderedCats.lastIndex,
+                                        modifier = Modifier.testTag("settings_cat_order_down_${cat.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                            contentDescription = if (strings.isEnglish) "Move ${cat.localizedName(lang)} down" else "تأخير قسم ${cat.localizedName(lang)}"
+                                        )
+                                    }
+                                }
+                            }
+                            if (index < orderedCats.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                            }
+                        }
+                    }
+                }
             }
 
             // 5. About, Share, Contact, Legal, Version
@@ -2728,6 +2877,13 @@ fun SettingsScreen(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         SettingsLinkRow("${strings.contactTitle} ($OWNER_EMAIL)", Icons.Default.Mail) {
+                            onNavigate(NegmRoutes.CONTACT)
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsLinkRow(
+                            if (strings.isEnglish) "Report a Bug or Issue" else "الإبلاغ عن خطأ أو مشكلة",
+                            Icons.Default.BugReport
+                        ) {
                             onNavigate(NegmRoutes.CONTACT)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)

@@ -333,16 +333,16 @@ fun NewsDetailScreen(
                                 PulsingBreakingBadge(label = strings.breakingLabel)
                             }
                             Surface(
-                                color = Color(0xCC0F172A),
+                                color = Color(0xCC0B0E14),
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.55f)),
+                                border = BorderStroke(0.8.dp, NegmCrimson.copy(alpha = 0.72f)),
                                 modifier = Modifier.clickable { onOpenCategory(article.categoryId) }
                             ) {
                                 Text(
                                     text = article.categoryName,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = NegmCyanAccent,
+                                    color = NegmWhite,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -371,6 +371,20 @@ fun NewsDetailScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (strings.isEnglish) {
+                        "Photo: ${article.sourceName.ifBlank { "NEGM NEWS" }}"
+                    } else {
+                        "مصدر الصورة: ${article.sourceName.ifBlank { "نجم نيوز" }}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .testTag("detail_photo_source_caption")
+                )
             }
 
             // Title & Meta
@@ -399,7 +413,7 @@ fun NewsDetailScreen(
                         text = "${strings.sourcePrefix}${article.sourceName}",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = NegmCyanAccent
+                        color = NegmCrimson
                     )
                     Text(
                         text = DateFormatters.formatDateTime(article.effectivePublishedMs(), lang),

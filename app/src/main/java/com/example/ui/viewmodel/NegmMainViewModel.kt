@@ -978,6 +978,10 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch { preferencesStore.setDarkTheme(enabled) }
     }
 
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch { preferencesStore.setThemeMode(mode) }
+    }
+
     fun setAmoledBlack(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setAmoledBlack(enabled) }
     }
@@ -1059,6 +1063,14 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     fun toggleFavoriteCategory(categoryId: String) {
         viewModelScope.launch { preferencesStore.toggleFavoriteCategory(categoryId) }
+    }
+
+    fun toggleHiddenCategory(categoryId: String) {
+        viewModelScope.launch { preferencesStore.toggleHiddenCategory(categoryId) }
+    }
+
+    fun setCategoryOrder(orderedIds: List<String>) {
+        viewModelScope.launch { preferencesStore.setCategoryOrder(orderedIds) }
     }
 
     fun setPrintingEnabled(enabled: Boolean) {

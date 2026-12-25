@@ -1306,8 +1306,8 @@ function renderArticleCardHtml(art) {
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
             <span>${state.lang === "en" ? "Share Snippet" : "مقتطف منسق"}</span>
           </button>
-          <button class="news-card-quick-btn whatsapp" data-whatsapp-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.79 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.93-4.37-.15-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.65.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.58.17.29.75 1.24 1.61 2 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.38-.24.65-.14.27.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.69-.17 1.36z"/></svg>
+          <button class="news-card-quick-btn whatsapp" data-whatsapp-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}" aria-label="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}" data-tooltip="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.79 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.93-4.37-.15-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.65.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.58.17.29.75 1.24 1.61 2 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.38-.24.65-.14.27.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.69-.17 1.36z"/></svg>
             <span>${state.lang === "en" ? "WhatsApp" : "واتساب"}</span>
           </button>
         </div>
@@ -1322,6 +1322,9 @@ function renderArticleCardHtml(art) {
             </button>
             <button class="icon-btn ${isSaved ? "bookmarked" : ""}" data-bookmark-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Save" : "حفظ"}">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="${isSaved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+            </button>
+            <button class="btn-wa-sm" data-whatsapp-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Share on WhatsApp" : "مشاركة عبر واتساب"}" aria-label="${state.lang === "en" ? "Share on WhatsApp" : "مشاركة عبر واتساب"}" data-tooltip="${state.lang === "en" ? "Share on WhatsApp" : "مشاركة عبر واتساب"}">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.79 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.93-4.37-.15-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.65.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.58.17.29.75 1.24 1.61 2 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.38-.24.65-.14.27.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.69-.17 1.36z"/></svg>
             </button>
             <button class="btn-fb-sm" data-fb-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Post to Facebook" : "نشر على فيسبوك"}">f</button>
           </div>
@@ -1339,8 +1342,6 @@ function renderBreakingTicker() {
     bar.classList.add("hidden");
     return;
   }
-  bar.classList.remove("hidden");
-
   const headlines = [];
   for (const b of state.breakingItems) {
     if (b.active && b.title) headlines.push({ title: b.title, newsId: b.newsId || "" });
@@ -1348,12 +1349,15 @@ function renderBreakingTicker() {
   for (const a of state.cloudArticles) {
     if (a.breaking && a.title) headlines.push({ title: a.title, newsId: a.id });
   }
-  if (!headlines.length) {
-    for (const w of state.wireArticles.slice(0, 8)) {
-      headlines.push({ title: w.title, newsId: w.id });
-    }
+  for (const w of state.wireArticles) {
+    if (w.breaking && w.title) headlines.push({ title: w.title, newsId: w.id });
   }
-  if (!headlines.length) return;
+  if (!headlines.length) {
+    bar.classList.add("hidden");
+    track.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hidden");
 
   const doubled = [...headlines, ...headlines];
   track.innerHTML = doubled

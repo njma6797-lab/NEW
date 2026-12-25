@@ -85,8 +85,29 @@ fun SearchScreen(
     val strings = LocalNegmStrings.current
     var query by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(SearchSortMode.LATEST) }
-    val results = remember(query, sortMode, allArticles) {
-        searchProvider(query, sortMode)
+    var selectedCategoryId by remember { mutableStateOf("all") }
+    var selectedDateRange by remember { mutableStateOf("all") }
+
+    val availableSections = remember(allArticles) {
+        allArticles
+            .map { it.categoryId to it.categoryName.ifBlank { it.categoryId } }
+            .filter { it.first.isNotBlank() }
+            .distinctBy { it.first }
+    }
+
+    val results = remember(query, sortMode, selectedCategoryId, selectedDateRange, allArticles) {
+        val nowMs = System.currentTimeMillis()
+        val minEpochMs = when (selectedDateRange) {
+            "today" -> nowMs - 24L * 60L * 60L * 1000L
+            "week" -> nowMs - 7L * 24L * 60L * 60L * 1000L
+            "month" -> nowMs - 30L * 24L * 60L * 60L * 1000L
+            else -> 0L
+        }
+        searchProvider(query, sortMode).filter { art ->
+            val catOk = selectedCategoryId == "all" || art.categoryId == selectedCategoryId
+            val dateOk = minEpochMs == 0L || art.effectivePublishedMs() >= minEpochMs
+            catOk && dateOk
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -103,7 +124,7 @@ fun SearchScreen(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(strings.searchHint) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = NegmCrimson) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
@@ -112,11 +133,73 @@ fun SearchScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("search_input_field")
                 )
+            }
+
+            // Section Filter Row
+            if (availableSections.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("search_section_filter_row")
+                    ) {
+                        item(key = "srch_cat_all") {
+                            FilterChip(
+                                selected = selectedCategoryId == "all",
+                                onClick = { selectedCategoryId = "all" },
+                                label = { Text(if (strings.isEnglish) "All Sections" else "كل الأقسام") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier.testTag("search_cat_all")
+                            )
+                        }
+                        items(availableSections, key = { "srch_cat_${it.first}" }) { (id, name) ->
+                            FilterChip(
+                                selected = selectedCategoryId == id,
+                                onClick = { selectedCategoryId = if (selectedCategoryId == id) "all" else id },
+                                label = { Text(name) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier.testTag("search_cat_$id")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Date Range Filter Row
+            item {
+                val dateRanges = listOf(
+                    "all" to (if (strings.isEnglish) "Anytime" else "كل الأوقات"),
+                    "today" to (if (strings.isEnglish) "Today" else "اليوم"),
+                    "week" to (if (strings.isEnglish) "7 Days" else "آخر 7 أيام"),
+                    "month" to (if (strings.isEnglish) "30 Days" else "آخر 30 يوماً")
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("search_date_filter_row")
+                ) {
+                    items(dateRanges, key = { "srch_date_${it.first}" }) { (key, label) ->
+                        FilterChip(
+                            selected = selectedDateRange == key,
+                            onClick = { selectedDateRange = key },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NegmCrimson.copy(alpha = 0.22f),
+                                selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.testTag("search_date_$key")
+                        )
+                    }
+                }
             }
 
             item {
@@ -139,7 +222,7 @@ fun SearchScreen(
                             onClick = { sortMode = mode },
                             label = { Text(labelText) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NegmSapphire,
+                                selectedContainerColor = NegmCrimson,
                                 selectedLabelColor = NegmWhite
                             )
                         )

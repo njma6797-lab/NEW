@@ -1,37 +1,37 @@
 :root {
-  --bg: #05070d;
-  --surface: #0b101e;
-  --card: #11182c;
-  --card-hover: #18223b;
-  --border: #233252;
-  --crimson: #ff1744;
-  --coral: #ff1744;
-  --coral-deep: #b0002d;
-  --cyan: #00e5ff;
-  --gold: #ffc400;
+  --bg: #06070a;
+  --surface: #0e1117;
+  --card: #151922;
+  --card-hover: #1e2430;
+  --border: #283040;
+  --crimson: #e11d48;
+  --coral: #e11d48;
+  --coral-deep: #9f1239;
+  --cyan: #e11d48;
+  --gold: #d4a017;
   --fb: #1877f2;
-  --emerald: #00e676;
+  --emerald: #10b981;
   --neon-crimson: #ff1744;
-  --neon-cyan: #00e5ff;
-  --neon-gold: #ffc400;
-  --neon-emerald: #00e676;
+  --neon-cyan: #e11d48;
+  --neon-gold: #d4a017;
+  --neon-emerald: #10b981;
   --neon-fb: #298dff;
-  --text: #f3f7ff;
-  --text-muted: #93a4c7;
-  --shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+  --text: #fafafc;
+  --text-muted: #b4bdcb;
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
   --radius: 14px;
   --article-font-scale: 1;
 }
 
 html[data-theme="light"] {
-  --bg: #f6f4ef;
+  --bg: #f5f6f8;
   --surface: #ffffff;
   --card: #ffffff;
-  --card-hover: #f2efe7;
-  --border: #ddd6c7;
-  --text: #12161f;
-  --text-muted: #525b6d;
-  --shadow: 0 6px 20px rgba(18, 22, 31, 0.07);
+  --card-hover: #eceef2;
+  --border: #d6dae2;
+  --text: #0b0e14;
+  --text-muted: #475060;
+  --shadow: 0 6px 20px rgba(11, 14, 20, 0.06);
 }
 
 * {
@@ -1612,6 +1612,56 @@ html[data-theme="light"] .news-card .news-card-quick-btn.copied {
 .btn-fb-sm {
   padding: 5px 10px;
   font-size: 0.76rem;
+}
+
+.news-card .btn-wa-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: #25d366;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.news-card .btn-wa-sm:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(37, 211, 102, 0.4);
+}
+
+.news-card [data-whatsapp-news-id] {
+  position: relative;
+}
+
+.news-card [data-whatsapp-news-id][data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(11, 14, 20, 0.94);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 25;
+}
+
+.news-card [data-whatsapp-news-id][data-tooltip]:hover::after,
+.news-card [data-whatsapp-news-id][data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 .btn-outline-sm, .upload-pill {
@@ -3582,43 +3632,55 @@ html[data-neon="0"] .breaking-ticker-bar {
   box-shadow: none !important;
 }
 
-/* 360° Ultra-Neon Obsidian Glass Upgrade (Web Portal Sync) */
+/* High-End Glassmorphism Broadsheet Polish (Black • White • Single Glowing Crimson) */
 body:not([data-theme="light"]) {
   background:
-    radial-gradient(circle at 12% -5%, rgba(255, 23, 68, 0.12), transparent 36%),
-    radial-gradient(circle at 88% 4%, rgba(0, 229, 255, 0.10), transparent 34%),
+    radial-gradient(circle at 15% -6%, rgba(225, 29, 72, 0.14), transparent 38%),
+    radial-gradient(circle at 86% 6%, rgba(225, 29, 72, 0.06), transparent 34%),
     var(--bg);
 }
 
 .site-header,
 header.main-header {
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 2px solid transparent;
-  border-image: linear-gradient(90deg, #ff1744, #00e5ff, #ffc400, #ff1744) 1;
+  backdrop-filter: blur(22px) saturate(1.25);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  border-bottom: 1.5px solid transparent;
+  border-image: linear-gradient(90deg, rgba(225, 29, 72, 0.15), #e11d48, rgba(255, 255, 255, 0.35), #e11d48, rgba(225, 29, 72, 0.15)) 1;
 }
 
 .news-card,
 .hero-card,
 .article-card {
-  border-radius: 18px;
-  border: 1px solid rgba(0, 229, 255, 0.22);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.40);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+html[data-theme="light"] .news-card,
+html[data-theme="light"] .hero-card,
+html[data-theme="light"] .article-card {
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(11, 14, 20, 0.06);
 }
 
 .news-card:hover,
 .hero-card:hover,
 .article-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(0, 229, 255, 0.58);
-  box-shadow: 0 12px 32px rgba(0, 229, 255, 0.14), 0 0 18px rgba(255, 23, 68, 0.12);
+  border-color: rgba(225, 29, 72, 0.65);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.46), 0 0 18px rgba(225, 29, 72, 0.18);
+}
+
+.news-card .card-media {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
 }
 
 .breaking-ticker-bar {
-  border-radius: 14px;
-  border: 1.2px solid rgba(255, 23, 68, 0.55);
-  box-shadow: 0 0 20px rgba(255, 23, 68, 0.16);
+  border-radius: 12px;
+  border: 1.2px solid rgba(225, 29, 72, 0.65);
+  box-shadow: 0 0 22px rgba(225, 29, 72, 0.20);
 }
 
 /* --- MAJOR-NEWSROOM EDITORIAL ARCHITECTURE (Youm7 / BBC / Reuters / Al Jazeera) --- */

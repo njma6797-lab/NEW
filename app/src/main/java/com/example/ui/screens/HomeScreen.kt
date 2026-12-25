@@ -126,6 +126,8 @@ fun HomeScreen(
     onWhatsAppShare: (NewsArticle) -> Unit = {},
     onOpenOwnerProfile: () -> Unit = {},
     favoriteCategoryIds: Set<String> = emptySet(),
+    hiddenCategoryIds: Set<String> = emptySet(),
+    categoryOrderCsv: String = "",
     onOpenReels: () -> Unit = {}
 ) {
     val lang = LocalAppLanguage.current
@@ -135,9 +137,22 @@ fun HomeScreen(
     var selectedCategoryId by remember { mutableStateOf("all") }
     var weatherMenuExpanded by remember { mutableStateOf(false) }
 
-    val filteredFeed = remember(publishedNews, selectedCategoryId, favoriteCategoryIds) {
+    val orderIndexMap = remember(categoryOrderCsv) {
+        categoryOrderCsv.split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .withIndex()
+            .associate { it.value to it.index }
+    }
+    val visibleCategories = remember(categories, hiddenCategoryIds, orderIndexMap) {
+        categories
+            .filter { it.id !in hiddenCategoryIds }
+            .sortedBy { orderIndexMap[it.id] ?: Int.MAX_VALUE }
+    }
+    val filteredFeed = remember(publishedNews, selectedCategoryId, favoriteCategoryIds, hiddenCategoryIds) {
+        val allowed = publishedNews.filter { it.categoryId !in hiddenCategoryIds }
         when (selectedCategoryId) {
-            "all" -> publishedNews
+            "all" -> allowed
             "for_you" -> if (favoriteCategoryIds.isNotEmpty()) {
                 publishedNews.sortedByDescending {
                     (if (it.categoryId in favoriteCategoryIds) 1_000_000L else 0L) +
@@ -183,10 +198,10 @@ fun HomeScreen(
                             shape = RoundedCornerShape(20.dp),
                             shadowElevation = if (neonOn) 8.dp else 2.dp,
                             border = BorderStroke(
-                                if (neonOn) 1.3.dp else 1.dp,
+                                if (neonOn) 1.2.dp else 0.9.dp,
                                 Brush.horizontalGradient(
                                     if (neonOn) {
-                                        listOf(activeAccent, NegmNeonCyan.copy(alpha = 0.8f), NegmNeonGold.copy(alpha = 0.7f))
+                                        listOf(activeAccent.copy(alpha = 0.85f), MaterialTheme.colorScheme.outline, activeAccent.copy(alpha = 0.55f))
                                     } else {
                                         listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
                                     }
@@ -202,9 +217,9 @@ fun HomeScreen(
                                     .background(
                                         Brush.linearGradient(
                                             listOf(
-                                                activeAccent.copy(alpha = if (neonOn) 0.16f else 0.08f),
+                                                activeAccent.copy(alpha = if (neonOn) 0.14f else 0.06f),
                                                 MaterialTheme.colorScheme.surface,
-                                                NegmNeonCyan.copy(alpha = if (neonOn) 0.12f else 0.04f)
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                             )
                                         )
                                     )
@@ -258,32 +273,32 @@ fun HomeScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Surface(
-                                            color = NegmNeonCyan.copy(alpha = 0.16f),
+                                            color = activeAccent.copy(alpha = 0.14f),
                                             shape = RoundedCornerShape(999.dp),
-                                            border = BorderStroke(1.dp, NegmNeonCyan.copy(alpha = 0.8f)),
+                                            border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.72f)),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .clickable(onClick = onOpenReels)
                                                 .testTag("home_open_reels_btn")
                                         ) {
                                             Text(
-                                                text = if (strings.isEnglish) "REELS ⚡" else "ريلز ⚡",
+                                                text = if (strings.isEnglish) "REELS" else "ريلز",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = NegmNeonCyan,
+                                                color = activeAccent,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
                                         }
                                         Surface(
-                                            color = NegmNeonGold.copy(alpha = 0.14f),
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
                                             shape = RoundedCornerShape(999.dp),
-                                            border = BorderStroke(0.9.dp, NegmNeonGold.copy(alpha = 0.72f))
+                                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline)
                                         ) {
                                             Text(
                                                 text = "${publishedNews.size} ${strings.publishedTodaySuffix}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = NegmNeonGold,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
                                         }
@@ -448,7 +463,7 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        items(categories, key = { it.id }) { cat ->
+                        items(visibleCategories, key = { it.id }) { cat ->
                             val isSelected = selectedCategoryId == cat.id
                             Surface(
                                 color = if (isSelected) activeAccent else MaterialTheme.colorScheme.surface,
@@ -918,11 +933,13 @@ fun HomeScreen(
                     }
 
                     // 9. NINTH: Major-Newsroom Editorial Desk Blocks (Youm7 / BBC / Reuters rhythm)
-                    val editorialCategoryIds = listOf(
+                    val defaultEditorialCategoryIds = listOf(
                         "politics", "world", "economy", "local",
                         "tech", "sports", "art", "accidents", "variety"
                     )
-                    editorialCategoryIds.forEach { catId ->
+                    val editorialCategoryIds = defaultEditorialCategoryIds
+                        .sortedBy { orderIndexMap[it] ?: Int.MAX_VALUE }
+                    editorialCategoryIds.filter { it !in hiddenCategoryIds }.forEach { catId ->
                         val catObj = categories.firstOrNull { it.id == catId } ?: return@forEach
                         val catName = catObj.localizedName(lang)
                         val catArticles = publishedNews.filter { it.categoryId == catId }.take(5)

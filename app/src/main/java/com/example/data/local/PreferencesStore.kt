@@ -96,7 +96,10 @@ data class UserPreferences(
     val fbAutoPublishPublishedIdsCsv: String = "",
     val fbAutoPublishLastRunMs: Long = 0L,
     val fbAutoPublishLastStatus: String = "",
-    val fbAutoPublishIntervalMinutes: Int = 15
+    val fbAutoPublishIntervalMinutes: Int = 15,
+    val themeMode: String = "DARK",
+    val hiddenCategories: Set<String> = emptySet(),
+    val categoryOrderCsv: String = ""
 ) {
     fun hasFbAutoPublished(articleId: String): Boolean {
         if (articleId.isBlank() || fbAutoPublishPublishedIdsCsv.isBlank()) return false
@@ -186,6 +189,9 @@ class PreferencesStore(private val context: Context) {
         val FB_AUTO_PUBLISH_LAST_RUN_MS = longPreferencesKey("fb_auto_publish_last_run_ms")
         val FB_AUTO_PUBLISH_LAST_STATUS = stringPreferencesKey("fb_auto_publish_last_status")
         val FB_AUTO_PUBLISH_INTERVAL_MIN = intPreferencesKey("fb_auto_publish_interval_min")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val HIDDEN_CATEGORIES = stringSetPreferencesKey("hidden_categories")
+        val CATEGORY_ORDER_CSV = stringPreferencesKey("category_order_csv")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
@@ -241,12 +247,43 @@ class PreferencesStore(private val context: Context) {
             fbAutoPublishPublishedIdsCsv = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS] ?: "",
             fbAutoPublishLastRunMs = prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] ?: 0L,
             fbAutoPublishLastStatus = prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] ?: "",
-            fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 15).coerceIn(15, 180)
+            fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 15).coerceIn(15, 180),
+            themeMode = prefs[Keys.THEME_MODE]?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
+                ?: if (prefs[Keys.DARK_THEME] == false) "LIGHT" else "DARK",
+            hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet(),
+            categoryOrderCsv = prefs[Keys.CATEGORY_ORDER_CSV] ?: ""
         )
     }
 
     suspend fun setDarkTheme(enabled: Boolean) {
-        context.negmDataStore.edit { it[Keys.DARK_THEME] = enabled }
+        context.negmDataStore.edit {
+            it[Keys.DARK_THEME] = enabled
+            it[Keys.THEME_MODE] = if (enabled) "DARK" else "LIGHT"
+        }
+    }
+
+    suspend fun setThemeMode(mode: String) {
+        val safe = mode.uppercase().takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") } ?: "DARK"
+        context.negmDataStore.edit {
+            it[Keys.THEME_MODE] = safe
+            if (safe == "DARK") it[Keys.DARK_THEME] = true
+            else if (safe == "LIGHT") it[Keys.DARK_THEME] = false
+        }
+    }
+
+    suspend fun toggleHiddenCategory(categoryId: String) {
+        context.negmDataStore.edit { prefs ->
+            val current = (prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet()).toMutableSet()
+            if (!current.add(categoryId)) current.remove(categoryId)
+            prefs[Keys.HIDDEN_CATEGORIES] = current
+        }
+    }
+
+    suspend fun setCategoryOrder(orderedIds: List<String>) {
+        val cleaned = orderedIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        context.negmDataStore.edit { prefs ->
+            prefs[Keys.CATEGORY_ORDER_CSV] = cleaned.joinToString(",")
+        }
     }
 
     suspend fun setAmoledBlack(enabled: Boolean) {

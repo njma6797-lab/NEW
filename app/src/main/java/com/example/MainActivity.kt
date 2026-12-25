@@ -137,8 +137,14 @@ class MainActivity : ComponentActivity() {
             val viewModel: NegmMainViewModel = viewModel()
             val prefs by viewModel.preferences.collectAsStateWithLifecycle()
 
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val effectiveDarkTheme = when (prefs.themeMode) {
+                "LIGHT" -> false
+                "SYSTEM" -> systemDark
+                else -> prefs.darkTheme
+            }
             NEGMNEWSTheme(
-                darkTheme = prefs.darkTheme,
+                darkTheme = effectiveDarkTheme,
                 amoledBlack = prefs.amoledBlack,
                 fontScale = prefs.fontScale,
                 fontOption = prefs.fontStyle,
@@ -611,6 +617,8 @@ fun NegmNewsAppRoot(
                         onWhatsAppShare = shareArticleWhatsApp,
                         onOpenOwnerProfile = openCommercialProfile,
                         favoriteCategoryIds = preferences.favoriteCategories,
+                        hiddenCategoryIds = preferences.hiddenCategories,
+                        categoryOrderCsv = preferences.categoryOrderCsv,
                         onOpenReels = { navigateSingleTop(NegmRoutes.REELS) },
                         appSettings = publicSettings,
                         currentVersionCode = BuildConfig.VERSION_CODE,
@@ -981,6 +989,9 @@ fun NegmNewsAppRoot(
                     onToggleHapticFeedback = viewModel::setHapticFeedbackEnabled,
                     onToggleTopicSubscription = viewModel::toggleTopicSubscription,
                     onResyncFcmTopics = { viewModel.resyncFcmTopics(silent = false) },
+                    onSelectThemeMode = viewModel::setThemeMode,
+                    onToggleHiddenCategory = viewModel::toggleHiddenCategory,
+                    onSetCategoryOrder = viewModel::setCategoryOrder,
                     onResetDefaults = viewModel::resetUserPreferences
                 )
             }

@@ -1004,7 +1004,7 @@ fun NegmBottomBar(
         Brush.horizontalGradient(
             listOf(
                 activeAccent.copy(alpha = 0.85f),
-                NegmNeonCyan.copy(alpha = 0.65f),
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
                 activeAccent.copy(alpha = 0.85f)
             )
         )
