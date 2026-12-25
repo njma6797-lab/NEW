@@ -1073,6 +1073,46 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch { preferencesStore.setCategoryOrder(orderedIds) }
     }
 
+    fun setDataSaverEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDataSaverEnabled(enabled) }
+    }
+
+    fun toggleFollowedTopic(topic: String) {
+        viewModelScope.launch {
+            preferencesStore.toggleFollowedTopic(topic)
+            val nowFollowed = topic.trim() in preferences.value.followedTopics
+            _statusMessage.value = if (nowFollowed) {
+                "تمت إلغاء متابعة: $topic"
+            } else {
+                "تتم الآن متابعة: $topic"
+            }
+        }
+    }
+
+    fun toggleFollowedJournalist(name: String) {
+        viewModelScope.launch {
+            preferencesStore.toggleFollowedJournalist(name)
+            val nowFollowed = name.trim() in preferences.value.followedJournalists
+            _statusMessage.value = if (nowFollowed) {
+                "تم إلغاء متابعة: $name"
+            } else {
+                "تتم الآن متابعة: $name"
+            }
+        }
+    }
+
+    fun syncBookmarksNow() {
+        viewModelScope.launch {
+            val user = _session.value
+            if (user == null) {
+                _statusMessage.value = "سجّل الدخول أولاً لمزامنة المحفوظات عبر أجهزتك"
+                return@launch
+            }
+            refreshNewsFeed(notifyOnDone = false)
+            _statusMessage.value = "تمت مزامنة المحفوظات مع حسابك (${bookmarks.value.size} خبر)"
+        }
+    }
+
     fun setPrintingEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setPrintingEnabled(enabled) }
     }
@@ -1704,6 +1744,33 @@ class NegmMainViewModel @JvmOverloads constructor(
             onBeforeSignOut = { _session.value = null },
             onSignOutComplete = { _statusMessage.value = "تم تسجيل الخروج بنجاح" }
         )
+    }
+
+    fun deleteAccount(context: android.content.Context) {
+        viewModelScope.launch {
+            val user = FirebaseSafe.getAuth(context)?.currentUser
+            if (user == null) {
+                _statusMessage.value = "لا يوجد حساب مسجّل حالياً"
+                return@launch
+            }
+            val uid = user.uid
+            runCatching {
+                FirebaseSafe.getFirestore(context)?.collection("users")?.document(uid)?.delete()
+            }
+            user.delete().addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    _session.value = null
+                    _statusMessage.value = "تم حذف حسابك بنجاح"
+                } else {
+                    val msg = task.exception?.localizedMessage.orEmpty()
+                    _statusMessage.value = if (msg.contains("recent", ignoreCase = true)) {
+                        "لحماية حسابك: يرجى تسجيل الخروج والدخول مرة أخرى ثم إعادة طلب حذف الحساب"
+                    } else {
+                        "تعذر حذف الحساب الآن: ${msg.ifBlank { "تحقق من الاتصال" }}"
+                    }
+                }
+            }
+        }
     }
 
     fun submitContactMessage(

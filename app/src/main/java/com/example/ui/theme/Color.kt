@@ -2,46 +2,46 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// NEGM NEWS — Flagship Obsidian Glass & Broadsheet Crimson Palette (Black • White • Single Crimson)
-val NegmObsidian = Color(0xFF06070A)          // Deep Newsroom Obsidian Background
-val NegmCarbonSurface = Color(0xFF0E1117)     // Elevated Smoked Glass Surface
-val NegmElevatedCharcoal = Color(0xFF151922)  // Authoritative Editorial Desk Card
-val NegmSurfaceHighest = Color(0xFF1E2430)    // Layered Glass Surface
-val NegmBorderDark = Color(0xFF283040)        // Precision Hairline Rule
+// NEGM NEWS — Authoritative Broadsheet Palette (#FFFFFF • #111111 • #B3121F)
+val NegmObsidian = Color(0xFF111111)          // Clean Dark Background
+val NegmCarbonSurface = Color(0xFF181818)     // Dark Card Surface
+val NegmElevatedCharcoal = Color(0xFF222222)  // Elevated Dark Surface
+val NegmSurfaceHighest = Color(0xFF2B2B2B)    // Highest Dark Surface
+val NegmBorderDark = Color(0xFF2E2E2E)        // Clean Dark Hairline Rule
 
-// Brand & Editorial Accents (Single Signature Broadcast Crimson + Crisp Neutrals)
-val NegmCrimson = Color(0xFFE11D48)           // Signature Newsroom Crimson
-val NegmCrimsonDeep = Color(0xFF9F1239)       // Deep Broadcast Burgundy
-val NegmCrimsonSoft = Color(0x2EE11D48)
-val NegmSapphire = Color(0xFF1E293B)          // Deep Neutral Slate (keeps crimson dominant)
-val NegmCyanAccent = Color(0xFF00E5FF)        // Optional Neon Accent Token
-val NegmGoldAccent = Color(0xFFD4A017)        // Subtle Editorial Brass
+// Brand & Editorial Accents (Single Signature Broadsheet Red)
+val NegmCrimson = Color(0xFFB3121F)           // Official NEGM NEWS Broadsheet Red
+val NegmCrimsonDeep = Color(0xFF8C0D17)       // Deep Press Red
+val NegmCrimsonSoft = Color(0x1FB3121F)
+val NegmSapphire = Color(0xFF111111)          // Neutral Ink (no blue clutter on Home)
+val NegmCyanAccent = Color(0xFF00E5FF)        // Legacy token for non-Home tool screens
+val NegmGoldAccent = Color(0xFFB8860B)        // Legacy token for non-Home tool screens
 val NegmGold = Color(0xFFFDE68A)
 val NegmFacebookBlue = Color(0xFF1877F2)
 val NegmLiveEmerald = Color(0xFF10B981)
 
 // Dark Text
-val NegmWhite = Color(0xFFFAFAFC)
-val NegmAshGray = Color(0xFFB4BDCB)
-val NegmMutedSlate = Color(0xFF7B8596)
+val NegmWhite = Color(0xFFFFFFFF)
+val NegmAshGray = Color(0xFFB8B8B8)
+val NegmMutedSlate = Color(0xFF888888)
 
-// NEGM NEWS — Crisp Broadsheet Newsprint Light Palette
-val NegmLightBackground = Color(0xFFF5F6F8)   // Clean Broadsheet Off-White
-val NegmLightSurface = Color(0xFFFFFFFF)      // Pure Crisp Editorial Card
-val NegmLightSurfaceVariant = Color(0xFFECEEF2) // Refined Paper Tint
-val NegmLightBorder = Color(0xFFD6DAE2)       // Clean Hairline Divider
-val NegmLightTextPrimary = Color(0xFF0B0E14)  // High-Contrast Ink Black
-val NegmLightTextSecondary = Color(0xFF475060)
+// NEGM NEWS — Pure White Newspaper Default Light Palette
+val NegmLightBackground = Color(0xFFFFFFFF)   // Pure Crisp White
+val NegmLightSurface = Color(0xFFFFFFFF)      // Flat Pure White Card
+val NegmLightSurfaceVariant = Color(0xFFF4F4F4) // Subtle Paper Tint
+val NegmLightBorder = Color(0xFFE5E5E5)       // Thin Hairline Divider
+val NegmLightTextPrimary = Color(0xFF111111)  // High-Contrast Ink Black
+val NegmLightTextSecondary = Color(0xFF555555)
 
-// Neon Broadcast Lighting Accents (crisp newsroom edge glows)
-val NegmNeonCrimson = Color(0xFFFF1744)
+// Legacy Neon Tokens (kept for compatibility with studio/reels tools)
+val NegmNeonCrimson = Color(0xFFB3121F)
 val NegmNeonCyan = Color(0xFF00E5FF)
 val NegmNeonGold = Color(0xFFFFD600)
 val NegmNeonEmerald = Color(0xFF00E676)
 val NegmNeonFacebook = Color(0xFF298DFF)
 val NegmNeonViolet = Color(0xFFB388FF)
 
-/** Signature editorial desk accent (strict broadsheet crimson palette). */
+/** Signature editorial desk accent (strict single broadsheet red). */
 fun editorialCategoryAccent(categoryId: String): Color = when (categoryId.lowercase()) {
     "breaking", "accidents" -> NegmCrimsonDeep
     else -> NegmCrimson

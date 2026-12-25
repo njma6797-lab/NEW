@@ -288,8 +288,21 @@ const WEATHER_CITIES = {
 // --- STATE ---
 const state = {
   lang: localStorage.getItem("negm_lang") || "ar",
-  theme: localStorage.getItem("negm_theme") || "dark",
+  themeMode: localStorage.getItem("negm_theme_mode") || (localStorage.getItem("negm_theme") === "dark" ? "dark" : "light"),
+  theme: localStorage.getItem("negm_theme") || "light",
   fontScale: Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Number(localStorage.getItem("negm_font_scale")) || 1)),
+  lineSpacing: localStorage.getItem("negm_line_spacing") || "comfort",
+  dataSaver: localStorage.getItem("negm_data_saver") === "1",
+  imageQuality: localStorage.getItem("negm_img_quality") || "high",
+  quietHoursEnabled: localStorage.getItem("negm_quiet_enabled") === "1",
+  quietHoursStart: Number(localStorage.getItem("negm_quiet_start") || 23),
+  quietHoursEnd: Number(localStorage.getItem("negm_quiet_end") || 7),
+  hiddenCategories: JSON.parse(localStorage.getItem("negm_hidden_categories") || "[]"),
+  favoriteCategories: JSON.parse(localStorage.getItem("negm_favorite_categories") || "[]"),
+  categoryOrder: JSON.parse(localStorage.getItem("negm_category_order") || '["breaking","politics","world","economy","local","tech","sports","art","variety"]'),
+  followedTopics: JSON.parse(localStorage.getItem("negm_followed_topics") || "[]"),
+  followedJournalists: JSON.parse(localStorage.getItem("negm_followed_journalists") || "[]"),
+  searchDateRange: "all",
   weatherCity: localStorage.getItem("negm_weather_city") || "cairo",
   pushEnabled:
     typeof Notification !== "undefined" && Notification.permission === "granted"
@@ -1156,10 +1169,21 @@ function getAllDisplayArticles() {
     return (b.publishedMs || 0) - (a.publishedMs || 0);
   });
 
+  if (state.hiddenCategories && state.hiddenCategories.length > 0 && state.activeCategory === "all") {
+    merged = merged.filter((a) => !state.hiddenCategories.includes(a.categoryId));
+  }
+
   if (state.activeCategory !== "all") {
     merged = merged.filter((a) =>
       state.activeCategory === "breaking" ? (a.breaking || a.categoryId === "breaking") : a.categoryId === state.activeCategory
     );
+  }
+
+  const dateRange = state.searchDateRange || "all";
+  if (dateRange !== "all") {
+    const windowMs = dateRange === "today" ? 86400000 : dateRange === "week" ? 7 * 86400000 : 30 * 86400000;
+    const cutoff = nowMs - windowMs;
+    merged = merged.filter((a) => (a.publishedMs || 0) >= cutoff);
   }
 
   const q = state.searchQuery.trim().toLowerCase();
@@ -1731,6 +1755,9 @@ async function openArticleModal(id) {
   const words = `${art.title} ${art.summary || ""} ${art.content || ""}`.trim().split(/\s+/).length;
   const mins = Math.max(1, Math.floor(words / 160));
   $("modalReadTime").textContent = state.lang === "en" ? `${mins} min read` : `${mins} دقائق قراءة`;
+  if (typeof window.__negmUpdateModalFollowBtns === "function") {
+    window.__negmUpdateModalFollowBtns(art);
+  }
 
   const sumEl = $("modalSummary");
   if (art.summary && art.summary.trim() !== art.title.trim()) {
@@ -5892,4 +5919,293 @@ function initOwnerFbAutoPublisher() {
 
 initOwnerFbAutoPublisher();
 
+// --- FULL PARITY SETTINGS, FILTERS, FOLLOW TOPICS/JOURNALISTS, AND ACCOUNT ACTIONS ---
+function initFullParitySettings() {
+  const CAT_LABELS = {
+    breaking: "عاجل",
+    politics: "سياسة",
+    world: "العالم",
+    economy: "اقتصاد",
+    local: "محليات",
+    tech: "تكنولوجيا",
+    sports: "رياضة",
+    art: "فن وثقافة",
+    variety: "منوعات"
+  };
 
+  function resolveEffectiveTheme(mode) {
+    if (mode === "system") {
+      return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    return mode === "dark" ? "dark" : "light";
+  }
+
+  function applyParityAppearance() {
+    state.theme = resolveEffectiveTheme(state.themeMode || "light");
+    document.documentElement.setAttribute("data-theme", state.theme);
+    document.documentElement.setAttribute("data-line-spacing", state.lineSpacing || "comfort");
+    document.documentElement.setAttribute("data-data-saver", state.dataSaver ? "1" : "0");
+    document.querySelectorAll("#settingsThemeModeGroup [data-theme-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-theme-mode") === state.themeMode);
+    });
+    document.querySelectorAll("#settingsLineSpacingGroup [data-line-spacing]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-line-spacing") === state.lineSpacing);
+    });
+    document.querySelectorAll("#settingsImageQualityGroup [data-img-quality]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-img-quality") === state.imageQuality);
+    });
+    const ds = $("settingDataSaver");
+    if (ds) ds.checked = !!state.dataSaver;
+    const qh = $("settingQuietHoursEnabled");
+    if (qh) qh.checked = !!state.quietHoursEnabled;
+    const qs = $("settingQuietStart");
+    if (qs) qs.value = String(state.quietHoursStart);
+    const qe = $("settingQuietEnd");
+    if (qe) qe.value = String(state.quietHoursEnd);
+  }
+
+  function renderSectionsManager() {
+    const host = $("settingsSectionsManageList");
+    if (!host) return;
+    const order = Array.isArray(state.categoryOrder) && state.categoryOrder.length
+      ? state.categoryOrder
+      : Object.keys(CAT_LABELS);
+    host.innerHTML = order.map((catId, idx) => {
+      const label = CAT_LABELS[catId] || catId;
+      const isHidden = (state.hiddenCategories || []).includes(catId);
+      const isFav = (state.favoriteCategories || []).includes(catId);
+      return `
+        <div class="settings-sec-row">
+          <span>${idx + 1}. ${escapeHtml(label)}</span>
+          <div class="settings-sec-actions">
+            <button type="button" class="filter-chip ${isFav ? "active" : ""}" data-sec-fav="${catId}">${isFav ? "★ مفضل" : "☆"}</button>
+            <button type="button" class="filter-chip ${isHidden ? "active" : ""}" data-sec-hide="${catId}">${isHidden ? "مخفي" : "إظهار"}</button>
+            <button type="button" class="btn-outline-sm" data-sec-up="${catId}" ${idx === 0 ? "disabled" : ""}>↑</button>
+            <button type="button" class="btn-outline-sm" data-sec-down="${catId}" ${idx === order.length - 1 ? "disabled" : ""}>↓</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    host.querySelectorAll("[data-sec-fav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-sec-fav");
+        const list = Array.isArray(state.favoriteCategories) ? [...state.favoriteCategories] : [];
+        const i = list.indexOf(id);
+        if (i >= 0) list.splice(i, 1); else list.push(id);
+        state.favoriteCategories = list;
+        localStorage.setItem("negm_favorite_categories", JSON.stringify(list));
+        renderSectionsManager();
+        renderFeed();
+      });
+    });
+    host.querySelectorAll("[data-sec-hide]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-sec-hide");
+        const list = Array.isArray(state.hiddenCategories) ? [...state.hiddenCategories] : [];
+        const i = list.indexOf(id);
+        if (i >= 0) list.splice(i, 1); else list.push(id);
+        state.hiddenCategories = list;
+        localStorage.setItem("negm_hidden_categories", JSON.stringify(list));
+        renderSectionsManager();
+        renderFeed();
+      });
+    });
+    host.querySelectorAll("[data-sec-up]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-sec-up");
+        const arr = [...order];
+        const i = arr.indexOf(id);
+        if (i > 0) { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; }
+        state.categoryOrder = arr;
+        localStorage.setItem("negm_category_order", JSON.stringify(arr));
+        renderSectionsManager();
+      });
+    });
+    host.querySelectorAll("[data-sec-down]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-sec-down");
+        const arr = [...order];
+        const i = arr.indexOf(id);
+        if (i >= 0 && i < arr.length - 1) { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; }
+        state.categoryOrder = arr;
+        localStorage.setItem("negm_category_order", JSON.stringify(arr));
+        renderSectionsManager();
+      });
+    });
+  }
+
+  // Theme mode buttons (Light / Dark / System)
+  document.querySelectorAll("#settingsThemeModeGroup [data-theme-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.themeMode = btn.getAttribute("data-theme-mode") || "light";
+      localStorage.setItem("negm_theme_mode", state.themeMode);
+      localStorage.setItem("negm_theme", resolveEffectiveTheme(state.themeMode));
+      applyParityAppearance();
+      showToast(state.themeMode === "system" ? "المظهر: حسب الجهاز" : state.themeMode === "dark" ? "المظهر: غامق" : "المظهر: فاتح");
+    });
+  });
+
+  // Line spacing buttons
+  document.querySelectorAll("#settingsLineSpacingGroup [data-line-spacing]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.lineSpacing = btn.getAttribute("data-line-spacing") || "comfort";
+      localStorage.setItem("negm_line_spacing", state.lineSpacing);
+      applyParityAppearance();
+    });
+  });
+
+  // Data saver & image quality
+  $("settingDataSaver")?.addEventListener("change", (e) => {
+    state.dataSaver = !!e.target.checked;
+    localStorage.setItem("negm_data_saver", state.dataSaver ? "1" : "0");
+    if (state.dataSaver) {
+      state.imageQuality = "saver";
+      localStorage.setItem("negm_img_quality", "saver");
+    }
+    applyParityAppearance();
+    showToast(state.dataSaver ? "تم تفعيل وضع توفير النت" : "تم إيقاف وضع توفير النت");
+  });
+  document.querySelectorAll("#settingsImageQualityGroup [data-img-quality]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.imageQuality = btn.getAttribute("data-img-quality") || "high";
+      localStorage.setItem("negm_img_quality", state.imageQuality);
+      applyParityAppearance();
+    });
+  });
+
+  // Quiet hours
+  $("settingQuietHoursEnabled")?.addEventListener("change", (e) => {
+    state.quietHoursEnabled = !!e.target.checked;
+    localStorage.setItem("negm_quiet_enabled", state.quietHoursEnabled ? "1" : "0");
+    showToast(state.quietHoursEnabled ? "تم تفعيل ساعات الهدوء" : "تم إيقاف ساعات الهدوء");
+  });
+  $("settingQuietStart")?.addEventListener("change", (e) => {
+    state.quietHoursStart = Math.max(0, Math.min(23, Number(e.target.value) || 23));
+    localStorage.setItem("negm_quiet_start", String(state.quietHoursStart));
+  });
+  $("settingQuietEnd")?.addEventListener("change", (e) => {
+    state.quietHoursEnd = Math.max(0, Math.min(23, Number(e.target.value) || 7));
+    localStorage.setItem("negm_quiet_end", String(state.quietHoursEnd));
+  });
+
+  // Clear cache
+  $("settingsClearCacheBtn")?.addEventListener("click", async () => {
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      showToast("تم مسح الذاكرة المؤقتة بنجاح");
+    } catch (_) {
+      showToast("تم تنظيف البيانات المؤقتة");
+    }
+  });
+
+  // Account actions (Edit Profile / Sync Bookmarks / Sign Out / Delete Account)
+  $("settingsEditProfileBtn")?.addEventListener("click", () => {
+    $("settingsModal")?.classList.add("hidden");
+    $("drawerProfileBtn")?.click();
+  });
+  $("settingsSyncBookmarksBtn")?.addEventListener("click", () => {
+    if (!state.user) {
+      showToast("سجّل الدخول أولاً لمزامنة المحفوظات عبر أجهزتك");
+      return;
+    }
+    if (typeof loadCloudBookmarks === "function") loadCloudBookmarks();
+    showToast("تمت مزامنة المحفوظات مع حسابك");
+  });
+  $("settingsSignOutBtn")?.addEventListener("click", async () => {
+    if (!state.user) { showToast("أنت غير مسجّل دخول حالياً"); return; }
+    try {
+      await signOut(auth);
+      showToast("تم تسجيل الخروج بنجاح");
+    } catch (_) {
+      showToast("تعذر تسجيل الخروج");
+    }
+  });
+  $("settingsDeleteAccountBtn")?.addEventListener("click", async () => {
+    if (!state.user || !auth?.currentUser) {
+      showToast("لا يوجد حساب مسجّل دخول حالياً");
+      return;
+    }
+    if (!window.confirm("هل أنت متأكد من حذف حسابك نهائياً؟ لا يمكن التراجع عن هذه الخطوة.")) return;
+    try {
+      const uid = auth.currentUser.uid;
+      try { await deleteDoc(doc(db, "users", uid)); } catch (_) {}
+      await auth.currentUser.delete();
+      showToast("تم حذف حسابك بنجاح");
+    } catch (err) {
+      const msg = String(err?.message || "");
+      showToast(msg.includes("recent") ? "يرجى تسجيل الخروج والدخول مرة أخرى ثم إعادة حذف الحساب" : "تعذر حذف الحساب الآن");
+    }
+  });
+
+  // General links
+  $("settingsPrivacyBtn")?.addEventListener("click", () => {
+    $("settingsModal")?.classList.add("hidden");
+    switchTab("about");
+  });
+  $("settingsContactBtn")?.addEventListener("click", () => {
+    $("settingsModal")?.classList.add("hidden");
+    switchTab("about");
+  });
+  $("settingsReportBugBtn")?.addEventListener("click", () => {
+    $("settingsModal")?.classList.add("hidden");
+    switchTab("about");
+    showToast("يمكنك إرسال تقرير العطل عبر نموذج التواصل بالأسفل");
+  });
+
+  // Search category + date range filters
+  $("searchCategoryFilter")?.addEventListener("change", (e) => {
+    state.activeCategory = e.target.value || "all";
+    renderFeed();
+  });
+  $("searchDateFilter")?.addEventListener("change", (e) => {
+    state.searchDateRange = e.target.value || "all";
+    renderFeed();
+  });
+
+  // Follow Topic & Follow Journalist inside Article Modal
+  function updateModalFollowButtons(art) {
+    if (!art) return;
+    const topicLabel = getCategoryLabel(art.categoryId, art.categoryName);
+    const journalistLabel = art.sourceName || VERIFIED_JOURNALIST;
+    const tBtn = $("modalFollowTopicBtn");
+    const jBtn = $("modalFollowJournalistBtn");
+    if (tBtn) {
+      const on = (state.followedTopics || []).includes(topicLabel);
+      tBtn.classList.toggle("active", on);
+      tBtn.textContent = on ? `تتابع: ${topicLabel}` : `+ متابعة ${topicLabel}`;
+      tBtn.onclick = () => {
+        const list = Array.isArray(state.followedTopics) ? [...state.followedTopics] : [];
+        const i = list.indexOf(topicLabel);
+        if (i >= 0) list.splice(i, 1); else list.push(topicLabel);
+        state.followedTopics = list;
+        localStorage.setItem("negm_followed_topics", JSON.stringify(list));
+        updateModalFollowButtons(art);
+        showToast(i >= 0 ? `تم إلغاء متابعة ${topicLabel}` : `تتم الآن متابعة ${topicLabel}`);
+      };
+    }
+    if (jBtn) {
+      const on = (state.followedJournalists || []).includes(journalistLabel);
+      jBtn.classList.toggle("active", on);
+      jBtn.textContent = on ? `تتابع: ${journalistLabel}` : `+ متابعة الكاتب`;
+      jBtn.onclick = () => {
+        const list = Array.isArray(state.followedJournalists) ? [...state.followedJournalists] : [];
+        const i = list.indexOf(journalistLabel);
+        if (i >= 0) list.splice(i, 1); else list.push(journalistLabel);
+        state.followedJournalists = list;
+        localStorage.setItem("negm_followed_journalists", JSON.stringify(list));
+        updateModalFollowButtons(art);
+        showToast(i >= 0 ? `تم إلغاء متابعة ${journalistLabel}` : `تتم الآن متابعة ${journalistLabel}`);
+      };
+    }
+  }
+  window.__negmUpdateModalFollowBtns = updateModalFollowButtons;
+
+  applyParityAppearance();
+  renderSectionsManager();
+}
+
+initFullParitySettings();

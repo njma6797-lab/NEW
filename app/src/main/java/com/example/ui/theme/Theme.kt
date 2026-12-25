@@ -23,9 +23,9 @@ val LocalImageQualityMode = staticCompositionLocalOf { ImageQualityMode.HIGH }
 val LocalShowSummariesInFeed = staticCompositionLocalOf { true }
 val LocalCompactFeedMode = staticCompositionLocalOf { false }
 val LocalShowReadingTime = staticCompositionLocalOf { true }
-val LocalNeonEffectsEnabled = staticCompositionLocalOf { true }
-val LocalNeonAccentColor = staticCompositionLocalOf { NegmNeonCrimson }
-val LocalNeonGlowLevel = staticCompositionLocalOf { 2 }
+val LocalNeonEffectsEnabled = staticCompositionLocalOf { false }
+val LocalNeonAccentColor = staticCompositionLocalOf { NegmCrimson }
+val LocalNeonGlowLevel = staticCompositionLocalOf { 0 }
 
 fun resolveNeonAccentColor(themeKey: String): Color = when (themeKey.lowercase()) {
     "cyan" -> NegmNeonCyan
@@ -125,7 +125,7 @@ val NegmShapes = Shapes(
 
 @Composable
 fun NEGMNEWSTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     amoledBlack: Boolean = false,
     fontScale: FontScaleOption = FontScaleOption.MEDIUM,
     fontOption: ArabicFontOption = ArabicFontOption.CAIRO,
@@ -134,9 +134,9 @@ fun NEGMNEWSTheme(
     showSummariesInFeed: Boolean = true,
     compactFeedMode: Boolean = false,
     showReadingTime: Boolean = true,
-    neonEffectsEnabled: Boolean = true,
+    neonEffectsEnabled: Boolean = false,
     neonAccentTheme: String = "crimson",
-    neonGlowLevel: Int = 2,
+    neonGlowLevel: Int = 0,
     appLanguage: AppLanguage = AppLanguage.AR,
     content: @Composable () -> Unit
 ) {

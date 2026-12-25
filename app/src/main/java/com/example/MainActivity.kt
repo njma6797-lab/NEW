@@ -541,6 +541,7 @@ fun NegmNewsAppRoot(
                         onMenuClick = { scope.launch { drawerState.open() } },
                         onBackClick = { navController.popBackStack() },
                         onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
+                        onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
                         onAccountClick = {
                             if (session == null) {
                                 showSignInSheet = true
@@ -555,17 +556,19 @@ fun NegmNewsAppRoot(
                         fontScaleLabel = if (isReadingView) "${readingFontPercent}%" else null,
                         onResetFontScale = if (isReadingView) ({ viewModel.setFontScale(FontScaleOption.MEDIUM) }) else null
                     )
-                    BreakingNewsTicker(
-                        items = effectiveBreakingTicker,
-                        enabled = publicSettings.breakingTickerEnabled,
-                        onItemClick = { item ->
-                            if (item.newsId.isNotBlank()) {
-                                navigateSingleTop(NegmRoutes.newsDetail(item.newsId))
-                            } else {
-                                navigateSingleTop(NegmRoutes.BREAKING)
+                    if (currentRoute != NegmRoutes.HOME) {
+                        BreakingNewsTicker(
+                            items = effectiveBreakingTicker,
+                            enabled = publicSettings.breakingTickerEnabled,
+                            onItemClick = { item ->
+                                if (item.newsId.isNotBlank()) {
+                                    navigateSingleTop(NegmRoutes.newsDetail(item.newsId))
+                                } else {
+                                    navigateSingleTop(NegmRoutes.BREAKING)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                     if (!isOnline) {
                         com.example.ui.components.OfflineStatusBanner(
                             cachedCount = publishedNews.size,
@@ -619,6 +622,9 @@ fun NegmNewsAppRoot(
                         favoriteCategoryIds = preferences.favoriteCategories,
                         hiddenCategoryIds = preferences.hiddenCategories,
                         categoryOrderCsv = preferences.categoryOrderCsv,
+                        followedTopics = preferences.followedTopics,
+                        followedJournalists = preferences.followedJournalists,
+                        breakingTickerItems = effectiveBreakingTicker,
                         onOpenReels = { navigateSingleTop(NegmRoutes.REELS) },
                         appSettings = publicSettings,
                         currentVersionCode = BuildConfig.VERSION_CODE,
@@ -668,7 +674,9 @@ fun NegmNewsAppRoot(
                     },
                     ownerLiveActive = publicSettings.ownerLiveActive,
                     ownerLiveTitle = publicSettings.ownerLiveTitle,
-                    ownerLiveUrl = publicSettings.ownerLiveUrl
+                    ownerLiveUrl = publicSettings.ownerLiveUrl,
+                    onOpenReels = { navigateSingleTop(NegmRoutes.REELS) },
+                    publishedCount = publishedNews.size
                 )
             }
 
@@ -835,6 +843,10 @@ fun NegmNewsAppRoot(
                         session = session,
                         isEnrichingFullContent = isEnrichingFullContent,
                         isOwnerStaff = isOwnerStaff,
+                        followedTopics = preferences.followedTopics,
+                        followedJournalists = preferences.followedJournalists,
+                        onToggleFollowTopic = viewModel::toggleFollowedTopic,
+                        onToggleFollowJournalist = viewModel::toggleFollowedJournalist,
                         autoListenRequested = autoListenArticleId == newsId,
                         onConsumeAutoListen = viewModel::consumeAutoListenArticleId,
                         onOpenAiAssistant = { viewModel.openAiAssistant(it) },
@@ -992,6 +1004,9 @@ fun NegmNewsAppRoot(
                     onSelectThemeMode = viewModel::setThemeMode,
                     onToggleHiddenCategory = viewModel::toggleHiddenCategory,
                     onSetCategoryOrder = viewModel::setCategoryOrder,
+                    onToggleDataSaver = viewModel::setDataSaverEnabled,
+                    onSyncBookmarksNow = viewModel::syncBookmarksNow,
+                    onDeleteAccount = { viewModel.deleteAccount(context) },
                     onResetDefaults = viewModel::resetUserPreferences
                 )
             }
@@ -1180,39 +1195,46 @@ fun NegmNewsAppRoot(
     }
     }
 
-    NegmFloatingNotificationBubble(
-        bubbleState = floatingBubbleState,
-        onClick = { viewModel.openFloatingMiniApp() },
-        modifier = Modifier
-            .align(Alignment.CenterEnd)
-            .padding(end = 12.dp)
-    )
-
-    val bubbleArticle = floatingBubbleState.article
-    NegmCenteredMiniAppPopup(
-        bubbleState = floatingBubbleState,
-        isBookmarked = bubbleArticle != null && bubbleArticle.id in bookmarkedIds,
-        onOpenFullStory = { art ->
-            viewModel.minimizeFloatingMiniApp()
-            openArticle(art)
-        },
-        onToggleBookmark = { art -> viewModel.toggleBookmark(art) },
-        onCopyLink = { art ->
-            viewModel.recordArticleLinkCopy(art)
-            ShareHelper.copyArticleLink(context, art)
-            viewModel.postStatusMessage(
-                if (strings.isEnglish) "Permalink copied" else "تم نسخ رابط الخبر الدائم"
-            )
-        },
-        onShareArticle = { art -> shareArticle(art) },
-        onWatchLive = {
-            viewModel.minimizeFloatingMiniApp()
-            navigateBottomTab(NegmRoutes.LIVE)
-        },
-        onNextStory = { viewModel.cycleFloatingMiniAppNext() },
-        onMinimize = { viewModel.minimizeFloatingMiniApp() },
-        onDismiss = { viewModel.dismissFloatingBubble() }
-    )
+    // Floating notification bubble removed per broadsheet Home redesign; update alert uses dismissible modal below.
+    if (publicSettings.latestAppVersionCode > BuildConfig.VERSION_CODE &&
+        preferences.dismissedUpdateVersionCode < publicSettings.latestAppVersionCode
+    ) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdateBanner(publicSettings.latestAppVersionCode) },
+            title = {
+                Text(
+                    if (strings.isEnglish) "App Update Available" else "تحديث جديد متاح لنجم نيوز",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    publicSettings.latestAppUpdateNotes.ifBlank {
+                        if (strings.isEnglish) "Version ${publicSettings.latestAppVersionName} is ready with improvements."
+                        else "الإصدار ${publicSettings.latestAppVersionName} متاح الآن بتحسينات جديدة."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissUpdateBanner(publicSettings.latestAppVersionCode)
+                        if (!ShareHelper.openDownloadUrl(context, publicSettings.latestAppDownloadUrl)) {
+                            ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson)
+                ) {
+                    Text(if (strings.isEnglish) "Download" else "تنزيل التحديث", color = NegmWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUpdateBanner(publicSettings.latestAppVersionCode) }) {
+                    Text(if (strings.isEnglish) "Later" else "إغلاق")
+                }
+            }
+        )
+    }
     }
 
     if (showSignInSheet) {

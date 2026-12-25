@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="ar" dir="rtl" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -122,6 +122,24 @@
           placeholder="ابحث في العناوين، التقارير، الأقسام..."
           aria-label="بحث في الأخبار"
         />
+        <select id="searchCategoryFilter" class="search-select" aria-label="تصفية حسب القسم">
+          <option value="all">كل الأقسام</option>
+          <option value="breaking">عاجل</option>
+          <option value="politics">سياسة</option>
+          <option value="world">العالم</option>
+          <option value="economy">اقتصاد</option>
+          <option value="local">محليات</option>
+          <option value="tech">تكنولوجيا</option>
+          <option value="sports">رياضة</option>
+          <option value="art">فن وثقافة</option>
+          <option value="variety">منوعات</option>
+        </select>
+        <select id="searchDateFilter" class="search-select" aria-label="تصفية حسب التاريخ">
+          <option value="all">كل الأوقات</option>
+          <option value="today">اليوم</option>
+          <option value="week">آخر 7 أيام</option>
+          <option value="month">آخر 30 يوماً</option>
+        </select>
         <button id="clearSearchBtn" class="btn-outline-sm hidden" type="button">مسح</button>
       </div>
     </div>
@@ -797,6 +815,10 @@
           <span>•</span>
           <span id="modalReadTime"></span>
         </div>
+        <div class="modal-follow-row">
+          <button id="modalFollowTopicBtn" type="button" class="filter-chip">+ متابعة القسم</button>
+          <button id="modalFollowJournalistBtn" type="button" class="filter-chip">+ متابعة الكاتب</button>
+        </div>
 
         <div class="modal-permalink-bar">
           <a id="modalPermalinkAnchor" href="#" class="permalink-url" dir="ltr"></a>
@@ -1094,6 +1116,82 @@
             <button id="settingsFacebookShareBtn" type="button" class="btn-outline-sm">مشاركة الصفحة</button>
           </div>
         </section>
+
+        <div class="setting-row-card" style="flex-direction:column;align-items:stretch;">
+          <div class="setting-row-info" style="flex:none;">
+            <strong>المظهر، القراءة، الأقسام، البيانات، والحساب</strong>
+            <p class="muted-note">كل اختيار يُحفظ تلقائياً في جهازك ويعمل فوراً داخل البوابة.</p>
+          </div>
+
+          <div class="settings-subgroup">
+            <strong>1. المظهر (Appearance)</strong>
+            <div class="notif-chips-wrap" id="settingsThemeModeGroup">
+              <button type="button" class="filter-chip" data-theme-mode="light">فاتح</button>
+              <button type="button" class="filter-chip" data-theme-mode="dark">غامق</button>
+              <button type="button" class="filter-chip" data-theme-mode="system">حسب الجهاز</button>
+            </div>
+          </div>
+
+          <div class="settings-subgroup">
+            <strong>2. القراءة والمسافة بين السطور والمعاينة</strong>
+            <div class="notif-chips-wrap" id="settingsLineSpacingGroup">
+              <button type="button" class="filter-chip" data-line-spacing="compact">مضغوط</button>
+              <button type="button" class="filter-chip" data-line-spacing="comfort">مريح</button>
+              <button type="button" class="filter-chip" data-line-spacing="spacious">واسع</button>
+            </div>
+            <div id="settingsLivePreview" class="settings-live-preview">
+              <strong>معاينة مباشرة: نجم نيوز تغطية إخبارية لحظية</strong>
+              <p>هكذا سيظهر نص المقالات بالحجم ونوع الخط والمسافة بين السطور التي اخترتها.</p>
+            </div>
+          </div>
+
+          <div class="settings-subgroup">
+            <strong>3. الأقسام (إخفاء وتفضيل وترتيب)</strong>
+            <div id="settingsSectionsManageList" class="settings-sections-list"></div>
+          </div>
+
+          <div class="settings-subgroup">
+            <strong>4. ساعات هدوء الإشعارات</strong>
+            <label class="chk"><input id="settingQuietHoursEnabled" type="checkbox" /> <span>تفعيل ساعات الهدوء (إيقاف التنبيهات ليلاً)</span></label>
+            <div class="setting-row-actions" style="margin-top:6px;">
+              <label class="muted-note">من <input id="settingQuietStart" type="number" min="0" max="23" value="23" class="quiet-hour-input" /></label>
+              <label class="muted-note">إلى <input id="settingQuietEnd" type="number" min="0" max="23" value="7" class="quiet-hour-input" /></label>
+            </div>
+          </div>
+
+          <div class="settings-subgroup">
+            <strong>5. البيانات والذاكرة المؤقتة</strong>
+            <label class="chk"><input id="settingDataSaver" type="checkbox" /> <span>توفير النت (تقليل حجم الصور وإيقاف الفيديو التلقائي)</span></label>
+            <div class="notif-chips-wrap" id="settingsImageQualityGroup">
+              <button type="button" class="filter-chip" data-img-quality="high">جودة عالية</button>
+              <button type="button" class="filter-chip" data-img-quality="balanced">متوازنة</button>
+              <button type="button" class="filter-chip" data-img-quality="saver">توفير البيانات</button>
+            </div>
+            <div class="setting-row-actions" style="margin-top:6px;">
+              <button id="settingsClearCacheBtn" type="button" class="btn-outline-sm">مسح الذاكرة المؤقتة</button>
+            </div>
+          </div>
+
+          <div class="settings-subgroup">
+            <strong>6. الحساب والمزامنة</strong>
+            <div class="setting-row-actions" style="flex-wrap:wrap;">
+              <button id="settingsEditProfileBtn" type="button" class="btn-outline-sm">تعديل الملف</button>
+              <button id="settingsSyncBookmarksBtn" type="button" class="btn-outline-sm">مزامنة المحفوظات</button>
+              <button id="settingsSignOutBtn" type="button" class="btn-outline-sm">تسجيل الخروج</button>
+              <button id="settingsDeleteAccountBtn" type="button" class="btn-outline-sm btn-danger-outline">حذف الحساب</button>
+            </div>
+          </div>
+
+          <div class="settings-subgroup">
+            <strong>7. عام والدعم</strong>
+            <div class="setting-row-actions" style="flex-wrap:wrap;">
+              <button id="settingsPrivacyBtn" type="button" class="btn-outline-sm">سياسة الخصوصية</button>
+              <button id="settingsContactBtn" type="button" class="btn-outline-sm">تواصل معنا</button>
+              <button id="settingsReportBugBtn" type="button" class="btn-outline-sm">الإبلاغ عن خطأ</button>
+              <span class="muted-note" style="align-self:center;">الإصدار v1.1</span>
+            </div>
+          </div>
+        </div>
 
         <div class="setting-row-card" style="flex-direction:column;align-items:stretch;">
           <div class="setting-row-info" style="flex:none;">

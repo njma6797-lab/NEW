@@ -242,6 +242,9 @@ fun SettingsScreen(
     onSelectThemeMode: (String) -> Unit = {},
     onToggleHiddenCategory: (String) -> Unit = {},
     onSetCategoryOrder: (List<String>) -> Unit = {},
+    onToggleDataSaver: (Boolean) -> Unit = {},
+    onSyncBookmarksNow: () -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
     onResetDefaults: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -256,6 +259,7 @@ fun SettingsScreen(
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
@@ -741,8 +745,64 @@ fun SettingsScreen(
                                     Text(strings.signOut)
                                 }
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onSyncBookmarksNow,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_sync_bookmarks_btn")
+                                ) {
+                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (strings.isEnglish) "Sync Saved" else "مزامنة المحفوظات")
+                                }
+                                OutlinedButton(
+                                    onClick = { showDeleteAccountDialog = true },
+                                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_delete_account_btn")
+                                ) {
+                                    Text(if (strings.isEnglish) "Delete Account" else "حذف الحساب")
+                                }
+                            }
                         }
                     }
+                }
+                if (showDeleteAccountDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showDeleteAccountDialog = false },
+                        title = {
+                            Text(if (strings.isEnglish) "Delete Account?" else "حذف الحساب نهائياً؟")
+                        },
+                        text = {
+                            Text(
+                                if (strings.isEnglish)
+                                    "Your account profile will be permanently deleted. This action cannot be undone."
+                                else
+                                    "سيتم حذف ملف حسابك نهائياً ولا يمكن التراجع عن هذه الخطوة."
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    showDeleteAccountDialog = false
+                                    onDeleteAccount()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Text(if (strings.isEnglish) "Delete" else "حذف")
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { showDeleteAccountDialog = false }) {
+                                Text(if (strings.isEnglish) "Cancel" else "إلغاء")
+                            }
+                        }
+                    )
                 }
             }
 
@@ -2404,8 +2464,17 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         SettingsToggleRow(
-                            title = if (strings.isEnglish) "Autoplay Muted Commercial Banner" else "تشغيل بانر الفيديو الصامت تلقائياً",
-                            subtitle = if (strings.isEnglish) "Loop the 100M+ channel video silently" else "تشغيل فيديو القناة التجارية بدون صوت تلقائياً في الملف الشخصي",
+                            title = if (strings.isEnglish) "Data Saver Mode" else "توفير الإنترنت والبيانات",
+                            subtitle = if (strings.isEnglish) "Reduce image size and disable autoplay videos" else "خفض حجم الصور وإيقاف التشغيل التلقائي للفيديو لتوفير الباقة",
+                            icon = Icons.Default.HighQuality,
+                            checked = preferences.dataSaverEnabled,
+                            onCheckedChange = onToggleDataSaver,
+                            testTag = "settings_data_saver_switch"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        SettingsToggleRow(
+                            title = if (strings.isEnglish) "Autoplay Muted Commercial Banner" else "تشغيل الفيديو تلقائياً",
+                            subtitle = if (strings.isEnglish) "Loop the 100M+ channel video silently" else "تشغيل بانر الفيديو تلقائياً بدون صوت",
                             icon = Icons.Default.Campaign,
                             checked = preferences.autoPlayCommercialBanner,
                             onCheckedChange = onToggleAutoPlayCommercialBanner,

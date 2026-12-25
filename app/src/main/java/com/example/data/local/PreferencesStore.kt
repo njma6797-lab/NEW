@@ -46,7 +46,7 @@ fun ImageQualityMode.localizedSubtitle(language: AppLanguage): String =
     if (language == AppLanguage.EN) subtitleEn else subtitle
 
 data class UserPreferences(
-    val darkTheme: Boolean = true,
+    val darkTheme: Boolean = false,
     val amoledBlack: Boolean = false,
     val fontScale: FontScaleOption = FontScaleOption.MEDIUM,
     val fontStyle: ArabicFontOption = ArabicFontOption.CAIRO,
@@ -82,11 +82,11 @@ data class UserPreferences(
     val quietHoursStartHour: Int = 23,
     val quietHoursEndHour: Int = 7,
     val breakingDigestEnabled: Boolean = true,
-    val neonEffectsEnabled: Boolean = true,
+    val neonEffectsEnabled: Boolean = false,
     val autoRefreshOnOpen: Boolean = true,
     val fcmToken: String = "",
     val neonAccentTheme: String = "crimson",
-    val neonGlowLevel: Int = 2,
+    val neonGlowLevel: Int = 0,
     val hapticFeedbackEnabled: Boolean = true,
     val fbAutoPublishEnabled: Boolean = false,
     val fbAutoPublishPageId: String = "",
@@ -97,9 +97,12 @@ data class UserPreferences(
     val fbAutoPublishLastRunMs: Long = 0L,
     val fbAutoPublishLastStatus: String = "",
     val fbAutoPublishIntervalMinutes: Int = 15,
-    val themeMode: String = "DARK",
+    val themeMode: String = "LIGHT",
     val hiddenCategories: Set<String> = emptySet(),
-    val categoryOrderCsv: String = ""
+    val categoryOrderCsv: String = "",
+    val dataSaverEnabled: Boolean = false,
+    val followedTopics: Set<String> = emptySet(),
+    val followedJournalists: Set<String> = emptySet()
 ) {
     fun hasFbAutoPublished(articleId: String): Boolean {
         if (articleId.isBlank() || fbAutoPublishPublishedIdsCsv.isBlank()) return false
@@ -192,12 +195,15 @@ class PreferencesStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HIDDEN_CATEGORIES = stringSetPreferencesKey("hidden_categories")
         val CATEGORY_ORDER_CSV = stringPreferencesKey("category_order_csv")
+        val DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
+        val FOLLOWED_TOPICS = stringSetPreferencesKey("followed_topics")
+        val FOLLOWED_JOURNALISTS = stringSetPreferencesKey("followed_journalists")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
         val lang = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE])
         UserPreferences(
-            darkTheme = prefs[Keys.DARK_THEME] ?: true,
+            darkTheme = prefs[Keys.DARK_THEME] ?: false,
             amoledBlack = prefs[Keys.AMOLED_BLACK] ?: false,
             fontScale = FontScaleOption.fromName(prefs[Keys.FONT_SCALE]),
             fontStyle = ArabicFontOption.fromName(prefs[Keys.FONT_STYLE]),
@@ -233,11 +239,11 @@ class PreferencesStore(private val context: Context) {
             quietHoursStartHour = (prefs[Keys.QUIET_HOURS_START_HOUR] ?: 23).coerceIn(0, 23),
             quietHoursEndHour = (prefs[Keys.QUIET_HOURS_END_HOUR] ?: 7).coerceIn(0, 23),
             breakingDigestEnabled = prefs[Keys.BREAKING_DIGEST_ENABLED] ?: true,
-            neonEffectsEnabled = prefs[Keys.NEON_EFFECTS_ENABLED] ?: true,
+            neonEffectsEnabled = prefs[Keys.NEON_EFFECTS_ENABLED] ?: false,
             autoRefreshOnOpen = prefs[Keys.AUTO_REFRESH_ON_OPEN] ?: true,
             fcmToken = prefs[Keys.FCM_TOKEN] ?: "",
             neonAccentTheme = prefs[Keys.NEON_ACCENT_THEME] ?: "crimson",
-            neonGlowLevel = (prefs[Keys.NEON_GLOW_LEVEL] ?: 2).coerceIn(0, 2),
+            neonGlowLevel = (prefs[Keys.NEON_GLOW_LEVEL] ?: 0).coerceIn(0, 2),
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
             fbAutoPublishEnabled = prefs[Keys.FB_AUTO_PUBLISH_ENABLED] ?: false,
             fbAutoPublishPageId = prefs[Keys.FB_AUTO_PUBLISH_PAGE_ID] ?: "",
@@ -249,9 +255,12 @@ class PreferencesStore(private val context: Context) {
             fbAutoPublishLastStatus = prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] ?: "",
             fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 15).coerceIn(15, 180),
             themeMode = prefs[Keys.THEME_MODE]?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
-                ?: if (prefs[Keys.DARK_THEME] == false) "LIGHT" else "DARK",
+                ?: if (prefs[Keys.DARK_THEME] == true) "DARK" else "LIGHT",
             hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet(),
-            categoryOrderCsv = prefs[Keys.CATEGORY_ORDER_CSV] ?: ""
+            categoryOrderCsv = prefs[Keys.CATEGORY_ORDER_CSV] ?: "",
+            dataSaverEnabled = prefs[Keys.DATA_SAVER_ENABLED] ?: false,
+            followedTopics = prefs[Keys.FOLLOWED_TOPICS] ?: emptySet(),
+            followedJournalists = prefs[Keys.FOLLOWED_JOURNALISTS] ?: emptySet()
         )
     }
 
@@ -283,6 +292,36 @@ class PreferencesStore(private val context: Context) {
         val cleaned = orderedIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         context.negmDataStore.edit { prefs ->
             prefs[Keys.CATEGORY_ORDER_CSV] = cleaned.joinToString(",")
+        }
+    }
+
+    suspend fun setDataSaverEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { prefs ->
+            prefs[Keys.DATA_SAVER_ENABLED] = enabled
+            if (enabled) {
+                prefs[Keys.IMAGE_QUALITY] = ImageQualityMode.DATA_SAVER.name
+                prefs[Keys.AUTO_PLAY_COMMERCIAL_BANNER] = false
+            }
+        }
+    }
+
+    suspend fun toggleFollowedTopic(topic: String) {
+        val clean = topic.trim()
+        if (clean.isBlank()) return
+        context.negmDataStore.edit { prefs ->
+            val current = (prefs[Keys.FOLLOWED_TOPICS] ?: emptySet()).toMutableSet()
+            if (!current.add(clean)) current.remove(clean)
+            prefs[Keys.FOLLOWED_TOPICS] = current
+        }
+    }
+
+    suspend fun toggleFollowedJournalist(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        context.negmDataStore.edit { prefs ->
+            val current = (prefs[Keys.FOLLOWED_JOURNALISTS] ?: emptySet()).toMutableSet()
+            if (!current.add(clean)) current.remove(clean)
+            prefs[Keys.FOLLOWED_JOURNALISTS] = current
         }
     }
 

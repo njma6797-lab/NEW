@@ -63,6 +63,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -148,7 +150,11 @@ fun NewsDetailScreen(
     onWhatsAppShare: ((NewsArticle) -> Unit)? = null,
     onPinShortcut: ((NewsArticle) -> Unit)? = null,
     onPrintArticle: ((NewsArticle) -> Unit)? = null,
-    onOpenOwnerProfile: (() -> Unit)? = null
+    onOpenOwnerProfile: (() -> Unit)? = null,
+    followedTopics: Set<String> = emptySet(),
+    followedJournalists: Set<String> = emptySet(),
+    onToggleFollowTopic: ((String) -> Unit)? = null,
+    onToggleFollowJournalist: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -420,6 +426,58 @@ fun NewsDetailScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (onToggleFollowTopic != null || onToggleFollowJournalist != null) {
+                    val topicLabel = article.categoryName.ifBlank { article.categoryId }
+                    val journalistLabel = article.verifiedJournalistDisplay().ifBlank { article.sourceName }
+                    val isTopicFollowed = topicLabel in followedTopics
+                    val isJournalistFollowed = journalistLabel in followedJournalists
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (onToggleFollowTopic != null && topicLabel.isNotBlank()) {
+                            FilterChip(
+                                selected = isTopicFollowed,
+                                onClick = { onToggleFollowTopic(topicLabel) },
+                                label = {
+                                    Text(
+                                        if (strings.isEnglish) {
+                                            if (isTopicFollowed) "Following $topicLabel" else "+ Follow $topicLabel"
+                                        } else {
+                                            if (isTopicFollowed) "تتابع: $topicLabel" else "+ متابعة $topicLabel"
+                                        }
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier.testTag("detail_follow_topic_chip")
+                            )
+                        }
+                        if (onToggleFollowJournalist != null && journalistLabel.isNotBlank()) {
+                            FilterChip(
+                                selected = isJournalistFollowed,
+                                onClick = { onToggleFollowJournalist(journalistLabel) },
+                                label = {
+                                    Text(
+                                        if (strings.isEnglish) {
+                                            if (isJournalistFollowed) "Following $journalistLabel" else "+ Follow $journalistLabel"
+                                        } else {
+                                            if (isJournalistFollowed) "تتابع: $journalistLabel" else "+ متابعة الكاتب"
+                                        }
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier.testTag("detail_follow_journalist_chip")
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Surface(

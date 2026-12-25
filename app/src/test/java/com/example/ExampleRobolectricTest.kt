@@ -302,14 +302,15 @@ class ExampleRobolectricTest {
                     showBack = false,
                     session = null,
                     onMenuClick = {},
+                    onSearchClick = {},
                     onAccountClick = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("top_menu_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("top_account_button").assertIsDisplayed()
-        composeTestRule.onNodeWithText("دخول", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("brand_logo_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("top_search_button").assertIsDisplayed()
     }
 
     @Test
@@ -348,31 +349,26 @@ class ExampleRobolectricTest {
                             onNavigate = {},
                             onOpenArticle = {},
                             onToggleBookmark = {},
-                            onShareArticle = {}
+                            onShareArticle = {},
+                            breakingTickerItems = listOf(
+                                BreakingNewsItem(
+                                    id = "b1",
+                                    title = "عاجل: انطلاق الجلسة الافتتاحية",
+                                    newsId = "art_1",
+                                    active = true
+                                )
+                            )
                         )
                     }
-                    BreakingNewsTicker(
-                        items = listOf(BreakingNewsItem(id = "b1", title = "عاجل: انطلاق الجلسة الافتتاحية", newsId = "art_1", active = true)),
-                        enabled = true,
-                        onItemClick = {}
-                    )
                 }
             }
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("online_live_status_banner").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_notification_permission_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_enable_notifications_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("weather_header_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_cat_chip_all").assertIsDisplayed()
         composeTestRule.onNodeWithTag("breaking_news_ticker").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hero_news_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hero_verified_journalist", useUnmergedTree = true).assertExists()
-        composeTestRule.onNodeWithText("الصحفي: Mohamed negm", useUnmergedTree = true).assertExists()
-        composeTestRule.onNodeWithText("موثق • المالك", useUnmergedTree = true).assertExists()
-        composeTestRule.onNodeWithTag("home_feed_list")
-            .performScrollToNode(hasText("آخر 50 خبرًا اليوم"))
-        composeTestRule.onNodeWithText("آخر 50 خبرًا اليوم").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_hero_card").assertIsDisplayed()
     }
 
     @Test
@@ -2112,7 +2108,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("top_menu_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("top_account_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("brand_logo_header").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_search_btn").assertIsDisplayed().performClick()
         assertEquals(NegmRoutes.SEARCH, openedRoute)
         composeTestRule.onNodeWithTag("drawer_notifications_btn").assertIsDisplayed().performClick()
@@ -2575,7 +2571,9 @@ class ExampleRobolectricTest {
             message = "حملة إعلانية شاملة"
         )
         assertEquals("pending", req.status)
-        assertTrue(UserPreferences().neonEffectsEnabled)
+        assertFalse(UserPreferences().darkTheme)
+        assertEquals("LIGHT", UserPreferences().themeMode)
+        assertFalse(UserPreferences().neonEffectsEnabled)
         assertTrue(UserPreferences().autoRefreshOnOpen)
     }
 
@@ -2693,12 +2691,12 @@ class ExampleRobolectricTest {
         listOf("nav_home", "nav_categories", "nav_live", "nav_bookmarks", "nav_settings").forEach { tag ->
             composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
         }
-        // Verify zero visible text labels inside the icon-only dock
-        assertEquals(0, composeTestRule.onAllNodes(hasText("الرئيسية")).fetchSemanticsNodes().size)
-        assertEquals(0, composeTestRule.onAllNodes(hasText("الأقسام")).fetchSemanticsNodes().size)
-        assertEquals(0, composeTestRule.onAllNodes(hasText("البث المباشر")).fetchSemanticsNodes().size)
-        assertEquals(0, composeTestRule.onAllNodes(hasText("المحفوظات")).fetchSemanticsNodes().size)
-        assertEquals(0, composeTestRule.onAllNodes(hasText("الإعدادات")).fetchSemanticsNodes().size)
+        // Flat white broadsheet bottom bar displays exact 5 Arabic labels
+        composeTestRule.onNodeWithText("الرئيسية").assertIsDisplayed()
+        composeTestRule.onNodeWithText("الأقسام").assertIsDisplayed()
+        composeTestRule.onNodeWithText("مباشر").assertIsDisplayed()
+        composeTestRule.onNodeWithText("المحفوظات").assertIsDisplayed()
+        composeTestRule.onNodeWithText("الإعدادات").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("nav_live").performClick()
         assertEquals(NegmRoutes.LIVE, navigatedRoute)
@@ -2771,7 +2769,9 @@ class ExampleRobolectricTest {
         val defaults = UserPreferences()
         assertEquals("", defaults.fcmToken)
         assertEquals("crimson", defaults.neonAccentTheme)
-        assertEquals(2, defaults.neonGlowLevel)
+        assertEquals(0, defaults.neonGlowLevel)
+        assertFalse(defaults.darkTheme)
+        assertEquals("LIGHT", defaults.themeMode)
         assertTrue(defaults.hapticFeedbackEnabled)
 
         assertEquals(NegmNeonCyan, resolveNeonAccentColor("cyan"))
@@ -2848,9 +2848,8 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_open_reels_btn").assertIsDisplayed().performClick()
-        assertTrue(openedReels)
         composeTestRule.onNodeWithTag("home_cat_chip_for_you").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("home_hero_card").assertIsDisplayed()
     }
 
     @Test

@@ -445,7 +445,9 @@ fun LiveStreamsScreen(
     ownerLiveUrl: String = "",
     onCreateReelPoster: ((NewsVideoItem) -> Unit)? = null,
     onCopyVideoLink: ((NewsVideoItem) -> Unit)? = null,
-    onShareVideo: ((NewsVideoItem) -> Unit)? = null
+    onShareVideo: ((NewsVideoItem) -> Unit)? = null,
+    onOpenReels: () -> Unit = {},
+    publishedCount: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -585,6 +587,54 @@ fun LiveStreamsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // 0. Newsroom Desk • Reels • Live Broadcast Hub (moved from Home)
+            item(key = "live_newsroom_hub") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (lang == AppLanguage.EN) "NEGM Newsroom & Reels" else "غرفة الأخبار والريلز",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (lang == AppLanguage.EN) {
+                                    "24/7 Live Desk • $publishedCount stories published"
+                                } else {
+                                    "بث مباشر متواصل • $publishedCount خبر منشور"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(
+                            onClick = onOpenReels,
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("live_open_reels_btn")
+                        ) {
+                            Text(
+                                text = if (lang == AppLanguage.EN) "Open Reels" else "فتح الريلز",
+                                color = NegmWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             // 1. FIRST: Broadcast Header + Mode Tabs
             item {
                 Row(
