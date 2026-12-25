@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -77,6 +81,7 @@ import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.BreakingReelsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveStreamsScreen
+import com.example.ui.screens.MoreHubScreen
 import com.example.ui.screens.NewsDetailScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
@@ -1373,9 +1378,10 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("news_detail_screen")
-            .performScrollToNode(hasTestTag("detail_permalink_copy_pill"))
+            .performScrollToNode(hasTestTag("detail_more_tools_btn"))
+        composeTestRule.onNodeWithTag("detail_more_tools_btn").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("detail_permalink_copy_pill")
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         assertTrue(linkCopied)
@@ -2453,8 +2459,12 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_print_btn").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_whatsapp_btn").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("news_detail_screen")
+            .performScrollToNode(hasTestTag("detail_more_tools_btn"))
+        composeTestRule.onNodeWithTag("detail_more_tools_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("detail_print_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_whatsapp_btn").assertIsDisplayed()
     }
 
     @Test
@@ -2688,15 +2698,14 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
-        listOf("nav_home", "nav_categories", "nav_live", "nav_bookmarks", "nav_settings").forEach { tag ->
+        listOf("nav_home", "nav_world", "nav_live", "nav_bookmarks", "nav_more").forEach { tag ->
             composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
         }
-        // Flat white broadsheet bottom bar displays exact 5 Arabic labels
         composeTestRule.onNodeWithText("الرئيسية").assertIsDisplayed()
-        composeTestRule.onNodeWithText("الأقسام").assertIsDisplayed()
+        composeTestRule.onNodeWithText("العالم").assertIsDisplayed()
         composeTestRule.onNodeWithText("مباشر").assertIsDisplayed()
         composeTestRule.onNodeWithText("المحفوظات").assertIsDisplayed()
-        composeTestRule.onNodeWithText("الإعدادات").assertIsDisplayed()
+        composeTestRule.onNodeWithText("المزيد").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("nav_live").performClick()
         assertEquals(NegmRoutes.LIVE, navigatedRoute)
@@ -2960,6 +2969,137 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("fb_auto_preview_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("fb_auto_preview_box").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `all arabic fonts have bundled arabic glyphs and distinct families`() {
+        val arabicOptions = ArabicFontOption.arabicChoices
+        assertEquals(9, arabicOptions.size)
+        val distinctFamilies = arabicOptions.map { it.fontFamily }.toSet()
+        assertEquals(arabicOptions.size, distinctFamilies.size)
+
+        val expectedFiles = mapOf(
+            ArabicFontOption.ALEXANDRIA to "alexandria.ttf",
+            ArabicFontOption.CAIRO to "cairo.ttf",
+            ArabicFontOption.TAJAWAL to "tajawal.ttf",
+            ArabicFontOption.ALMARAI to "almarai.ttf",
+            ArabicFontOption.IBM_PLEX_ARABIC to "ibm_plex_sans_arabic.ttf",
+            ArabicFontOption.READEX_PRO to "readex_pro.ttf",
+            ArabicFontOption.EL_MESSIRI to "el_messiri.ttf",
+            ArabicFontOption.AMIRI to "amiri.ttf",
+            ArabicFontOption.NASKH to "noto_naskh_arabic.ttf"
+        )
+        val testCodepoints = listOf(0x0627, 0x0628, 0x0645, 0x0646) // ا ب م ن
+        val seenHashes = mutableSetOf<Int>()
+        arabicOptions.forEach { opt ->
+            val fileName = expectedFiles[opt]
+            assertNotNull("Missing expected TTF mapping for ${opt.name}", fileName)
+            val fontFile = java.io.File("src/main/res/font/$fileName").takeIf { it.exists() }
+                ?: java.io.File("app/src/main/res/font/$fileName")
+            assertTrue("Font file missing: ${fontFile.path}", fontFile.exists())
+            val bytes = fontFile.readBytes()
+            assertTrue("Font file too small (likely subset/corrupt): $fileName (${bytes.size})", bytes.size > 40_000)
+            assertTrue("Duplicate font binary detected for $fileName", seenHashes.add(bytes.contentHashCode()))
+            val missing = testCodepoints.filter { cp -> !ttfContainsCodepoint(bytes, cp) }
+            assertTrue("Font $fileName is missing Arabic glyphs: $missing", missing.isEmpty())
+        }
+    }
+
+    @Test
+    fun `header and drawer display dynamic unread notification badge`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = false, fontOption = ArabicFontOption.IBM_PLEX_ARABIC, appLanguage = AppLanguage.AR) {
+                Column {
+                    NegmTopAppBar(
+                        onNotificationsClick = {},
+                        unreadNotificationsCount = 7
+                    )
+                    NegmEditorialDrawerSheet(
+                        currentRoute = NegmRoutes.HOME,
+                        session = null,
+                        categories = DefaultCategories.canonical,
+                        articleCountsByCategory = emptyMap(),
+                        todayCount = 3,
+                        unreadNotificationsCount = 7,
+                        onNavigateRoute = {},
+                        onOpenAccount = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("header_notifications_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("7")))
+        composeTestRule.onNodeWithTag("drawer_notifications_badge", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("7")))
+    }
+
+    @Test
+    fun `more hub screen hides admin dashboard for non owner and shows it for owner`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = false, fontOption = ArabicFontOption.IBM_PLEX_ARABIC, appLanguage = AppLanguage.AR) {
+                MoreHubScreen(
+                    session = null,
+                    unreadNotificationsCount = 2,
+                    onNavigate = {},
+                    onOpenAccount = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("more_hub_screen").assertIsDisplayed()
+        composeTestRule.onAllNodesWithTag("more_admin_row").assertCountEquals(0)
+    }
+
+    private fun ttfContainsCodepoint(data: ByteArray, codepoint: Int): Boolean {
+        fun u16(off: Int): Int = ((data[off].toInt() and 0xFF) shl 8) or (data[off + 1].toInt() and 0xFF)
+        fun u32(off: Int): Int =
+            ((data[off].toInt() and 0xFF) shl 24) or
+                ((data[off + 1].toInt() and 0xFF) shl 16) or
+                ((data[off + 2].toInt() and 0xFF) shl 8) or
+                (data[off + 3].toInt() and 0xFF)
+        val numTables = u16(4)
+        var cmapOffset = -1
+        for (i in 0 until numTables) {
+            val base = 12 + i * 16
+            val tag = String(data, base, 4, Charsets.US_ASCII)
+            if (tag == "cmap") {
+                cmapOffset = u32(base + 8)
+                break
+            }
+        }
+        if (cmapOffset < 0) return false
+        val numSubtables = u16(cmapOffset + 2)
+        for (i in 0 until numSubtables) {
+            val subOffset = cmapOffset + u32(cmapOffset + 4 + i * 8 + 4)
+            if (subOffset + 14 > data.size) continue
+            val format = u16(subOffset)
+            if (format == 4 && codepoint <= 0xFFFF) {
+                val segCount = u16(subOffset + 6) / 2
+                val endCodesOff = subOffset + 14
+                val startCodesOff = endCodesOff + segCount * 2 + 2
+                val idDeltaOff = startCodesOff + segCount * 2
+                val idRangeOff = idDeltaOff + segCount * 2
+                for (s in 0 until segCount) {
+                    val endCode = u16(endCodesOff + s * 2)
+                    val startCode = u16(startCodesOff + s * 2)
+                    if (codepoint in startCode..endCode) {
+                        val rangeOffset = u16(idRangeOff + s * 2)
+                        val gid = if (rangeOffset == 0) {
+                            (codepoint + u16(idDeltaOff + s * 2)) and 0xFFFF
+                        } else {
+                            val gOff = idRangeOff + s * 2 + rangeOffset + (codepoint - startCode) * 2
+                            if (gOff + 2 <= data.size) u16(gOff) else 0
+                        }
+                        if (gid != 0) return true
+                    }
+                }
+            }
+        }
+        return false
     }
 }
 

@@ -73,24 +73,50 @@ fun AdvancedSettingsPanels(
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                Text(if (isEn) "Headline Font" else "خط العناوين (منفصل)", style = MaterialTheme.typography.labelLarge)
+                Text(if (isEn) "Arabic Font (Headlines)" else "خط العربي — العناوين", style = MaterialTheme.typography.labelLarge)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (ArabicFontOption.arabicChoices + ArabicFontOption.englishChoices).forEach { opt ->
+                    ArabicFontOption.arabicChoices.forEach { opt ->
                         FilterChip(
                             selected = prefs.headlineFontStyle == opt,
                             onClick = { scope.launch { prefsStore.setHeadlineFontStyle(opt) } },
-                            label = { Text(opt.arabicName.substringBefore(" (")) }
+                            label = { Text(opt.arabicName, fontFamily = opt.fontFamily, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.testTag("ar_head_font_${opt.name}")
                         )
                     }
                 }
 
-                Text(if (isEn) "Body Font" else "خط النص (منفصل)", style = MaterialTheme.typography.labelLarge)
+                Text(if (isEn) "Arabic Font (Body)" else "خط العربي — النص", style = MaterialTheme.typography.labelLarge)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (ArabicFontOption.arabicChoices + ArabicFontOption.englishChoices).forEach { opt ->
+                    ArabicFontOption.arabicChoices.forEach { opt ->
                         FilterChip(
                             selected = prefs.fontStyle == opt,
                             onClick = { scope.launch { prefsStore.setFontStyle(opt) } },
-                            label = { Text(opt.arabicName.substringBefore(" (")) }
+                            label = { Text(opt.arabicName, fontFamily = opt.fontFamily) },
+                            modifier = Modifier.testTag("ar_body_font_${opt.name}")
+                        )
+                    }
+                }
+
+                Text(if (isEn) "English Font (Headlines)" else "خط الإنجليزي — العناوين", style = MaterialTheme.typography.labelLarge)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ArabicFontOption.englishChoices.forEach { opt ->
+                        FilterChip(
+                            selected = prefs.englishHeadlineFont == opt,
+                            onClick = { scope.launch { prefsStore.setEnglishFonts(opt, prefs.englishBodyFont) } },
+                            label = { Text(opt.arabicName, fontFamily = opt.fontFamily, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.testTag("en_head_font_${opt.name}")
+                        )
+                    }
+                }
+
+                Text(if (isEn) "English Font (Body)" else "خط الإنجليزي — النص", style = MaterialTheme.typography.labelLarge)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ArabicFontOption.englishChoices.forEach { opt ->
+                        FilterChip(
+                            selected = prefs.englishBodyFont == opt,
+                            onClick = { scope.launch { prefsStore.setEnglishFonts(prefs.englishHeadlineFont, opt) } },
+                            label = { Text(opt.arabicName, fontFamily = opt.fontFamily) },
+                            modifier = Modifier.testTag("en_body_font_${opt.name}")
                         )
                     }
                 }

@@ -64,6 +64,25 @@ import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.ThumbUp
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -122,7 +141,7 @@ import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun NewsDetailScreen(
     article: NewsArticle?,
@@ -174,15 +193,42 @@ fun NewsDetailScreen(
     var speechSpeed by remember(defaultSpeechRate) { mutableFloatStateOf(defaultSpeechRate.coerceIn(0.75f, 2.0f)) }
     var ttsReady by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
+    var showAudioPlayer by remember { mutableStateOf(false) }
+    var missingVoiceWarning by remember { mutableStateOf(false) }
+    var showMoreToolsSheet by remember { mutableStateOf(false) }
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
     var activeLastUtteranceId by remember { mutableStateOf<String?>(null) }
     var pendingAutoSpeak by remember { mutableStateOf(false) }
+    var ttsChunks by remember { mutableStateOf<List<String>>(emptyList()) }
+    var currentChunkIdx by remember { mutableIntStateOf(0) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-    val startAnchorSpeech: (NewsArticle, Float) -> Unit = { targetArticle, rate ->
+    val openTtsSettings: () -> Unit = {
+        val opened = runCatching {
+            val intent = Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }.isSuccess || runCatching {
+            val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(installIntent)
+        }.isSuccess || runCatching {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!opened) {
+            Toast.makeText(
+                context,
+                if (strings.isEnglish) "Open device Settings > Accessibility > Text-to-Speech." else "افتح إعدادات الجهاز ← إمكانية الوصول ← تحويل النص إلى كلام.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    val startAnchorSpeechFromChunk: (NewsArticle, Float, Int) -> Unit = { targetArticle, rate, startIdx ->
         val tts = ttsInstance
+        showAudioPlayer = true
         if (tts == null || !ttsReady) {
             pendingAutoSpeak = true
+            isPaused = false
             Toast.makeText(
                 context,
                 if (strings.isEnglish) "Preparing voice engine..." else "جاري تجهيز محرك القراءة الصوتية...",
@@ -190,22 +236,45 @@ fun NewsDetailScreen(
             ).show()
         } else {
             val isEnglishStory = targetArticle.languageCode == "en"
-            resolveAndSetTtsLanguage(tts, isEnglishStory)
-            runCatching { tts.setSpeechRate(rate) }
-            val script = buildAnchorBriefingScript(targetArticle, isEnglishStory)
-            val lastId = speakChunkedScript(tts, script, "negm_${targetArticle.id}")
-            if (lastId != null) {
-                activeLastUtteranceId = lastId
-                isSpeaking = true
-            } else {
+            val langSupported = resolveAndSetTtsLanguage(tts, isEnglishStory)
+            missingVoiceWarning = !langSupported && !isEnglishStory
+            if (!langSupported && !isEnglishStory) {
                 isSpeaking = false
+                isPaused = false
                 Toast.makeText(
                     context,
-                    if (strings.isEnglish) "Unable to start speech engine on this device." else "تعذّر تشغيل القراءة الصوتية على هذا الجهاز.",
-                    Toast.LENGTH_SHORT
+                    "لا يوجد صوت عربي مثبّت على الجهاز. اضغط زر إعدادات الأصوات لتثبيته.",
+                    Toast.LENGTH_LONG
                 ).show()
+            } else {
+                runCatching { tts.setSpeechRate(rate) }
+                val chunks = ttsChunks.ifEmpty {
+                    splitTtsChunks(buildAnchorBriefingScript(targetArticle, isEnglishStory)).also { ttsChunks = it }
+                }
+                val safeIdx = startIdx.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
+                currentChunkIdx = safeIdx
+                val remaining = chunks.drop(safeIdx)
+                val lastId = speakChunkList(tts, remaining, "negm_${targetArticle.id}", safeIdx)
+                if (lastId != null) {
+                    activeLastUtteranceId = lastId
+                    isSpeaking = true
+                    isPaused = false
+                } else {
+                    isSpeaking = false
+                    isPaused = false
+                    Toast.makeText(
+                        context,
+                        if (strings.isEnglish) "Unable to start speech engine on this device." else "تعذّر تشغيل القراءة الصوتية على هذا الجهاز.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
+    }
+    val startAnchorSpeech: (NewsArticle, Float) -> Unit = { targetArticle, rate ->
+        ttsChunks = emptyList()
+        currentChunkIdx = 0
+        startAnchorSpeechFromChunk(targetArticle, rate, 0)
     }
 
     DisposableEffect(context) {
@@ -218,13 +287,19 @@ fun NewsDetailScreen(
             }.apply {
                 setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        mainHandler.post { isSpeaking = true }
+                        mainHandler.post {
+                            isSpeaking = true
+                            val parsedIdx = utteranceId?.substringAfterLast('_')?.toIntOrNull()
+                            if (parsedIdx != null) currentChunkIdx = parsedIdx
+                        }
                     }
                     override fun onDone(utteranceId: String?) {
                         mainHandler.post {
                             if (activeLastUtteranceId == null || utteranceId == activeLastUtteranceId) {
                                 isSpeaking = false
+                                isPaused = false
                                 activeLastUtteranceId = null
+                                currentChunkIdx = 0
                             }
                         }
                     }
@@ -318,16 +393,109 @@ fun NewsDetailScreen(
                     .widthIn(max = 820.dp)
                     .align(Alignment.CenterHorizontally)
                     .testTag("news_detail_screen"),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (showAudioPlayer) 96.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-            // Immersive Cover Image with Overlaid Category, Breaking & Views
+            // Section Badge + Breaking + Views
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (article.breaking) {
+                            PulsingBreakingBadge(label = strings.breakingLabel)
+                        }
+                        Surface(
+                            color = NegmCrimson.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                            modifier = Modifier.clickable { onOpenCategory(article.categoryId) }
+                        ) {
+                            Text(
+                                text = article.categoryName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = NegmCrimson,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = strings.viewsSuffix,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "${article.viewsCount} ${strings.viewsSuffix}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Headline (28sp bold) + Summary + Author & Time
+            item {
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (article.summary.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = article.summary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                VerifiedJournalistBadge(
+                    journalistName = article.verifiedJournalistDisplay(),
+                    compact = false,
+                    modifier = Modifier
+                        .let { m -> if (onOpenOwnerProfile != null) m.clickable(onClick = onOpenOwnerProfile) else m }
+                        .testTag("detail_verified_journalist")
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${strings.sourcePrefix}${article.sourceName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = NegmCrimson
+                    )
+                    Text(
+                        text = DateFormatters.formatDateTime(article.effectivePublishedMs(), lang),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Cover Photo & Source Caption
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(274.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .height(248.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 ) {
                     NegmNewsImage(
                         imageUrl = article.imageUrl,
@@ -335,70 +503,6 @@ fun NewsDetailScreen(
                         showWatermarkChip = true,
                         modifier = Modifier.fillMaxSize()
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color(0x66070C17),
-                                    0.4f to Color.Transparent,
-                                    1.0f to Color(0x88070C17)
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (article.breaking) {
-                                PulsingBreakingBadge(label = strings.breakingLabel)
-                            }
-                            Surface(
-                                color = Color(0xCC0B0E14),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.8.dp, NegmCrimson.copy(alpha = 0.72f)),
-                                modifier = Modifier.clickable { onOpenCategory(article.categoryId) }
-                            ) {
-                                Text(
-                                    text = article.categoryName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NegmWhite,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            color = Color(0xCC0F172A),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Visibility,
-                                    contentDescription = strings.viewsSuffix,
-                                    tint = NegmGoldAccent,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "${article.viewsCount} ${strings.viewsSuffix}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = NegmWhite
-                                )
-                            }
-                        }
-                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -416,252 +520,190 @@ fun NewsDetailScreen(
                 )
             }
 
-            // Title & Meta
+            // Single Compact Agency Toolbar: استماع • حفظ • مشاركة • حجم الخط • المزيد
             item {
-                Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground
+                val bookmarkScale by animateFloatAsState(
+                    targetValue = if (isBookmarked) 1.12f else 1.0f,
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 450f),
+                    label = "detail_bookmark_pulse"
                 )
-                Spacer(Modifier.height(10.dp))
-                VerifiedJournalistBadge(
-                    journalistName = article.verifiedJournalistDisplay(),
-                    compact = false,
-                    modifier = Modifier
-                        .let { m -> if (onOpenOwnerProfile != null) m.clickable(onClick = onOpenOwnerProfile) else m }
-                        .testTag("detail_verified_journalist")
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${strings.sourcePrefix}${article.sourceName}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = NegmCrimson
-                    )
-                    Text(
-                        text = DateFormatters.formatDateTime(article.effectivePublishedMs(), lang),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (onToggleFollowTopic != null || onToggleFollowJournalist != null) {
-                    val topicLabel = article.categoryName.ifBlank { article.categoryId }
-                    val journalistLabel = article.verifiedJournalistDisplay().ifBlank { article.sourceName }
-                    val isTopicFollowed = topicLabel in followedTopics
-                    val isJournalistFollowed = journalistLabel in followedJournalists
-                    Spacer(Modifier.height(8.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (onToggleFollowTopic != null && topicLabel.isNotBlank()) {
-                            FilterChip(
-                                selected = isTopicFollowed,
-                                onClick = { onToggleFollowTopic(topicLabel) },
-                                label = {
-                                    Text(
-                                        if (strings.isEnglish) {
-                                            if (isTopicFollowed) "Following $topicLabel" else "+ Follow $topicLabel"
-                                        } else {
-                                            if (isTopicFollowed) "تتابع: $topicLabel" else "+ متابعة $topicLabel"
-                                        }
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NegmCrimson,
-                                    selectedLabelColor = NegmWhite
-                                ),
-                                modifier = Modifier.testTag("detail_follow_topic_chip")
-                            )
-                        }
-                        if (onToggleFollowJournalist != null && journalistLabel.isNotBlank()) {
-                            FilterChip(
-                                selected = isJournalistFollowed,
-                                onClick = { onToggleFollowJournalist(journalistLabel) },
-                                label = {
-                                    Text(
-                                        if (strings.isEnglish) {
-                                            if (isJournalistFollowed) "Following $journalistLabel" else "+ Follow $journalistLabel"
-                                        } else {
-                                            if (isJournalistFollowed) "تتابع: $journalistLabel" else "+ متابعة الكاتب"
-                                        }
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NegmCrimson,
-                                    selectedLabelColor = NegmWhite
-                                ),
-                                modifier = Modifier.testTag("detail_follow_journalist_chip")
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
                 Surface(
-                    color = NegmSapphire.copy(alpha = 0.10f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(0.8.dp, NegmCyanAccent.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onCopyLink(article) }
-                        .testTag("detail_permalink_copy_pill")
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth().testTag("detail_compact_toolbar")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = strings.copyLink,
-                            tint = NegmCyanAccent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "${if (strings.isEnglish) "Permalink (Tap to Copy): " else "الرابط الثابت (اضغط للنسخ): "}${article.permanentLink()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NegmCyanAccent,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // Action Toolbar: Share (with watermarked image), Copy Link, Save
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { onShareArticle(article) },
-                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
-                            shape = RoundedCornerShape(10.dp),
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("detail_share_btn")
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    if (isSpeaking) {
+                                        runCatching { ttsInstance?.stop() }
+                                        isSpeaking = false
+                                        isPaused = true
+                                    } else if (isPaused && ttsChunks.isNotEmpty()) {
+                                        startAnchorSpeechFromChunk(article, speechSpeed, currentChunkIdx)
+                                    } else {
+                                        startAnchorSpeech(article, speechSpeed)
+                                    }
+                                }
+                                .padding(vertical = 8.dp)
+                                .testTag("detail_tts_btn")
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.share, color = NegmWhite, maxLines = 1)
+                            Icon(
+                                imageVector = if (isSpeaking) Icons.Default.Pause else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (strings.isEnglish) "Listen" else "استماع",
+                                tint = if (isSpeaking || isPaused) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (isSpeaking) (if (strings.isEnglish) "Pause" else "إيقاف") else (if (strings.isEnglish) "Listen" else "استماع"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSpeaking || isPaused) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
                         }
-                        OutlinedButton(
-                            onClick = { onToggleBookmark(article) },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.outline),
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onToggleBookmark(article) }
+                                .padding(vertical = 8.dp)
                                 .testTag("detail_save_btn")
                         ) {
                             Icon(
                                 imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = null,
+                                contentDescription = if (isBookmarked) strings.saved else strings.save,
                                 tint = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp).scale(bookmarkScale)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isBookmarked) strings.saved else strings.save, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { onCopyLink(article) },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.testTag("detail_copy_link_btn")
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLink, modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (onWhatsAppShare != null) {
-                            Button(
-                                onClick = { onWhatsAppShare(article) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("detail_whatsapp_btn")
-                            ) {
-                                Icon(Icons.Default.Chat, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(strings.shareWhatsApp, color = NegmWhite, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
-                        }
-                        if (onPinShortcut != null) {
-                            OutlinedButton(
-                                onClick = { onPinShortcut(article) },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("detail_pin_shortcut_btn")
-                            ) {
-                                Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(strings.pinShortcut, maxLines = 1)
-                            }
-                        }
-                        if (printingEnabled && onPrintArticle != null) {
-                            OutlinedButton(
-                                onClick = { onPrintArticle(article) },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("detail_print_btn")
-                            ) {
-                                Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(strings.printArticle, maxLines = 1)
-                            }
-                        }
-                    }
-
-                    if (isOwnerStaff && onFacebookPost != null) {
-                        Button(
-                            onClick = { onFacebookPost(article) },
-                            colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("detail_owner_fb_post_btn")
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (strings.isEnglish)
-                                    "Owner: Post Story + Image to Facebook"
-                                else
-                                    "للمالك فقط • نشر بوست بالخبر والصورة على فيسبوك",
-                                color = NegmWhite,
-                                fontWeight = FontWeight.Bold
+                                text = if (isBookmarked) strings.saved else strings.save,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isBookmarked) NegmCrimson else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
                             )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onShareArticle(article) }
+                                .padding(vertical = 8.dp)
+                                .testTag("detail_share_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = strings.share,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = strings.share,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    fontMultiplier = when {
+                                        fontMultiplier < 1.1f -> 1.15f
+                                        fontMultiplier < 1.3f -> 1.35f
+                                        else -> 0.95f
+                                    }
+                                }
+                                .padding(vertical = 8.dp)
+                                .testTag("detail_font_cycle_btn")
+                        ) {
+                            Text(
+                                text = "A±",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (strings.isEnglish) "Size" else "الخط",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showMoreToolsSheet = true }
+                                .padding(vertical = 8.dp)
+                                .testTag("detail_more_tools_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreHoriz,
+                                contentDescription = if (strings.isEnglish) "More tools" else "المزيد",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (strings.isEnglish) "More" else "المزيد",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                if (missingVoiceWarning) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = NegmCrimson.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().testTag("tts_missing_voice_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "لا يوجد صوت عربي على جهازك. ثبّته من إعدادات الأصوات لتشغيل القراءة.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = openTtsSettings) {
+                                Text("إعدادات الأصوات", color = NegmCrimson, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
 
-            // Reader Experience Bar: Reading time, Offline badge, Audio Briefing (TTS), Font A-/A+
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+            // Reading Time, Offline Status & Follow Chips
+            if (showReadingTime || isBookmarked || onToggleFollowTopic != null || onToggleFollowJournalist != null || onOpenAiAssistant != null) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -680,13 +722,13 @@ fun NewsDetailScreen(
                                     )
                                     Text(
                                         text = if (strings.isEnglish) "${article.readingMinutes()} min read" else "${article.readingMinutes()} د قراءة",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                                 if (isBookmarked) {
                                     Surface(
-                                        color = NegmLiveEmerald.copy(alpha = 0.16f),
+                                        color = NegmLiveEmerald.copy(alpha = 0.14f),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Row(
@@ -705,178 +747,70 @@ fun NewsDetailScreen(
                                     }
                                 }
                             }
-                            val detailPct = kotlin.math.round(fontMultiplier * 100f).toInt()
-                            val canDecDetail = fontMultiplier > 0.855f
-                            val canIncDetail = fontMultiplier < 1.445f
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.testTag("detail_font_control")
-                            ) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable(enabled = canDecDetail) {
-                                            fontMultiplier = (fontMultiplier - 0.1f).coerceAtLeast(0.85f)
-                                        }
-                                        .semantics {
-                                            contentDescription = if (strings.isEnglish) "Decrease article text size" else "تصغير حجم نص الخبر"
-                                        }
-                                        .testTag("detail_font_decrease_btn")
+                            if (onOpenAiAssistant != null) {
+                                TextButton(
+                                    onClick = { onOpenAiAssistant(article) },
+                                    modifier = Modifier.testTag("detail_ai_analyze_btn")
                                 ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = "A-",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (canDecDetail) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, NegmGoldAccent.copy(alpha = 0.55f)),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable { fontMultiplier = 1.0f }
-                                        .semantics {
-                                            contentDescription = if (strings.isEnglish) "Reset article text size" else "إعادة حجم نص الخبر للافتراضي"
-                                        }
-                                        .testTag("detail_font_scale_label")
-                                ) {
-                                    Text(
-                                        text = "$detailPct%",
+                                        text = if (strings.isEnglish) "Summary" else "ملخص ذكي",
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NegmGoldAccent,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable(enabled = canIncDetail) {
-                                            fontMultiplier = (fontMultiplier + 0.1f).coerceAtMost(1.45f)
-                                        }
-                                        .semantics {
-                                            contentDescription = if (strings.isEnglish) "Increase article text size" else "تكبير حجم نص الخبر"
-                                        }
-                                        .testTag("detail_font_increase_btn")
-                                ) {
-                                    Text(
-                                        text = "A+",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (canIncDetail) NegmCrimson else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
                         }
-
-                        // Broadcast Anchor Audio Studio (Speed + Equalizer)
-                        OutlinedButton(
-                            onClick = {
-                                if (isSpeaking) {
-                                    runCatching { ttsInstance?.stop() }
-                                    isSpeaking = false
-                                    activeLastUtteranceId = null
-                                } else {
-                                    startAnchorSpeech(article, speechSpeed)
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(
-                                1.2.dp,
-                                if (isSpeaking) NegmCrimson else NegmGoldAccent.copy(alpha = 0.65f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("detail_tts_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (isSpeaking) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = null,
-                                tint = if (isSpeaking) NegmCrimson else NegmGoldAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (isSpeaking) {
-                                    if (strings.isEnglish) "Stop Anchor Broadcast" else "إيقاف النشرة الصوتية للمذيع"
-                                } else {
-                                    if (strings.isEnglish) "Listen • Anchor Audio Briefing" else "استمع للنشرة الصوتية • أسلوب المذيع"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSpeaking) NegmCrimson else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        if (onToggleFollowTopic != null || onToggleFollowJournalist != null) {
+                            val topicLabel = article.categoryName.ifBlank { article.categoryId }
+                            val journalistLabel = article.verifiedJournalistDisplay().ifBlank { article.sourceName }
+                            val isTopicFollowed = topicLabel in followedTopics
+                            val isJournalistFollowed = journalistLabel in followedJournalists
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                listOf(1.0f to "1.0x", 1.25f to "1.25x", 1.5f to "1.5x").forEach { (rate, label) ->
-                                    val selected = speechSpeed == rate
-                                    Surface(
-                                        color = if (selected) NegmCrimson else MaterialTheme.colorScheme.surface,
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(1.dp, if (selected) NegmCrimson else MaterialTheme.colorScheme.outline),
-                                        modifier = Modifier
-                                            .clickable {
-                                                speechSpeed = rate
-                                                if (isSpeaking) {
-                                                    startAnchorSpeech(article, rate)
+                                if (onToggleFollowTopic != null && topicLabel.isNotBlank()) {
+                                    FilterChip(
+                                        selected = isTopicFollowed,
+                                        onClick = { onToggleFollowTopic(topicLabel) },
+                                        label = {
+                                            Text(
+                                                if (strings.isEnglish) {
+                                                    if (isTopicFollowed) "Following $topicLabel" else "+ Follow $topicLabel"
+                                                } else {
+                                                    if (isTopicFollowed) "تتابع: $topicLabel" else "+ متابعة $topicLabel"
                                                 }
-                                            }
-                                            .testTag("tts_speed_$label")
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) NegmWhite else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                        )
-                                    }
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NegmCrimson,
+                                            selectedLabelColor = NegmWhite
+                                        ),
+                                        modifier = Modifier.testTag("detail_follow_topic_chip")
+                                    )
                                 }
-                            }
-                            if (isSpeaking) {
-                                AnchorEqualizerBars()
-                            }
-                        }
-
-                        if (onOpenAiAssistant != null) {
-                            Button(
-                                onClick = { onOpenAiAssistant(article) },
-                                colors = ButtonDefaults.buttonColors(containerColor = NegmSapphire),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("detail_ai_analyze_btn")
-                            ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmGoldAccent, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = if (strings.isEnglish) {
-                                        "NEGM AI: Instant Summary & Deep Analysis"
-                                    } else {
-                                        "تحليل وتلخيص نجم AI ✨ (أهم النقاط)"
-                                    },
-                                    color = NegmWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                if (onToggleFollowJournalist != null && journalistLabel.isNotBlank()) {
+                                    FilterChip(
+                                        selected = isJournalistFollowed,
+                                        onClick = { onToggleFollowJournalist(journalistLabel) },
+                                        label = {
+                                            Text(
+                                                if (strings.isEnglish) {
+                                                    if (isJournalistFollowed) "Following $journalistLabel" else "+ Follow $journalistLabel"
+                                                } else {
+                                                    if (isJournalistFollowed) "تتابع: $journalistLabel" else "+ متابعة الكاتب"
+                                                }
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = NegmCrimson,
+                                            selectedLabelColor = NegmWhite
+                                        ),
+                                        modifier = Modifier.testTag("detail_follow_journalist_chip")
+                                    )
+                                }
                             }
                         }
                     }
@@ -1307,6 +1241,186 @@ fun NewsDetailScreen(
             }
         }
         }
+
+        // Fixed Sticky Mini Audio Player Bar at bottom of screen
+        AnimatedVisibility(
+            visible = showAudioPlayer,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("sticky_tts_mini_player")
+        ) {
+            Surface(
+                color = com.example.ui.theme.NegmNavy,
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.6f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (isSpeaking) {
+                                runCatching { ttsInstance?.stop() }
+                                isSpeaking = false
+                                isPaused = true
+                            } else if (isPaused && ttsChunks.isNotEmpty()) {
+                                startAnchorSpeechFromChunk(article, speechSpeed, currentChunkIdx)
+                            } else {
+                                startAnchorSpeech(article, speechSpeed)
+                            }
+                        },
+                        modifier = Modifier.testTag("mini_tts_play_pause_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isSpeaking) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isSpeaking) (if (strings.isEnglish) "Pause" else "إيقاف مؤقت") else (if (strings.isEnglish) "Play" else "تشغيل"),
+                            tint = NegmWhite
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = article.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NegmWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                missingVoiceWarning -> "صوت عربي غير مثبت"
+                                isSpeaking -> if (strings.isEnglish) "Reading aloud..." else "جاري القراءة الصوتية..."
+                                isPaused -> if (strings.isEnglish) "Paused" else "متوقف مؤقتاً"
+                                else -> if (strings.isEnglish) "Ready to play" else "جاهز للتشغيل"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NegmWhite.copy(alpha = 0.78f),
+                            maxLines = 1
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            val speeds = listOf(0.8f, 1.0f, 1.25f, 1.5f)
+                            val next = speeds[(speeds.indexOfFirst { kotlin.math.abs(it - speechSpeed) < 0.05f } + 1) % speeds.size]
+                            speechSpeed = next
+                            if (isSpeaking) startAnchorSpeechFromChunk(article, next, currentChunkIdx)
+                        },
+                        modifier = Modifier.testTag("mini_tts_speed_btn")
+                    ) {
+                        Text("${speechSpeed}x", color = NegmWhite, fontWeight = FontWeight.ExtraBold)
+                    }
+                    if (missingVoiceWarning) {
+                        IconButton(onClick = openTtsSettings) {
+                            Icon(Icons.Default.Settings, contentDescription = "إعدادات الأصوات", tint = NegmWhite)
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            runCatching { ttsInstance?.stop() }
+                            isSpeaking = false
+                            isPaused = false
+                            activeLastUtteranceId = null
+                            showAudioPlayer = false
+                        },
+                        modifier = Modifier.testTag("mini_tts_close_btn")
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = if (strings.isEnglish) "Close player" else "إغلاق المشغل", tint = NegmWhite)
+                    }
+                }
+            }
+        }
+
+        if (showMoreToolsSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showMoreToolsSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (strings.isEnglish) "More Article Tools" else "أدوات الخبر الإضافية",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(onClick = {
+                        showMoreToolsSheet = false
+                        onCopyLink(article)
+                    }, modifier = Modifier.fillMaxWidth().testTag("detail_permalink_copy_pill")) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.copyLink, modifier = Modifier.weight(1f))
+                    }
+                    if (onWhatsAppShare != null) {
+                        TextButton(onClick = {
+                            showMoreToolsSheet = false
+                            onWhatsAppShare(article)
+                        }, modifier = Modifier.fillMaxWidth().testTag("detail_whatsapp_btn")) {
+                            Icon(Icons.Default.Chat, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.shareWhatsApp, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    if (printingEnabled && onPrintArticle != null) {
+                        TextButton(onClick = {
+                            showMoreToolsSheet = false
+                            onPrintArticle(article)
+                        }, modifier = Modifier.fillMaxWidth().testTag("detail_print_btn")) {
+                            Icon(Icons.Default.Print, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.printArticle, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    if (onPinShortcut != null) {
+                        TextButton(onClick = {
+                            showMoreToolsSheet = false
+                            onPinShortcut(article)
+                        }, modifier = Modifier.fillMaxWidth().testTag("detail_pin_shortcut_btn")) {
+                            Icon(Icons.Default.PushPin, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.pinShortcut, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    if (isOwnerStaff && onFacebookPost != null) {
+                        TextButton(onClick = {
+                            showMoreToolsSheet = false
+                            onFacebookPost(article)
+                        }, modifier = Modifier.fillMaxWidth().testTag("detail_owner_fb_post_btn")) {
+                            Icon(Icons.Default.Share, contentDescription = null, tint = NegmFacebookBlue)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (strings.isEnglish)
+                                    "Owner: Post Story + Image to Facebook"
+                                else
+                                    "للمالك فقط • نشر بوست على فيسبوك",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    TextButton(onClick = {
+                        showMoreToolsSheet = false
+                        openTtsSettings()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Settings, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (strings.isEnglish) "Device Voice Settings" else "إعدادات أصوات الجهاز", modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
     }
 }
 
@@ -1551,16 +1665,11 @@ internal fun resolveAndSetTtsLanguage(tts: TextToSpeech, isEnglishStory: Boolean
     return false
 }
 
-internal fun speakChunkedScript(
-    tts: TextToSpeech,
-    script: String,
-    utterancePrefix: String
-): String? {
+internal fun splitTtsChunks(script: String, maxLen: Int = 1800): List<String> {
     val clean = script.trim()
-    if (clean.isEmpty()) return null
+    if (clean.isEmpty()) return emptyList()
     val chunks = mutableListOf<String>()
     var remaining = clean
-    val maxLen = 2800
     while (remaining.isNotEmpty()) {
         if (remaining.length <= maxLen) {
             chunks.add(remaining)
@@ -1571,17 +1680,27 @@ internal fun speakChunkedScript(
             window.lastIndexOf('.'),
             window.lastIndexOf('؟'),
             window.lastIndexOf('!'),
+            window.lastIndexOf('،'),
             window.lastIndexOf('\n'),
             window.lastIndexOf(' ')
         ).let { if (it > maxLen / 3) it + 1 else maxLen }
         chunks.add(remaining.substring(0, splitIdx).trim())
         remaining = remaining.substring(splitIdx).trim()
     }
+    return chunks.filter { it.isNotBlank() }
+}
+
+internal fun speakChunkList(
+    tts: TextToSpeech,
+    chunks: List<String>,
+    utterancePrefix: String,
+    indexOffset: Int = 0
+): String? {
     var lastUtteranceId: String? = null
-    chunks.forEachIndexed { idx, chunk ->
+    chunks.forEachIndexed { i, chunk ->
         if (chunk.isNotBlank()) {
-            val uid = "${utterancePrefix}_$idx"
-            val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val uid = "${utterancePrefix}_${indexOffset + i}"
+            val queueMode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
             val code = runCatching { tts.speak(chunk, queueMode, null, uid) }.getOrDefault(TextToSpeech.ERROR)
             if (code == TextToSpeech.SUCCESS) {
                 lastUtteranceId = uid
@@ -1590,6 +1709,12 @@ internal fun speakChunkedScript(
     }
     return lastUtteranceId
 }
+
+internal fun speakChunkedScript(
+    tts: TextToSpeech,
+    script: String,
+    utterancePrefix: String
+): String? = speakChunkList(tts, splitTtsChunks(script), utterancePrefix, 0)
 
 internal fun buildAnchorBriefingScript(article: NewsArticle, isEnglish: Boolean): String {
     val cleanTitle = article.title.trim()

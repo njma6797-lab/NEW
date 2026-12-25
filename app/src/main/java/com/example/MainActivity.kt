@@ -102,12 +102,15 @@ import com.example.ui.screens.TopicOrAuthorPageScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LegalDocumentScreen
 import com.example.ui.screens.LiveStreamsScreen
+import com.example.ui.screens.MoreHubScreen
 import com.example.ui.screens.NewsDetailScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StudioToolsScreen
+import com.example.data.local.AppLanguage
+import androidx.compose.animation.core.tween
 import com.example.ui.theme.FontScaleOption
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalNegmStrings
@@ -483,7 +486,19 @@ fun NegmNewsAppRoot(
         currentRoute == NegmRoutes.CONTACT -> strings.contactTitle
         currentRoute == NegmRoutes.PRIVACY -> strings.privacyTitle
         currentRoute == NegmRoutes.TERMS -> strings.termsTitle
+        currentRoute == NegmRoutes.MORE -> if (strings.isEnglish) "More" else "المزيد"
+        currentRoute == NegmRoutes.MY_FEED -> if (strings.isEnglish) "My Feed" else "خلاصتي"
+        currentRoute == NegmRoutes.SERVICES -> if (strings.isEnglish) "Live Services" else "الخدمات الحية"
+        currentRoute == NegmRoutes.INBOX -> if (strings.isEnglish) "News Digests" else "النشرات"
+        currentRoute == NegmRoutes.ARCHIVE -> if (strings.isEnglish) "Archive" else "الأرشيف"
+        currentRoute == NegmRoutes.EDITORIAL_POLICY -> if (strings.isEnglish) "Editorial Policy" else "سياسة التحرير"
         else -> null
+    }
+
+    val unreadNotificationsCount = remember(notifications, preferences.lastReadNotificationsMs) {
+        val lastRead = preferences.lastReadNotificationsMs
+        if (lastRead <= 0L) notifications.size
+        else notifications.count { (it.createdAt?.toDate()?.time ?: 0L) > lastRead }
     }
 
     val showBack = currentRoute != null && currentRoute !in NegmRoutes.bottomNavRoutes
@@ -517,7 +532,7 @@ fun NegmNewsAppRoot(
                     scope.launch { drawerState.close() }
                     viewModel.openAiAssistant(null)
                 },
-                unreadNotificationsCount = notifications.size,
+                unreadNotificationsCount = unreadNotificationsCount,
                 onDecreaseFontScale = { viewModel.stepFontScale(-1) },
                 onIncreaseFontScale = { viewModel.stepFontScale(1) },
                 canDecreaseFontScale = preferences.fontScale.ordinal > 0,
@@ -558,6 +573,12 @@ fun NegmNewsAppRoot(
                         onBackClick = { navController.popBackStack() },
                         onLogoClick = { navigateBottomTab(NegmRoutes.HOME) },
                         onSearchClick = { navigateSingleTop(NegmRoutes.SEARCH) },
+                        onNotificationsClick = { navigateSingleTop(NegmRoutes.NOTIFICATIONS) },
+                        unreadNotificationsCount = unreadNotificationsCount,
+                        onToggleLanguage = {
+                            val next = if (preferences.appLanguage == AppLanguage.AR) AppLanguage.EN else AppLanguage.AR
+                            viewModel.setAppLanguage(next)
+                        },
                         onAccountClick = {
                             if (session == null) {
                                 showSignInSheet = true
@@ -601,11 +622,12 @@ fun NegmNewsAppRoot(
                 )
             }
         ) { innerPadding ->
+            val navDur = if (preferences.reduceMotionEnabled) 0 else 220
             NavHost(
                 navController = navController,
                 startDestination = NegmRoutes.HOME,
-                enterTransition = { fadeIn() },
-                exitTransition = { fadeOut() },
+                enterTransition = { fadeIn(animationSpec = tween(navDur)) },
+                exitTransition = { fadeOut(animationSpec = tween(navDur)) },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -951,6 +973,10 @@ fun NegmNewsAppRoot(
             }
 
             composable(NegmRoutes.NOTIFICATIONS) {
+                LaunchedEffect(notifications.size) {
+                    val maxTs = notifications.maxOfOrNull { it.createdAt?.toDate()?.time ?: 0L } ?: 0L
+                    viewModel.markNotificationsRead(maxOf(System.currentTimeMillis(), maxTs))
+                }
                 NotificationsScreen(
                     notifications = notifications,
                     categories = categories,
@@ -1185,6 +1211,18 @@ fun NegmNewsAppRoot(
                     onSaveArticle = viewModel::saveAdminArticle,
                     onFeedback = viewModel::postStatusMessage,
                     onBackAfterSave = { navController.popBackStack() }
+                )
+            }
+
+            composable(NegmRoutes.MORE) {
+                MoreHubScreen(
+                    session = session,
+                    unreadNotificationsCount = unreadNotificationsCount,
+                    onNavigate = navigateSingleTop,
+                    onOpenAccount = {
+                        if (session == null) showSignInSheet = true
+                        else navigateSingleTop(NegmRoutes.PROFILE)
+                    }
                 )
             }
 

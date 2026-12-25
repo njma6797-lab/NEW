@@ -68,7 +68,12 @@ import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Public
+import com.example.ui.theme.NegmNavy
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -334,7 +339,8 @@ fun NegmTopAppBar(
     canDecreaseFontScale: Boolean = true,
     canIncreaseFontScale: Boolean = true,
     fontScaleLabel: String? = null,
-    onResetFontScale: (() -> Unit)? = null
+    onResetFontScale: (() -> Unit)? = null,
+    onToggleLanguage: (() -> Unit)? = null
 ) {
     val strings = LocalNegmStrings.current
     val neonOn = LocalNeonEffectsEnabled.current
@@ -343,67 +349,146 @@ fun NegmTopAppBar(
     val isHomeMasthead = pageTitle.isNullOrBlank() && !showBack
 
     Surface(
-        color = MaterialTheme.colorScheme.background,
+        color = NegmNavy,
         tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.statusBarsPadding()) {
             if (isHomeMasthead) {
-                // Exact Broadsheet Top Bar: Menu (Right/Start) • "نجم نيوز" (Center) • Search (Left/End)
-                Box(
+                // International News Agency Top Bar (#0A1F44): Menu • Logo • Bell(badge) • AR/EN • Search
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(58.dp)
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (onMenuClick != null) {
                         IconButton(
                             onClick = onMenuClick,
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
                                 .size(48.dp)
                                 .testTag("top_menu_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Menu,
                                 contentDescription = if (strings.isEnglish) "Menu" else "القائمة",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(25.dp)
+                                tint = NegmWhite,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
 
-                    Text(
-                        text = if (strings.isEnglish) "NEGM NEWS" else "نجم نيوز",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = AmiriFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
-                            .align(Alignment.Center)
+                            .weight(1f)
                             .clickable(onClick = onLogoClick)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
                             .testTag("brand_logo_header")
-                    )
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "NEGM NEWS" else "نجم نيوز",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = NegmWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 4.dp, height = 16.dp)
+                                .background(NegmCrimson, RoundedCornerShape(2.dp))
+                        )
+                    }
+
+                    if (onNotificationsClick != null) {
+                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = onNotificationsClick,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("top_notifications_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Notifications,
+                                    contentDescription = if (strings.isEnglish) {
+                                        "Notifications ($unreadNotificationsCount unread)"
+                                    } else {
+                                        "الإشعارات ($unreadNotificationsCount غير مقروء)"
+                                    },
+                                    tint = NegmWhite,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            if (unreadNotificationsCount > 0) {
+                                Surface(
+                                    color = NegmCrimson,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 6.dp, end = 4.dp)
+                                        .testTag("header_notifications_badge")
+                                ) {
+                                    Text(
+                                        text = if (unreadNotificationsCount > 99) "99+" else unreadNotificationsCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = NegmWhite,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (onToggleLanguage != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = onToggleLanguage)
+                                .padding(horizontal = 6.dp, vertical = 10.dp)
+                                .testTag("top_lang_toggle_btn")
+                        ) {
+                            Surface(
+                                color = NegmWhite.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, NegmWhite.copy(alpha = 0.3f))
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "AR" else "EN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NegmWhite,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
 
                     if (onSearchClick != null) {
                         IconButton(
                             onClick = onSearchClick,
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
                                 .size(48.dp)
                                 .testTag("top_search_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = strings.searchTitle,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(24.dp)
+                                tint = NegmWhite,
+                                modifier = Modifier.size(23.dp)
                             )
                         }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(NegmCrimson)
+                )
             } else {
             Row(
                 modifier = Modifier
@@ -495,7 +580,6 @@ fun NegmTopAppBar(
                         Text(
                             text = pageTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontFamily = AmiriFontFamily,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -999,13 +1083,14 @@ fun NegmBottomBar(
     onNavigate: (String) -> Unit
 ) {
     val strings = LocalNegmStrings.current
-    // Flat Broadsheet Bottom Bar: الرئيسية، الأقسام، مباشر، المحفوظات، الإعدادات
+    // International News Agency Bottom Bar: الرئيسية • العالم • مباشر • المحفوظات • المزيد
+    val worldRoute = NegmRoutes.categoryDetail("world")
     val tabs = listOf(
         BottomNavTab(NegmRoutes.HOME, strings.navHome, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-        BottomNavTab(NegmRoutes.CATEGORIES, strings.navCategories, Icons.Filled.Category, Icons.Outlined.Category, "nav_categories"),
+        BottomNavTab(worldRoute, if (strings.isEnglish) "World" else "العالم", Icons.Filled.Public, Icons.Outlined.Public, "nav_world"),
         BottomNavTab(NegmRoutes.LIVE, strings.navLive, Icons.Filled.LiveTv, Icons.Outlined.LiveTv, "nav_live"),
         BottomNavTab(NegmRoutes.BOOKMARKS, strings.navBookmarks, Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, "nav_bookmarks"),
-        BottomNavTab(NegmRoutes.SETTINGS, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+        BottomNavTab(NegmRoutes.MORE, if (strings.isEnglish) "More" else "المزيد", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz, "nav_more")
     )
 
     Surface(
@@ -1495,7 +1580,6 @@ fun NewsHeroCard(
                         Text(
                             text = article.title,
                             style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = AmiriFontFamily,
                             fontWeight = FontWeight.Bold,
                             color = NegmWhite,
                             maxLines = 3,
@@ -2134,8 +2218,7 @@ fun SectionHeaderRow(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = AmiriFontFamily,
+                style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -2452,13 +2535,28 @@ fun NegmEditorialDrawerSheet(
                                 Icon(Icons.Default.Notifications, contentDescription = null, tint = NegmCrimson, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = if (unreadNotificationsCount > 0) "${strings.navBookmarks.let { if (strings.isEnglish) "Alerts" else "الإشعارات" }} ($unreadNotificationsCount)"
-                                    else if (strings.isEnglish) "Alerts" else "الإشعارات",
+                                    text = if (strings.isEnglish) "Alerts" else "الإشعارات",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (unreadNotificationsCount > 0) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        color = NegmCrimson,
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.testTag("drawer_notifications_badge")
+                                    ) {
+                                        Text(
+                                            text = if (unreadNotificationsCount > 99) "99+" else unreadNotificationsCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = NegmWhite,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -2657,6 +2755,22 @@ fun NegmEditorialDrawerSheet(
                 selected = currentRoute == NegmRoutes.NOTIFICATIONS,
                 onClick = { onNavigateRoute(NegmRoutes.NOTIFICATIONS) },
                 icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                badge = if (unreadNotificationsCount > 0) {
+                    {
+                        Surface(
+                            color = NegmCrimson,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = if (unreadNotificationsCount > 99) "99+" else unreadNotificationsCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NegmWhite,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                } else null,
                 colors = drawerItemColors
             )
             NavigationDrawerItem(

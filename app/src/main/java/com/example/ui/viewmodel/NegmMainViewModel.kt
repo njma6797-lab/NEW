@@ -986,6 +986,12 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch { preferencesStore.setAmoledBlack(enabled) }
     }
 
+    fun markNotificationsRead(latestTimestampMs: Long = System.currentTimeMillis()) {
+        viewModelScope.launch {
+            preferencesStore.setLastReadNotificationsMs(latestTimestampMs)
+        }
+    }
+
     fun setFontScale(option: FontScaleOption) {
         viewModelScope.launch { preferencesStore.setFontScale(option) }
     }

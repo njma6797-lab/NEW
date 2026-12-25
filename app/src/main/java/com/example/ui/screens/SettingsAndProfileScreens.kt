@@ -65,8 +65,10 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenLockPortrait
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
@@ -268,6 +270,13 @@ fun SettingsScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
+    var settingsQuery by remember { mutableStateOf("") }
+
+    fun matchesQuery(vararg keywords: String): Boolean {
+        val q = settingsQuery.trim()
+        if (q.isEmpty()) return true
+        return keywords.any { it.contains(q, ignoreCase = true) }
+    }
 
     LaunchedEffect(Unit) {
         cacheSizeBytes = withContext(Dispatchers.IO) { onComputeCacheSizeBytes() }
@@ -294,7 +303,40 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Search inside Settings
+            item(key = "settings_search_bar") {
+                OutlinedTextField(
+                    value = settingsQuery,
+                    onValueChange = { settingsQuery = it },
+                    placeholder = {
+                        Text(
+                            if (strings.isEnglish) "Search settings (fonts, alerts, theme...)"
+                            else "ابحث في الإعدادات (الخطوط، الإشعارات، المظهر...)"
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (settingsQuery.isNotEmpty()) {
+                            androidx.compose.material3.IconButton(onClick = { settingsQuery = "" }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = if (strings.isEnglish) "Clear search" else "مسح البحث"
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_search_input")
+                )
+            }
+
             // 1. Account & Cloud Sync Card
+            if (matchesQuery("account", "google", "login", "sign", "sync", "cloud", "حساب", "دخول", "مزامنة", "سحابة", "تسجيل")) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1013,7 +1055,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 2. Reading & Arabic Font Studio
+            if (matchesQuery("theme", "dark", "light", "amoled", "neon", "glow", "haptic", "مظهر", "فاتح", "غامق", "ليلي", "نيون", "ألوان", "اهتزاز")) {
             item {
                 SectionHeaderRow(
                     title = if (strings.isEnglish) "Reading & Font Studio" else "استوديو القراءة والخطوط",
@@ -1216,7 +1261,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 2b. Dedicated Arabic Font & Typography Card
+            if (matchesQuery("font", "typography", "arabic", "english", "cairo", "alexandria", "ibm", "tajawal", "almarai", "amiri", "size", "scale", "خط", "خطوط", "عربي", "إنجليزي", "قراءة", "حجم", "مسافة")) {
             item {
                 SectionHeaderRow(
                     title = if (strings.isEnglish) "Typography & Reading Comfort" else "الخطوط وراحة القراءة",
@@ -1471,7 +1519,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3. Image Quality, Online Sync & Cache Control
+            if (matchesQuery("cache", "data", "saver", "image", "quality", "wifi", "video", "offline", "بيانات", "كاش", "مؤقت", "صور", "جودة", "توفير", "فيديو", "نت")) {
             item {
                 SectionHeaderRow(
                     title = if (strings.isEnglish) "Media Quality, Sync & Alerts" else "جودة الصور، المزامنة والإشعارات"
@@ -1829,7 +1880,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3A. Smart Alert Controls: Digest, Quiet Hours & Auto-Refresh
+            if (matchesQuery("alert", "quiet", "digest", "refresh", "notification", "إشعارات", "تنبيهات", "هدوء", "ملخص", "تحديث")) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1894,7 +1948,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3A-FCM. Firebase Cloud Messaging (FCM) Breaking Push Control Center
+            if (matchesQuery("fcm", "push", "breaking", "topic", "notification", "إشعارات", "عاجل", "مواضيع")) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -2113,7 +2170,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3A-DIAG. In-App Firebase & Google Sign-In Diagnostics Card
+            if (matchesQuery("firebase", "diagnostic", "sha", "fingerprint", "google", "تشخيص", "بصمة")) {
             item {
                 var diagTick by remember { mutableStateOf(0) }
                 val diagReport = remember(diagTick, session?.uid) {
@@ -2326,7 +2386,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3B. Home Screen Live Broadcast Clock & Breaking Ticker Widget
+            if (matchesQuery("widget", "clock", "ticker", "ويدجت", "ساعة", "شريط")) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -2418,7 +2481,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3C. Printing, Reading Controls & Rich Experience Preferences
+            if (matchesQuery("print", "reading", "language", "طباعة", "لغة", "قراءة", "عربي", "إنجليزي")) {
             item {
                 SectionHeaderRow(
                     title = if (strings.isEnglish) "Printing & Reading Preferences" else "الطباعة وتخصيص القراءة المتقدم"
@@ -2561,7 +2627,10 @@ fun SettingsScreen(
                 )
             }
 
+            }
+
             // 3D. Home Screen Wallpaper Shortcuts Hub
+            if (matchesQuery("shortcut", "wallpaper", "اختصار", "شاشة")) {
             item {
                 SectionHeaderRow(
                     title = if (strings.isEnglish) "Wallpaper Quick Shortcuts" else "اختصارات الخلفية السريعة"
@@ -2629,7 +2698,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3E. Dedicated Standalone Official Facebook Page Section
+            if (matchesQuery("facebook", "social", "فيسبوك", "صفحة", "تواصل")) {
             item {
                 val neonOn = LocalNeonEffectsEnabled.current
                 val fbAccent = if (neonOn) NegmNeonFacebook else NegmFacebookBlue
@@ -2769,7 +2841,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 3F. Commercial Channel (100M+) & Studio Tools Entry Cards
+            if (matchesQuery("studio", "commercial", "استوديو", "إعلانات", "تجاري")) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -2791,7 +2866,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 4. Favorite Categories
+            if (matchesQuery("category", "section", "favorite", "أقسام", "مفضلة", "ترتيب", "إخفاء")) {
             item {
                 SectionHeaderRow(
                     title = if (strings.isEnglish) "Favorite Sections" else "الأقسام المفضلة"
@@ -2935,7 +3013,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // 5. About, Share, Contact, Legal, Version
+            if (matchesQuery("about", "contact", "privacy", "policy", "version", "bug", "من نحن", "تواصل", "خصوصية", "إصدار", "خطأ", "سياسة")) {
             item {
                 SectionHeaderRow(
                     title = if (strings.isEnglish) "About NEGM NEWS, Support & Legal" else "عن نجم نيوز والدعم والقانونية"
@@ -3059,6 +3140,7 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

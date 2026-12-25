@@ -19,11 +19,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDone
@@ -133,18 +137,91 @@ fun SearchScreen(
                 val ctx = LocalContext.current
                 val extrasStore = remember(ctx) { NegmLocalExtrasStore(ctx) }
                 var searchHistory by remember { mutableStateOf(extrasStore.getSearchHistory()) }
+                var voiceStatusMsg by remember { mutableStateOf<String?>(null) }
+
                 val voiceLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult()
                 ) { res ->
-                    if (res.resultCode == Activity.RESULT_OK) {
-                        val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-                        if (spoken.isNotBlank()) {
-                            query = spoken
-                            extrasStore.recordSearch(spoken)
-                            searchHistory = extrasStore.getSearchHistory()
+                    when (res.resultCode) {
+                        Activity.RESULT_OK -> {
+                            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+                            if (spoken.isNotBlank()) {
+                                voiceStatusMsg = null
+                                query = spoken
+                                extrasStore.recordSearch(spoken)
+                                searchHistory = extrasStore.getSearchHistory()
+                            } else {
+                                voiceStatusMsg = if (strings.isEnglish) {
+                                    "We didn't catch that. Please try speaking clearly again."
+                                } else {
+                                    "لم نتمكن من سماع صوتك بوضوح، جرّب التحدث مرة أخرى."
+                                }
+                            }
+                        }
+                        Activity.RESULT_CANCELED -> {
+                            // User cancelled cleanly; no noisy numeric error shown
+                            voiceStatusMsg = null
+                        }
+                        else -> {
+                            voiceStatusMsg = if (strings.isEnglish) {
+                                "Voice search couldn't start right now. Please type your query or try again."
+                            } else {
+                                "تعذّر إتمام البحث الصوتي حالياً. تأكد من الاتصال بالإنترنت وحاول مرة أخرى."
+                            }
                         }
                     }
                 }
+
+                val launchSpeechRecognition: () -> Unit = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (strings.isEnglish) "en-US" else "ar-EG")
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (strings.isEnglish) "en-US" else "ar-EG")
+                        putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, if (strings.isEnglish) "Speak to search news..." else "تحدث الآن للبحث في الأخبار...")
+                    }
+                    val canHandle = intent.resolveActivity(ctx.packageManager) != null
+                    if (!canHandle) {
+                        val msg = if (strings.isEnglish) {
+                            "Voice search isn't supported on this device. Please install or enable Google Speech Services."
+                        } else {
+                            "خدمة البحث الصوتي غير متوفرة على هذا الجهاز. ثبّت أو فعّل خدمات الصوت من Google ثم حاول مجدداً."
+                        }
+                        voiceStatusMsg = msg
+                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    } else {
+                        val launched = runCatching {
+                            voiceStatusMsg = null
+                            voiceLauncher.launch(intent)
+                        }.isSuccess
+                        if (!launched) {
+                            val msg = if (strings.isEnglish) {
+                                "Could not open the microphone right now. Please type to search."
+                            } else {
+                                "تعذّر فتح الميكروفون حالياً. يمكنك الكتابة مباشرة في خانة البحث."
+                            }
+                            voiceStatusMsg = msg
+                            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+
+                val micPermissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) {
+                        launchSpeechRecognition()
+                    } else {
+                        val msg = if (strings.isEnglish) {
+                            "Microphone permission is required for voice search. You can enable it in app settings."
+                        } else {
+                            "يرجى السماح بإذن الميكروفون لتشغيل البحث الصوتي، أو يمكنك الكتابة مباشرة للبحث."
+                        }
+                        voiceStatusMsg = msg
+                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+
                 LaunchedEffect(query) {
                     val trimmed = query.trim()
                     if (trimmed.length >= 3) {
@@ -164,12 +241,15 @@ fun SearchScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = {
-                                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (strings.isEnglish) "en-US" else "ar-EG")
-                                            putExtra(RecognizerIntent.EXTRA_PROMPT, if (strings.isEnglish) "Speak to search..." else "تحدث للبحث...")
+                                        val hasMic = ContextCompat.checkSelfPermission(
+                                            ctx,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasMic) {
+                                            launchSpeechRecognition()
+                                        } else {
+                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                         }
-                                        runCatching { voiceLauncher.launch(intent) }
                                     },
                                     modifier = Modifier.testTag("search_voice_btn")
                                 ) {
@@ -188,6 +268,22 @@ fun SearchScreen(
                             .fillMaxWidth()
                             .testTag("search_input_field")
                     )
+
+                    if (!voiceStatusMsg.isNullOrBlank()) {
+                        Surface(
+                            color = NegmCrimson.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, NegmCrimson.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth().testTag("search_voice_feedback")
+                        ) {
+                            Text(
+                                text = voiceStatusMsg.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
 
                     // Autocomplete Suggestions (#126)
                     val qTrim = query.trim()

@@ -687,7 +687,6 @@ fun CommercialProfileScreen(
                             Text(
                                 text = article.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontFamily = AmiriFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,

@@ -227,7 +227,7 @@ fun NEGMNEWSTheme(
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightStatusBars = false
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
@@ -236,8 +236,8 @@ fun NEGMNEWSTheme(
 
     val layoutDir = if (appLanguage == AppLanguage.EN) LayoutDirection.Ltr else LayoutDirection.Rtl
     val strings = negmStringsFor(appLanguage)
-    val activeBodyFont = if (appLanguage == AppLanguage.EN && !fontOption.isEnglishFont) englishBodyFont else fontOption
-    val activeHeadFont = if (appLanguage == AppLanguage.EN && !headlineFontOption.isEnglishFont) englishHeadlineFont else headlineFontOption
+    val activeBodyFont = if (appLanguage == AppLanguage.EN) englishBodyFont else fontOption
+    val activeHeadFont = if (appLanguage == AppLanguage.EN) englishHeadlineFont else headlineFontOption
 
     CompositionLocalProvider(
         LocalLayoutDirection provides layoutDir,

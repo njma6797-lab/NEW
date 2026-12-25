@@ -36,6 +36,7 @@ object NegmRoutes {
     const val EDITORIAL_POLICY = "editorial_policy"
     const val TOPIC_PAGE = "topic/{tag}"
     const val AUTHOR_PAGE = "author/{name}"
+    const val MORE = "more"
 
     fun categoryDetail(id: String): String = "category/${Uri.encode(id)}"
     fun newsDetail(id: String): String = "news/${Uri.encode(id)}"
@@ -123,13 +124,14 @@ object NegmRoutes {
             normalizedPath == "/inbox" -> INBOX
             normalizedPath == "/archive" -> ARCHIVE
             normalizedPath == "/editorial" || normalizedPath == "/editorial-policy" -> EDITORIAL_POLICY
+            normalizedPath == "/more" -> MORE
             normalizedPath.startsWith("/topic/") -> topicPage(normalizedPath.removePrefix("/topic/").substringBefore("/"))
             normalizedPath.startsWith("/author/") -> authorPage(normalizedPath.removePrefix("/author/").substringBefore("/"))
             else -> HOME
         }
     }
 
-    val bottomNavRoutes = setOf(HOME, LIVE, CATEGORIES, BOOKMARKS, SETTINGS)
+    val bottomNavRoutes = setOf(HOME, LIVE, BOOKMARKS, MORE, CATEGORIES, SETTINGS)
 
     fun canonicalPathForDeepLink(route: String): String = when {
         route == HOME -> "$DEEP_LINK_HOST/"

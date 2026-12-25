@@ -52,7 +52,7 @@ data class UserPreferences(
     val darkTheme: Boolean = false,
     val amoledBlack: Boolean = false,
     val fontScale: FontScaleOption = FontScaleOption.MEDIUM,
-    val fontStyle: ArabicFontOption = ArabicFontOption.CAIRO,
+    val fontStyle: ArabicFontOption = ArabicFontOption.IBM_PLEX_ARABIC,
     val lineSpacing: LineSpacingOption = LineSpacingOption.COMFORT,
     val imageQuality: ImageQualityMode = ImageQualityMode.HIGH,
     val showSummariesInFeed: Boolean = true,
@@ -136,7 +136,8 @@ data class UserPreferences(
     val wifiOnlyVideoAutoplay: Boolean = true,
     val weatherCity: String = "Cairo",
     val tempUnit: String = "C",
-    val biometricLockEnabled: Boolean = false
+    val biometricLockEnabled: Boolean = false,
+    val lastReadNotificationsMs: Long = 0L
 ) {
     fun hasFbAutoPublished(articleId: String): Boolean {
         if (articleId.isBlank() || fbAutoPublishPublishedIdsCsv.isBlank()) return false
@@ -259,6 +260,7 @@ class PreferencesStore(private val context: Context) {
         val WEATHER_CITY = stringPreferencesKey("weather_city")
         val TEMP_UNIT = stringPreferencesKey("temp_unit")
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
+        val LAST_READ_NOTIFICATIONS_MS = longPreferencesKey("last_read_notifications_ms")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
@@ -349,7 +351,8 @@ class PreferencesStore(private val context: Context) {
             wifiOnlyVideoAutoplay = prefs[Keys.WIFI_VIDEO_AUTOPLAY] ?: true,
             weatherCity = prefs[Keys.WEATHER_CITY] ?: "Cairo",
             tempUnit = if (prefs[Keys.TEMP_UNIT] == "F") "F" else "C",
-            biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false
+            biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
+            lastReadNotificationsMs = prefs[Keys.LAST_READ_NOTIFICATIONS_MS] ?: 0L
         )
     }
 
@@ -560,6 +563,10 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setBiometricLockEnabled(enabled: Boolean) {
         context.negmDataStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled }
+    }
+
+    suspend fun setLastReadNotificationsMs(epochMs: Long) {
+        context.negmDataStore.edit { it[Keys.LAST_READ_NOTIFICATIONS_MS] = epochMs.coerceAtLeast(0L) }
     }
 
     suspend fun clearPersonalizationPrefs() {

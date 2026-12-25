@@ -196,29 +196,299 @@
     a.click();
   };
 
-  // 6) Voice Search Injection (#128)
+  // 6) Voice Search Injection (#128) — zero numeric codes, friendly Arabic messages
   function wireVoiceSearch() {
     const input = document.getElementById("searchInput");
+    if (!input || document.getElementById("negmVoiceBtn")) return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!input || !SR || document.getElementById("negmVoiceBtn")) return;
     const btn = document.createElement("button");
     btn.id = "negmVoiceBtn";
     btn.type = "button";
     btn.className = "negm-suite-chip";
+    btn.setAttribute("aria-label", "بحث صوتي");
     btn.textContent = "🎤 بحث صوتي";
+
+    let feedbackEl = document.getElementById("negmVoiceFeedback");
+    if (!feedbackEl) {
+      feedbackEl = document.createElement("div");
+      feedbackEl.id = "negmVoiceFeedback";
+      feedbackEl.style.cssText = "display:none;margin-top:6px;padding:8px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.88rem;font-weight:600";
+      input.parentElement?.after(feedbackEl);
+    }
+    const showVoiceMsg = (msg) => {
+      if (!msg) { feedbackEl.style.display = "none"; feedbackEl.textContent = ""; return; }
+      feedbackEl.textContent = msg;
+      feedbackEl.style.display = "block";
+    };
+
     btn.addEventListener("click", () => {
-      const rec = new SR();
+      if (!SR) {
+        showVoiceMsg("البحث الصوتي غير مدعوم في هذا المتصفح. يمكنك الكتابة مباشرة.");
+        return;
+      }
+      showVoiceMsg("");
+      let rec;
+      try {
+        rec = new SR();
+      } catch {
+        showVoiceMsg("تعذر تشغيل خدمة التعرف على الصوت الآن. حاول مرة أخرى.");
+        return;
+      }
       rec.lang = document.documentElement.dir === "ltr" ? "en-US" : "ar-EG";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      btn.textContent = "⏹ جاري الاستماع...";
       rec.onresult = (ev) => {
-        const txt = ev.results[0][0].transcript;
-        input.value = txt;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        prefs.searchHistory = [txt, ...prefs.searchHistory.filter((x) => x !== txt)].slice(0, 15);
-        savePrefs(prefs);
+        const txt = ev.results?.[0]?.[0]?.transcript || "";
+        if (txt) {
+          input.value = txt;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          prefs.searchHistory = [txt, ...prefs.searchHistory.filter((x) => x !== txt)].slice(0, 15);
+          savePrefs(prefs);
+        }
+        btn.textContent = "🎤 بحث صوتي";
       };
-      rec.start();
+      rec.onerror = (ev) => {
+        btn.textContent = "🎤 بحث صوتي";
+        const err = String(ev?.error || "");
+        if (err === "aborted") return;
+        const map = {
+          "not-allowed": "تم رفض إذن الميكروفون. اسمح للموقع باستخدام الميكروفون من إعدادات المتصفح.",
+          "service-not-allowed": "خدمة البحث الصوتي غير متاحة حاليًا على هذا الجهاز.",
+          "audio-capture": "تعذر العثور على ميكروفون متاح. تأكد من توصيله وعدم استخدامه في تطبيق آخر.",
+          "no-speech": "لم أسمع صوتًا واضحًا. اضغط على الميكروفون وتحدث بوضوح.",
+          "network": "تعذر الاتصال بخدمة الصوت. تأكد من اتصال الإنترنت وحاول مجددًا."
+        };
+        showVoiceMsg(map[err] || "حدث خلل مؤقت أثناء الاستماع. حاول مرة أخرى.");
+      };
+      rec.onend = () => {
+        btn.textContent = "🎤 بحث صوتي";
+      };
+      try {
+        rec.start();
+      } catch {
+        btn.textContent = "🎤 بحث صوتي";
+        showVoiceMsg("تعذر بدء الاستماع الآن. تأكد من إذن الميكروفون ثم حاول مجددًا.");
+      }
     });
     input.parentElement?.appendChild(btn);
+  }
+
+  // 6b) Header & Drawer Notifications Unread Counter Badge
+  const NOTIF_READ_KEY = "negm_last_read_notif_ms";
+  function updateUnreadBadges(count) {
+    const safeCount = Math.max(0, Number(count) || 0);
+    const label = safeCount > 99 ? "99+" : String(safeCount);
+    let hBadge = document.getElementById("headerNotifBadge");
+    if (hBadge) {
+      hBadge.textContent = label;
+      hBadge.style.display = safeCount > 0 ? "inline-flex" : "none";
+    }
+    let dBadge = document.getElementById("drawerNotifBadge");
+    if (dBadge) {
+      dBadge.textContent = label;
+      dBadge.style.display = safeCount > 0 ? "inline-flex" : "none";
+    }
+  }
+  window.negmSetUnreadCount = updateUnreadBadges;
+  window.negmMarkNotificationsRead = function () {
+    try { localStorage.setItem(NOTIF_READ_KEY, String(Date.now())); } catch {}
+    updateUnreadBadges(0);
+  };
+  function wireNotificationBadges() {
+    const headerBar = document.querySelector("header .header-actions, header .top-actions, header");
+    if (headerBar && !document.getElementById("headerNotifBtn")) {
+      const wrap = document.createElement("span");
+      wrap.className = "negm-notif-wrap";
+      const btn = document.createElement("button");
+      btn.id = "headerNotifBtn";
+      btn.type = "button";
+      btn.className = "negm-suite-chip";
+      btn.setAttribute("aria-label", "الإشعارات");
+      btn.innerHTML = '🔔<span id="headerNotifBadge" class="negm-notif-badge" style="display:none">0</span>';
+      btn.addEventListener("click", () => {
+        window.negmMarkNotificationsRead();
+        if (typeof window.negmOpenNotifications === "function") window.negmOpenNotifications();
+        else openSuiteDrawer();
+      });
+      wrap.appendChild(btn);
+      headerBar.appendChild(wrap);
+    }
+    // Wire drawer badge if a drawer notification button/link exists
+    const drawerLink = document.querySelector("[data-drawer-notif], a[href*='notif'], #drawerNotificationsBtn");
+    if (drawerLink && !document.getElementById("drawerNotifBadge")) {
+      const b = document.createElement("span");
+      b.id = "drawerNotifBadge";
+      b.className = "drawer-notif-badge-inline";
+      b.style.display = "none";
+      b.textContent = "0";
+      drawerLink.appendChild(b);
+      drawerLink.addEventListener("click", () => window.negmMarkNotificationsRead());
+    }
+    const storedUnread = Number(localStorage.getItem("negm_unread_notif_count") || "0");
+    if (storedUnread > 0) updateUnreadBadges(storedUnread);
+  }
+
+  // 6c) Web Speech TTS with voiceschanged + Sticky Mini Audio Player
+  let ttsState = { active: false, paused: false, rate: 1, title: "", chunks: [], idx: 0, lang: "ar-EG" };
+  function ensureTtsVoices(cb) {
+    if (!("speechSynthesis" in window)) { cb([]); return; }
+    const existing = window.speechSynthesis.getVoices();
+    if (existing && existing.length > 0) { cb(existing); return; }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      cb(window.speechSynthesis.getVoices() || []);
+    };
+    window.speechSynthesis.onvoiceschanged = finish;
+    setTimeout(finish, 900);
+  }
+  function chunkSpeechText(text, maxLen = 220) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    const parts = clean.split(/([.،!؟؛\n]+)/);
+    const out = [];
+    let buf = "";
+    for (const p of parts) {
+      if ((buf + p).length > maxLen && buf.trim()) {
+        out.push(buf.trim());
+        buf = p;
+      } else {
+        buf += p;
+      }
+    }
+    if (buf.trim()) out.push(buf.trim());
+    return out;
+  }
+  function renderMiniAudioPlayer(warningMsg) {
+    let el = document.getElementById("negmMiniAudioPlayer");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "negmMiniAudioPlayer";
+      el.innerHTML = `
+        <button type="button" id="negmTtsPlayPause" aria-label="تشغيل أو إيقاف">⏸</button>
+        <div class="negm-tts-meta"><strong id="negmTtsTitle"></strong><small id="negmTtsSub"></small></div>
+        <button type="button" id="negmTtsSpeed" aria-label="سرعة القراءة">1.0x</button>
+        <button type="button" id="negmTtsClose" aria-label="إغلاق المشغل">✕</button>
+      `;
+      document.body.appendChild(el);
+      document.getElementById("negmTtsPlayPause").addEventListener("click", () => {
+        if (!("speechSynthesis" in window)) return;
+        if (ttsState.paused) {
+          ttsState.paused = false;
+          speakNextChunk();
+        } else {
+          ttsState.paused = true;
+          window.speechSynthesis.cancel();
+        }
+        renderMiniAudioPlayer();
+      });
+      document.getElementById("negmTtsSpeed").addEventListener("click", () => {
+        const speeds = [0.8, 1.0, 1.25, 1.5];
+        const nextIdx = (speeds.indexOf(ttsState.rate) + 1) % speeds.length;
+        ttsState.rate = speeds[nextIdx];
+        if (ttsState.active && !ttsState.paused) {
+          window.speechSynthesis.cancel();
+          speakNextChunk();
+        }
+        renderMiniAudioPlayer();
+      });
+      document.getElementById("negmTtsClose").addEventListener("click", () => {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        ttsState.active = false;
+        ttsState.paused = false;
+        el.style.display = "none";
+      });
+    }
+    el.style.display = ttsState.active || warningMsg ? "flex" : "none";
+    const tEl = document.getElementById("negmTtsTitle");
+    const sEl = document.getElementById("negmTtsSub");
+    const ppEl = document.getElementById("negmTtsPlayPause");
+    const spEl = document.getElementById("negmTtsSpeed");
+    if (tEl) tEl.textContent = ttsState.title || "نجم نيوز • استماع";
+    if (sEl) sEl.textContent = warningMsg || (ttsState.paused ? "متوقف مؤقتًا" : "جاري القراءة الصوتية...");
+    if (ppEl) ppEl.textContent = ttsState.paused ? "▶" : "⏸";
+    if (spEl) spEl.textContent = ttsState.rate + "x";
+  }
+  function speakNextChunk() {
+    if (!ttsState.active || ttsState.paused || ttsState.idx >= ttsState.chunks.length) {
+      if (ttsState.idx >= ttsState.chunks.length) {
+        ttsState.active = false;
+        renderMiniAudioPlayer();
+      }
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(ttsState.chunks[ttsState.idx]);
+    u.lang = ttsState.lang;
+    u.rate = ttsState.rate;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const targetPrefix = ttsState.lang.slice(0, 2);
+    const v = voices.find((item) => (item.lang || "").toLowerCase().startsWith(targetPrefix));
+    if (v) u.voice = v;
+    u.onend = () => {
+      if (!ttsState.active || ttsState.paused) return;
+      ttsState.idx += 1;
+      speakNextChunk();
+    };
+    u.onerror = () => {
+      ttsState.paused = true;
+      renderMiniAudioPlayer("تعذر إكمال القراءة الصوتية على هذا المتصفح.");
+    };
+    window.speechSynthesis.speak(u);
+  }
+  window.negmPlayArticleAudio = function (title, bodyText, langCode) {
+    if (!("speechSynthesis" in window)) {
+      ttsState.active = false;
+      renderMiniAudioPlayer("خاصية القراءة الصوتية غير مدعومة في هذا المتصفح.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const isEn = String(langCode || "").toLowerCase().startsWith("en");
+    ttsState = {
+      active: true,
+      paused: false,
+      rate: ttsState.rate || 1.0,
+      title: String(title || ""),
+      chunks: chunkSpeechText(`${title || ""}. ${bodyText || ""}`),
+      idx: 0,
+      lang: isEn ? "en-US" : "ar-EG"
+    };
+    renderMiniAudioPlayer("جاري تجهيز الصوت...");
+    ensureTtsVoices((voices) => {
+      const hasMatch = voices.some((v) => (v.lang || "").toLowerCase().startsWith(isEn ? "en" : "ar"));
+      if (!isEn && voices.length > 0 && !hasMatch) {
+        ttsState.paused = true;
+        renderMiniAudioPlayer("لا يوجد صوت عربي مثبت في المتصفح أو الجهاز.");
+        return;
+      }
+      renderMiniAudioPlayer();
+      speakNextChunk();
+    });
+  };
+
+  // 6d) Mobile 5-Tab Bottom Navigation Bar
+  function initMobileBottomNav() {
+    if (document.getElementById("negmMobileBottomNav")) return;
+    const nav = document.createElement("nav");
+    nav.id = "negmMobileBottomNav";
+    nav.setAttribute("aria-label", "التنقل الرئيسي");
+    const items = [
+      { id: "home", label: "الرئيسية", icon: "⌂", action: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
+      { id: "world", label: "العالم", icon: "🌐", action: () => { const el = document.querySelector("[data-cat='world'], [data-section='world']"); if (el) el.click(); } },
+      { id: "live", label: "مباشر", icon: "●", action: () => { const el = document.querySelector("[data-cat='live'], [data-section='live']"); if (el) el.click(); } },
+      { id: "bookmarks", label: "المحفوظات", icon: "★", action: () => { const el = document.querySelector("[data-tab='bookmarks'], #bookmarksTabBtn"); if (el) el.click(); } },
+      { id: "more", label: "المزيد", icon: "☰", action: () => openSuiteDrawer() }
+    ];
+    nav.innerHTML = items.map((it, i) => `<button type="button" data-mobile-nav="${it.id}" class="${i === 0 ? "active" : ""}"><span>${it.icon}</span><small>${it.label}</small></button>`).join("");
+    nav.querySelectorAll("button").forEach((b, i) => {
+      b.addEventListener("click", () => {
+        nav.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        items[i].action();
+      });
+    });
+    document.body.appendChild(nav);
   }
 
   // 7) Live Services Fetch (Weather/FX/Gold/Prayer/Scores/OnThisDay)
@@ -271,26 +541,43 @@
           </div>
           <div class="negm-suite-grid">
             <div class="negm-suite-card">
-              <strong>خط العناوين العربي</strong><br>
-              <select id="negmHeadFontSel" style="width:100%;padding:6px;margin-top:6px">
-                <option value="Alexandria">Alexandria (افتراضي)</option>
-                <option value="Cairo">Cairo</option>
-                <option value="Tajawal">Tajawal</option>
-                <option value="Almarai">Almarai</option>
-                <option value="Readex Pro">Readex Pro</option>
-                <option value="El Messiri">El Messiri</option>
-                <option value="Amiri">Amiri</option>
-                <option value="Noto Naskh Arabic">Noto Naskh Arabic</option>
+              <strong>خط العربي — العناوين (9 خطوط)</strong><br>
+              <select id="negmHeadFontSel" style="width:100%;padding:8px;margin-top:6px">
+                <option value="Alexandria" style="font-family:'Alexandria',sans-serif">Alexandria — نجم نيوز</option>
+                <option value="Cairo" style="font-family:'Cairo',sans-serif">Cairo — نجم نيوز</option>
+                <option value="Tajawal" style="font-family:'Tajawal',sans-serif">Tajawal — نجم نيوز</option>
+                <option value="Almarai" style="font-family:'Almarai',sans-serif">Almarai — نجم نيوز</option>
+                <option value="IBM Plex Sans Arabic" style="font-family:'IBM Plex Sans Arabic',sans-serif">IBM Plex Sans Arabic — نجم نيوز</option>
+                <option value="Readex Pro" style="font-family:'Readex Pro',sans-serif">Readex Pro — نجم نيوز</option>
+                <option value="El Messiri" style="font-family:'El Messiri',sans-serif">El Messiri — نجم نيوز</option>
+                <option value="Amiri" style="font-family:'Amiri',serif">Amiri — نجم نيوز</option>
+                <option value="Noto Naskh Arabic" style="font-family:'Noto Naskh Arabic',serif">Noto Naskh Arabic — نجم نيوز</option>
               </select>
-              <strong style="display:block;margin-top:8px">خط النص العربي</strong>
-              <select id="negmBodyFontSel" style="width:100%;padding:6px;margin-top:4px">
-                <option value="IBM Plex Sans Arabic">IBM Plex Sans Arabic (افتراضي)</option>
-                <option value="Cairo">Cairo</option>
-                <option value="Tajawal">Tajawal</option>
-                <option value="Almarai">Almarai</option>
-                <option value="Readex Pro">Readex Pro</option>
-                <option value="Amiri">Amiri</option>
-                <option value="Noto Naskh Arabic">Noto Naskh Arabic</option>
+              <strong style="display:block;margin-top:8px">خط العربي — النص (9 خطوط)</strong>
+              <select id="negmBodyFontSel" style="width:100%;padding:8px;margin-top:4px">
+                <option value="IBM Plex Sans Arabic" style="font-family:'IBM Plex Sans Arabic',sans-serif">IBM Plex Sans Arabic — نص القراءة</option>
+                <option value="Alexandria" style="font-family:'Alexandria',sans-serif">Alexandria — نص القراءة</option>
+                <option value="Cairo" style="font-family:'Cairo',sans-serif">Cairo — نص القراءة</option>
+                <option value="Tajawal" style="font-family:'Tajawal',sans-serif">Tajawal — نص القراءة</option>
+                <option value="Almarai" style="font-family:'Almarai',sans-serif">Almarai — نص القراءة</option>
+                <option value="Readex Pro" style="font-family:'Readex Pro',sans-serif">Readex Pro — نص القراءة</option>
+                <option value="El Messiri" style="font-family:'El Messiri',sans-serif">El Messiri — نص القراءة</option>
+                <option value="Amiri" style="font-family:'Amiri',serif">Amiri — نص القراءة</option>
+                <option value="Noto Naskh Arabic" style="font-family:'Noto Naskh Arabic',serif">Noto Naskh Arabic — نص القراءة</option>
+              </select>
+              <strong style="display:block;margin-top:10px">خط الإنجليزي — العناوين</strong>
+              <select id="negmEnHeadFontSel" style="width:100%;padding:8px;margin-top:4px">
+                <option value="Playfair Display" style="font-family:'Playfair Display',serif">Playfair Display</option>
+                <option value="Merriweather" style="font-family:'Merriweather',serif">Merriweather</option>
+                <option value="Source Serif 4" style="font-family:'Source Serif 4',serif">Source Serif 4</option>
+                <option value="Inter" style="font-family:'Inter',sans-serif">Inter</option>
+              </select>
+              <strong style="display:block;margin-top:8px">خط الإنجليزي — النص</strong>
+              <select id="negmEnBodyFontSel" style="width:100%;padding:8px;margin-top:4px">
+                <option value="Inter" style="font-family:'Inter',sans-serif">Inter</option>
+                <option value="Source Serif 4" style="font-family:'Source Serif 4',serif">Source Serif 4</option>
+                <option value="Merriweather" style="font-family:'Merriweather',serif">Merriweather</option>
+                <option value="Playfair Display" style="font-family:'Playfair Display',serif">Playfair Display</option>
               </select>
               <button type="button" id="negmResetFontsBtn" class="negm-suite-chip" style="margin-top:8px;width:100%">رجوع للخط الافتراضي</button>
             </div>
@@ -336,11 +623,14 @@
       document.getElementById("negmSuiteCloseBtn").addEventListener("click", () => drawer.classList.remove("open"));
       document.getElementById("negmHeadFontSel").addEventListener("change", (e) => { prefs.headFont = e.target.value; savePrefs(prefs); applyPrefs(); });
       document.getElementById("negmBodyFontSel").addEventListener("change", (e) => { prefs.bodyFont = e.target.value; savePrefs(prefs); applyPrefs(); });
+      document.getElementById("negmEnHeadFontSel").addEventListener("change", (e) => { prefs.enHeadFont = e.target.value; savePrefs(prefs); applyPrefs(); });
+      document.getElementById("negmEnBodyFontSel").addEventListener("change", (e) => { prefs.enBodyFont = e.target.value; savePrefs(prefs); applyPrefs(); });
       document.getElementById("negmResetFontsBtn").addEventListener("click", () => {
-        prefs.headFont = "Alexandria"; prefs.bodyFont = "IBM Plex Sans Arabic"; prefs.headScale = "1"; prefs.bodyScale = "1";
+        prefs.headFont = "Alexandria"; prefs.bodyFont = "IBM Plex Sans Arabic";
+        prefs.enHeadFont = "Playfair Display"; prefs.enBodyFont = "Inter";
+        prefs.headScale = "1"; prefs.bodyScale = "1";
         savePrefs(prefs); applyPrefs();
-        document.getElementById("negmHeadFontSel").value = prefs.headFont;
-        document.getElementById("negmBodyFontSel").value = prefs.bodyFont;
+        syncDrawerUi();
       });
       drawer.querySelectorAll("[data-layout-opt]").forEach((b) => b.addEventListener("click", () => { prefs.layout = b.dataset.layoutOpt; savePrefs(prefs); applyPrefs(); syncDrawerUi(); }));
       drawer.querySelectorAll("[data-surface-opt]").forEach((b) => b.addEventListener("click", () => { prefs.surface = b.dataset.surfaceOpt; savePrefs(prefs); applyPrefs(); syncDrawerUi(); }));
@@ -364,6 +654,8 @@
     const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     setVal("negmHeadFontSel", prefs.headFont);
     setVal("negmBodyFontSel", prefs.bodyFont);
+    setVal("negmEnHeadFontSel", prefs.enHeadFont);
+    setVal("negmEnBodyFontSel", prefs.enBodyFont);
     setVal("negmWeightSel", prefs.fontWeight);
     setVal("negmAlignSel", prefs.bodyAlign);
     setVal("negmNumeralsSel", prefs.numerals);
@@ -378,6 +670,8 @@
     applyPrefs();
     initChrome();
     wireVoiceSearch();
+    wireNotificationBadges();
+    initMobileBottomNav();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

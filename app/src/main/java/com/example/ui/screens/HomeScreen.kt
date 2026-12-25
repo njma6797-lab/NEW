@@ -393,8 +393,9 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    // 5. Lead Hero Story — switches cleanly between BROADSHEET / MAGAZINE / COMPACT
+                    // 4. Lead Hero Story (28sp bold) + 3 related headlines directly beneath
                     if (heroArticle != null && "hero" !in hiddenHomeBlocks) {
+                        val heroRelated = filteredFeed.filter { it.id != heroArticle.id }.take(3)
                         item(key = "home_hero_${heroArticle.id}") {
                             if (homeLayoutMode == "COMPACT") {
                                 BroadsheetHeadlineRow(
@@ -412,6 +413,89 @@ fun HomeScreen(
                                     showReadingTime = showReadingTime,
                                     onClick = { onOpenArticle(heroArticle) }
                                 )
+                            }
+                            if (heroRelated.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                ) {
+                                    heroRelated.forEachIndexed { idx, rel ->
+                                        HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenArticle(rel) }
+                                                .padding(vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .background(NegmCrimson, RoundedCornerShape(3.dp))
+                                            )
+                                            Text(
+                                                text = rel.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalDivider(
+                                thickness = 6.dp,
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        }
+                    }
+
+                    // 5. Today's Digest — 5 concise bullet points (hidden if empty)
+                    val digestItems = todayTop50News.ifEmpty { filteredFeed }.take(5)
+                    if ("today_file" !in hiddenHomeBlocks && digestItems.isNotEmpty()) {
+                        item(key = "home_today_digest_5") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                    .padding(bottom = 12.dp)
+                            ) {
+                                BroadsheetSectionHeader(
+                                    title = if (isEn) "Today's Digest" else "موجز اليوم",
+                                    onMoreClick = { onNavigate(NegmRoutes.TODAY) },
+                                    isEn = isEn
+                                )
+                                digestItems.forEachIndexed { i, dArt ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenArticle(dArt) }
+                                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "${i + 1}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = NegmCrimson
+                                        )
+                                        Text(
+                                            text = dArt.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
                             HorizontalDivider(
                                 thickness = 6.dp,
@@ -525,185 +609,199 @@ fun HomeScreen(
                         }
                     }
 
-                    // Per-section editorial desk blocks (ordered & filtered by user settings)
-                    val defaultDeskIds = listOf(
-                        "politics", "world", "economy", "local",
-                        "tech", "sports", "art", "accidents", "variety"
-                    )
-                    val orderedDeskIds = defaultDeskIds
-                        .sortedBy { orderIndexMap[it] ?: Int.MAX_VALUE }
-                        .filter { it !in hiddenCategoryIds }
-
-                    if (selectedCategoryId == "all") {
-                        orderedDeskIds.forEach { catId ->
-                            val catObj = categories.firstOrNull { it.id == catId } ?: return@forEach
-                            val catArticles = publishedNews.filter { it.categoryId == catId }.take(4)
-                            if (catArticles.isNotEmpty()) {
-                                item(key = "desk_hdr_$catId") {
-                                    BroadsheetSectionHeader(
-                                        title = catObj.localizedName(lang),
-                                        onMoreClick = { onNavigate(NegmRoutes.categoryDetail(catId)) },
-                                        isEn = isEn
-                                    )
-                                }
-                                item(key = "desk_lead_$catId") {
-                                    BroadsheetHeroArticle(
-                                        article = catArticles.first(),
-                                        lang = lang,
-                                        showSummary = false,
-                                        showReadingTime = showReadingTime,
-                                        cardTestTag = "desk_lead_card_$catId",
-                                        onClick = { onOpenArticle(catArticles.first()) }
-                                    )
-                                }
-                                val deskBriefs = catArticles.drop(1)
-                                itemsIndexed(
-                                    items = deskBriefs,
-                                    key = { _, a -> "desk_${catId}_${a.id}" }
-                                ) { idx, art ->
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.8.dp,
-                                        color = MaterialTheme.colorScheme.outline
-                                    )
-                                    BroadsheetHeadlineRow(
-                                        article = art,
-                                        lang = lang,
-                                        showReadingTime = showReadingTime,
-                                        onClick = { onOpenArticle(art) }
-                                    )
-                                }
-                                item(key = "desk_div_$catId") {
-                                    HorizontalDivider(
-                                        thickness = 6.dp,
-                                        color = MaterialTheme.colorScheme.surfaceVariant
-                                    )
+                    // 7. World by Region — 2 cards per row (hidden when empty)
+                    val worldItems = publishedNews.filter { it.categoryId == "world" || it.countryTag.isNotBlank() }.take(6)
+                    if (selectedCategoryId == "all" && worldItems.isNotEmpty()) {
+                        item(key = "home_world_grid_2up") {
+                            BroadsheetSectionHeader(
+                                title = if (isEn) "World by Region" else "العالم حسب المنطقة",
+                                onMoreClick = { onNavigate(NegmRoutes.categoryDetail("world")) },
+                                isEn = isEn
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                worldItems.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        pair.forEach { wArt ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { onOpenArticle(wArt) },
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                NegmNewsImage(
+                                                    imageUrl = wArt.imageUrl,
+                                                    contentDescription = wArt.title,
+                                                    showWatermarkChip = false,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .aspectRatio(16f / 10f)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                )
+                                                Text(
+                                                    text = wArt.countryTag.ifBlank { wArt.categoryName },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = NegmCrimson,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = wArt.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = DateFormatters.formatRelative(wArt.effectivePublishedMs(), lang),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider(
+                                thickness = 6.dp,
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            )
                         }
                     }
 
-                    // Special Editorial Desk Blocks (#34–40): Today's File, Editor's Picks, Photo Day, Opinions, Infographics, On This Day
-                    if (selectedCategoryId == "all") {
-                        // Today's File (#34)
-                        val todayFile = publishedNews.filter { it.isTodayFile || it.pinned }.ifEmpty { publishedNews.take(3) }.take(3)
-                        if ("today_file" !in hiddenHomeBlocks && todayFile.isNotEmpty()) {
-                            item(key = "block_today_file") {
-                                BroadsheetSectionHeader(
-                                    title = if (isEn) "Today's File" else "ملف اليوم",
-                                    onMoreClick = onOpenMyFeed,
-                                    isEn = isEn
-                                )
-                                todayFile.forEach { a ->
-                                    BroadsheetHeadlineRow(article = a, lang = lang, showReadingTime = showReadingTime, onClick = { onOpenArticle(a) })
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
+                    // 9a. Opinion & Analysis (hidden if empty)
+                    val opinionItems = publishedNews.filter { it.isOpinion }.ifEmpty {
+                        publishedNews.filter { it.categoryId == "politics" }
+                    }.take(3)
+                    if (selectedCategoryId == "all" && "opinions" !in hiddenHomeBlocks && opinionItems.isNotEmpty()) {
+                        item(key = "block_opinions") {
+                            BroadsheetSectionHeader(
+                                title = if (isEn) "Opinion & Analysis" else "رأي وتحليلات",
+                                onMoreClick = { onOpenAuthorPage(opinionItems.first().verifiedJournalistDisplay()) },
+                                isEn = isEn
+                            )
+                            opinionItems.forEach { op ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenArticle(op) }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = op.title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    Text(
+                                        text = op.verifiedJournalistDisplay(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NegmCrimson
+                                    )
                                 }
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
                             }
+                            HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)
                         }
-                        // Editor's Picks (#35)
-                        val editorsPicks = publishedNews.filter { it.isEditorsPick }.ifEmpty { mostReadNews.take(3) }.take(3)
-                        if ("editors_picks" !in hiddenHomeBlocks && editorsPicks.isNotEmpty()) {
-                            item(key = "block_editors_picks") {
-                                BroadsheetSectionHeader(
-                                    title = if (isEn) "Editor's Picks" else "اختيارات المحرر",
-                                    onMoreClick = onOpenArchive,
-                                    isEn = isEn
-                                )
-                                editorsPicks.forEach { a ->
-                                    BroadsheetHeadlineRow(article = a, lang = lang, showReadingTime = showReadingTime, onClick = { onOpenArticle(a) })
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
-                                }
-                            }
-                        }
-                        // Photos of the Day (#36)
-                        val photoStories = publishedNews.filter { it.imageUrl.isNotBlank() }.take(6)
-                        if ("photo_day" !in hiddenHomeBlocks && photoStories.isNotEmpty()) {
-                            item(key = "block_photo_day") {
-                                BroadsheetSectionHeader(
-                                    title = if (isEn) "Photos of the Day" else "صور اليوم",
-                                    onMoreClick = { onNavigate(NegmRoutes.CATEGORIES) },
-                                    isEn = isEn
-                                )
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(photoStories, key = { "pd_${it.id}" }) { p ->
-                                        Column(modifier = Modifier.width(210.dp).clickable { onOpenArticle(p) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            NegmNewsImage(imageUrl = p.imageUrl, contentDescription = p.title, showWatermarkChip = false, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                                            Text(p.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                }
-                                HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)
-                            }
-                        }
-                        // Opinions & Analysis (#38)
-                        val opinionItems = publishedNews.filter { it.isOpinion || it.categoryId == "politics" }.take(3)
-                        if ("opinions" !in hiddenHomeBlocks && opinionItems.isNotEmpty()) {
-                            item(key = "block_opinions") {
-                                BroadsheetSectionHeader(
-                                    title = if (isEn) "Opinion & Essays" else "رأي ومقالات",
-                                    onMoreClick = { onOpenAuthorPage(opinionItems.first().verifiedJournalistDisplay()) },
-                                    isEn = isEn
-                                )
-                                opinionItems.forEach { op ->
+                    }
+
+                    // 9b. Video Reports (hidden if empty)
+                    val videoStories = publishedNews.filter { it.videoUrl.isNotBlank() }.take(4)
+                    if (selectedCategoryId == "all" && "videos" !in hiddenHomeBlocks && videoStories.isNotEmpty()) {
+                        item(key = "block_videos") {
+                            BroadsheetSectionHeader(
+                                title = if (isEn) "Video" else "فيديو",
+                                onMoreClick = { onNavigate(NegmRoutes.LIVE) },
+                                isEn = isEn
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(videoStories, key = { "vid_${it.id}" }) { v ->
                                     Column(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onOpenArticle(op) }
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            .width(220.dp)
+                                            .clickable { onOpenArticle(v) },
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text("“ ${op.title}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        NegmNewsImage(
+                                            imageUrl = v.imageUrl,
+                                            contentDescription = v.title,
+                                            showWatermarkChip = false,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(16f / 9f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                        )
                                         Text(
-                                            op.verifiedJournalistDisplay(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
+                                            text = v.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
                                 }
                             }
+                            HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)
                         }
-                        // Infographics & Quick Services (#39, #110–115 shortcut)
-                        item(key = "block_quick_hubs") {
+                    }
+
+                    // 10. Agency Footer: من نحن • سياسة التحرير • التصحيحات • تواصل
+                    item(key = "home_agency_footer") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(com.example.ui.theme.NegmNavy)
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "NEGM NEWS | نجم نيوز",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = com.example.ui.theme.NegmWhite
+                            )
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
-                                OutlinedButton(onClick = onOpenMyFeed, modifier = Modifier.weight(1f)) {
-                                    Text(if (isEn) "My Feed" else "خلاصتي", maxLines = 1)
-                                }
-                                OutlinedButton(onClick = onOpenServices, modifier = Modifier.weight(1f)) {
-                                    Text(if (isEn) "Markets & Prayer" else "الخدمات الحية", maxLines = 1)
-                                }
-                                OutlinedButton(onClick = onOpenArchive, modifier = Modifier.weight(1f)) {
-                                    Text(if (isEn) "Archive" else "الأرشيف", maxLines = 1)
-                                }
-                            }
-                        }
-                        // On This Day (#40) — live Wikipedia feed with cited source
-                        if ("on_this_day" !in hiddenHomeBlocks && onThisDayItems.isNotEmpty()) {
-                            item(key = "block_on_this_day") {
-                                BroadsheetSectionHeader(
-                                    title = if (isEn) "On This Day" else "حدث في مثل هذا اليوم",
-                                    onMoreClick = onOpenServices,
-                                    isEn = isEn
-                                )
-                                onThisDayItems.take(3).forEach { ev ->
-                                    Column(
+                                listOf(
+                                    (if (isEn) "About" else "من نحن") to NegmRoutes.ABOUT,
+                                    (if (isEn) "Editorial" else "سياسة التحرير") to NegmRoutes.EDITORIAL_POLICY,
+                                    (if (isEn) "Corrections" else "التصحيحات") to NegmRoutes.EDITORIAL_POLICY,
+                                    (if (isEn) "Contact" else "تواصل") to NegmRoutes.CONTACT
+                                ).forEach { (label, route) ->
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = com.example.ui.theme.NegmWhite.copy(alpha = 0.88f),
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ev.sourceUrl))) }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text("${ev.year} — ${ev.title}", style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                        Text("${if (isEn) "Source" else "المصدر"}: ${ev.sourceName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
+                                            .clickable { onNavigate(route) }
+                                            .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    )
                                 }
                             }
+                            Text(
+                                text = if (isEn) "Independent International News Agency" else "وكالة أنباء دولية مستقلة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = com.example.ui.theme.NegmWhite.copy(alpha = 0.65f)
+                            )
                         }
                     }
 
@@ -795,9 +893,8 @@ private fun BroadsheetSectionHeader(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = AmiriFontFamily,
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
         }
@@ -859,10 +956,8 @@ private fun BroadsheetHeroArticle(
             }
             Text(
                 text = article.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontFamily = AmiriFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 30.sp,
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
@@ -989,11 +1084,10 @@ private fun BroadsheetRankedRow(
     ) {
         Text(
             text = "$rank",
-            style = MaterialTheme.typography.titleLarge,
-            fontFamily = AmiriFontFamily,
+            style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.ExtraBold,
             color = NegmCrimson,
-            modifier = Modifier.width(24.dp)
+            modifier = Modifier.width(34.dp)
         )
         Column(
             modifier = Modifier.weight(1f),
