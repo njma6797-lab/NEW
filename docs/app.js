@@ -1731,6 +1731,7 @@ async function openArticleModal(id) {
   state.openArticle = art;
   state.pendingDeepNewsId = "";
   syncBrowserUrl();
+  try { window.negmInjectArticleSchema?.(art); } catch (_) {}
 
   const articleUrl = buildArticleUrl(art.id);
   document.title = `${art.title} | NEGM NEWS`;

@@ -1,0 +1,199 @@
+/* NEGM NEWS — Bookmark Pulse & Color Transition + Suite Styles (Batches 1–6) */
+
+/* Requested: CSS selector .news-card bookmark pulse & color transition on click */
+@keyframes negmBookmarkPulse {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.28); }
+  55% { transform: scale(0.92); }
+  78% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+.news-card .icon-btn[data-bookmark-id],
+.news-card .hero-quick-btn[data-bookmark-id] {
+  transition: transform 0.2s ease, background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.news-card .icon-btn[data-bookmark-id].bookmarked,
+.news-card .hero-quick-btn[data-bookmark-id].bookmarked {
+  color: #FFFFFF !important;
+  background-color: #B3121F !important;
+  border-color: #B3121F !important;
+  box-shadow: 0 0 0 4px rgba(179, 18, 31, 0.16);
+}
+
+.news-card .icon-btn[data-bookmark-id].is-pulsing,
+.news-card .hero-quick-btn[data-bookmark-id].is-pulsing {
+  animation: negmBookmarkPulse 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Typography CSS Variables (Batch 1) */
+:root {
+  --negm-head-font: "Alexandria", "Cairo", system-ui, sans-serif;
+  --negm-body-font: "IBM Plex Sans Arabic", "Cairo", system-ui, sans-serif;
+  --negm-head-scale: 1;
+  --negm-body-scale: 1;
+  --negm-body-weight: 400;
+  --negm-body-align: start;
+}
+
+h1, h2, h3, .news-card-title, .hero-title, .section-title, .modal-title {
+  font-family: var(--negm-head-font) !important;
+}
+
+body, p, .news-card-summary, .modal-body {
+  font-family: var(--negm-body-font);
+  font-weight: var(--negm-body-weight);
+}
+
+.modal-body p {
+  text-align: var(--negm-body-align);
+  font-size: calc(1rem * var(--negm-body-scale));
+}
+
+.modal-title {
+  font-size: calc(1.55rem * var(--negm-head-scale));
+}
+
+/* Adaptive Multi-Column Grids (Batch 2 #32–33) */
+@media (min-width: 720px) {
+  .news-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+}
+@media (min-width: 1120px) {
+  .news-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+}
+
+/* Layout Modes (Batch 2 #26–28) */
+html[data-layout="compact"] .news-card-media,
+html[data-layout="compact"] .news-card-summary { display: none !important; }
+html[data-layout="compact"] .news-grid { grid-template-columns: 1fr !important; gap: 0 !important; }
+html[data-layout="compact"] .news-card { border-radius: 0; border-bottom: 1px solid var(--border, #e5e5e5); padding: 10px 4px; }
+
+html[data-layout="magazine"] .news-card-media { aspect-ratio: 16 / 10; }
+html[data-layout="magazine"] .news-card-title { font-size: 1.18rem; }
+
+/* Reading Surfaces (Batch 2 #48–50) */
+html[data-surface="amoled"] body,
+html[data-surface="amoled"] { background: #000000 !important; color: #FFFFFF !important; }
+html[data-surface="amoled"] .news-card,
+html[data-surface="amoled"] .modal-card { background: #090909 !important; border-color: #222222 !important; }
+
+html[data-surface="paper"] body,
+html[data-surface="paper"] { background: #FBF6EC !important; color: #1F1B16 !important; }
+html[data-surface="paper"] .news-card,
+html[data-surface="paper"] .modal-card { background: #F7F0E2 !important; border-color: #D9CEB8 !important; color: #1F1B16 !important; }
+
+html[data-surface="contrast"] body,
+html[data-surface="contrast"] { background: #FFFFFF !important; color: #000000 !important; }
+html[data-surface="contrast"] .news-card { border: 2px solid #000000 !important; }
+html[data-surface="contrast"][data-theme="dark"] body { background: #000000 !important; color: #FFFFFF !important; }
+html[data-surface="contrast"][data-theme="dark"] .news-card { border: 2px solid #FFFFFF !important; }
+
+/* Reduce Motion (Batch 2 #46 & Batch 5 #125) */
+html[data-reduce-motion="1"] *,
+html[data-reduce-motion="1"] *::before,
+html[data-reduce-motion="1"] *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Sticky Categories Rail (Batch 2 #41) */
+.categories-bar, .section-tabs, .cat-strip {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+/* Reading Progress Bar (Batch 3 #51) */
+#negmReadProgressBar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: transparent;
+  z-index: 9999;
+  pointer-events: none;
+}
+#negmReadProgressBar > span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #B3121F;
+  transition: width 0.08s linear;
+}
+
+/* Distraction-Free Mode (Batch 3 #52) */
+body.negm-focus-read header,
+body.negm-focus-read nav,
+body.negm-focus-read footer,
+body.negm-focus-read .breaking-bar { display: none !important; }
+
+/* Scroll-to-Top Floating Button (Batch 2 #42) */
+#negmScrollTopBtn {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: #B3121F;
+  color: #FFFFFF;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  display: none;
+  z-index: 900;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+#negmScrollTopBtn.visible { display: flex; align-items: center; justify-content: center; }
+
+/* Compact Suite Panel Bar */
+.negm-suite-drawer {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 2000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.negm-suite-drawer.open { display: flex; }
+.negm-suite-sheet {
+  width: min(760px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #FFFFFF;
+  color: #111111;
+  border-radius: 14px;
+  border: 1px solid #E5E5E5;
+  padding: 18px;
+}
+html[data-theme="dark"] .negm-suite-sheet { background: #141414; color: #FFFFFF; border-color: #2E2E2E; }
+.negm-suite-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.negm-suite-card { border: 1px solid #E5E5E5; border-radius: 10px; padding: 12px; }
+html[data-theme="dark"] .negm-suite-card { border-color: #2E2E2E; }
+.negm-suite-chip {
+  padding: 6px 10px; border-radius: 8px; border: 1px solid #CCCCCC;
+  background: transparent; color: inherit; cursor: pointer; font-size: 0.85rem; margin: 2px;
+}
+.negm-suite-chip.active { background: #B3121F; color: #FFFFFF; border-color: #B3121F; }
+.negm-suite-fab {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 890;
+  display: flex;
+  gap: 8px;
+}
+.negm-suite-fab button {
+  border: 1px solid #E5E5E5;
+  background: #111111;
+  color: #FFFFFF;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}

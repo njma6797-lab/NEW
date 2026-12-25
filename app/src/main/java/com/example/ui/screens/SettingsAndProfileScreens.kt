@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.data.model.NewsArticle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -245,7 +246,13 @@ fun SettingsScreen(
     onToggleDataSaver: (Boolean) -> Unit = {},
     onSyncBookmarksNow: () -> Unit = {},
     onDeleteAccount: () -> Unit = {},
-    onResetDefaults: () -> Unit = {}
+    onResetDefaults: () -> Unit = {},
+    onOpenMyFeed: () -> Unit = {},
+    onOpenServices: () -> Unit = {},
+    onOpenInbox: () -> Unit = {},
+    onOpenArchive: () -> Unit = {},
+    onOpenEditorialPolicy: () -> Unit = {},
+    publishedNewsForTools: List<NewsArticle> = emptyList()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2534,6 +2541,24 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // Advanced Typography, Layouts, Surfaces, Digests, Cache, Biometric Lock, Devices, Export & Diagnostics (Batches 1–6)
+            item(key = "settings_advanced_power_panels") {
+                val extrasStore = remember(context) { com.example.data.local.NegmLocalExtrasStore(context) }
+                val prefsStore = remember(context) { com.example.data.local.PreferencesStore(context) }
+                com.example.ui.components.AdvancedSettingsPanels(
+                    prefs = preferences,
+                    prefsStore = prefsStore,
+                    extrasStore = extrasStore,
+                    articles = publishedNewsForTools,
+                    isOwnerStaff = session.canPublishAsOwner(),
+                    onOpenMyFeed = onOpenMyFeed,
+                    onOpenServices = onOpenServices,
+                    onOpenInbox = onOpenInbox,
+                    onOpenArchive = onOpenArchive,
+                    onOpenEditorialPolicy = onOpenEditorialPolicy
+                )
             }
 
             // 3D. Home Screen Wallpaper Shortcuts Hub

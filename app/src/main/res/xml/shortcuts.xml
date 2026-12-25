@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="sc_breaking"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_breaking_short"
+        android:shortcutLongLabel="@string/sc_breaking_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="negmnews://category/breaking"
+            android:targetPackage="com.aistudio.negmnews.k7v4qx"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_search"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_search_short"
+        android:shortcutLongLabel="@string/sc_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="negmnews://search"
+            android:targetPackage="com.aistudio.negmnews.k7v4qx"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_bookmarks"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_bookmarks_short"
+        android:shortcutLongLabel="@string/sc_bookmarks_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="negmnews://bookmarks"
+            android:targetPackage="com.aistudio.negmnews.k7v4qx"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_my_feed"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_myfeed_short"
+        android:shortcutLongLabel="@string/sc_myfeed_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="negmnews://myfeed"
+            android:targetPackage="com.aistudio.negmnews.k7v4qx"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>

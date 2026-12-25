@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>صفحة الكاتب | نجم نيوز — NEGM NEWS</title>
+  <meta name="description" content="أرشيف المقالات والتقارير المنشورة بقلم صحفيي ومحررّي نجم نيوز.">
+  <style>body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;max-width:820px;margin:0 auto;padding:24px;line-height:1.85;background:#fff;color:#111}h1{color:#B3121F;border-bottom:2px solid #B3121F;padding-bottom:8px}a{color:#B3121F}.card{border-bottom:1px solid #e5e5e5;padding:12px 0}</style>
+</head>
+<body>
+  <p><a href="./">← العودة إلى الرئيسية</a></p>
+  <h1 id="authorName">Mohamed negm</h1>
+  <p id="authorBio">محرر وصحفي في شبكة نجم نيوز الإخبارية.</p>
+  <div id="authorArticles"><p>يمكنك تصفح أحدث مقالات الكاتب من <a href="./">الصفحة الرئيسية</a> أو عبر البحث باسم الكاتب.</p></div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const name = params.get("name") || "Mohamed negm";
+    document.getElementById("authorName").textContent = name;
+    document.title = name + " | نجم نيوز — NEGM NEWS";
+  </script>
+</body>
+</html>

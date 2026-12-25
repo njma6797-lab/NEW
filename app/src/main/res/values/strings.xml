@@ -31,4 +31,14 @@
     <string name="video_splitter_title">تقسيم الفيديو إلى 15 ثانية</string>
     <string name="invoice_registry_title">سجل الفواتير</string>
     <string name="iphone_font_label">خط الآيفون</string>
+    <string name="breaking_widget_label">عاجل نجم نيوز</string>
+    <string name="breaking_widget_desc">شريط الأخبار العاجلة المباشر من نجم نيوز</string>
+    <string name="sc_breaking_short">عاجل</string>
+    <string name="sc_breaking_long">الأخبار العاجلة</string>
+    <string name="sc_search_short">بحث</string>
+    <string name="sc_search_long">البحث في نجم نيوز</string>
+    <string name="sc_bookmarks_short">المحفوظات</string>
+    <string name="sc_bookmarks_long">المقالات المحفوظة</string>
+    <string name="sc_myfeed_short">خلاصتي</string>
+    <string name="sc_myfeed_long">خلاصتي المخصصة</string>
 </resources>

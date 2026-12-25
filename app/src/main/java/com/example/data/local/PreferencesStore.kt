@@ -12,7 +12,10 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.NewsArticle
 import com.example.ui.theme.ArabicFontOption
 import com.example.ui.theme.FontScaleOption
+import com.example.ui.theme.FontWeightOption
 import com.example.ui.theme.LineSpacingOption
+import com.example.ui.theme.NumeralStyleOption
+import com.example.ui.theme.TextAlignOption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -102,7 +105,38 @@ data class UserPreferences(
     val categoryOrderCsv: String = "",
     val dataSaverEnabled: Boolean = false,
     val followedTopics: Set<String> = emptySet(),
-    val followedJournalists: Set<String> = emptySet()
+    val followedJournalists: Set<String> = emptySet(),
+    // Batch 1: Typography & Numerals
+    val headlineFontStyle: ArabicFontOption = ArabicFontOption.ALEXANDRIA,
+    val englishHeadlineFont: ArabicFontOption = ArabicFontOption.PLAYFAIR_DISPLAY,
+    val englishBodyFont: ArabicFontOption = ArabicFontOption.INTER,
+    val headlineFontScale: FontScaleOption = FontScaleOption.MEDIUM,
+    val fontWeightOption: FontWeightOption = FontWeightOption.NORMAL,
+    val textAlignOption: TextAlignOption = TextAlignOption.START,
+    val numeralStyle: NumeralStyleOption = NumeralStyleOption.WESTERN,
+    // Batch 2: Layouts, Blocks & Reading Surfaces
+    val homeLayoutMode: String = "BROADSHEET",
+    val homeBlocksOrderCsv: String = "hero,top_news,today_file,editors_picks,photo_day,videos,opinions,infographics,on_this_day,latest,most_read,desks",
+    val hiddenHomeBlocksCsv: String = "",
+    val reduceMotionEnabled: Boolean = false,
+    val warmPaperMode: Boolean = false,
+    val highContrastMode: Boolean = false,
+    val customCategoryAccentKey: String = "crimson",
+    // Batch 4: Personalization & Digests
+    val followedCountries: Set<String> = emptySet(),
+    val mutedKeywords: Set<String> = emptySet(),
+    val autoDownloadWifiOnly: Boolean = false,
+    val onboardingInterestsDone: Boolean = true,
+    val morningDigestEnabled: Boolean = true,
+    val eveningDigestEnabled: Boolean = true,
+    val weeklyDigestEnabled: Boolean = true,
+    // Batch 5: Services, Notifications & Security
+    val followOnlyNotifications: Boolean = false,
+    val dailyMaxNotifications: Int = 12,
+    val wifiOnlyVideoAutoplay: Boolean = true,
+    val weatherCity: String = "Cairo",
+    val tempUnit: String = "C",
+    val biometricLockEnabled: Boolean = false
 ) {
     fun hasFbAutoPublished(articleId: String): Boolean {
         if (articleId.isBlank() || fbAutoPublishPublishedIdsCsv.isBlank()) return false
@@ -198,6 +232,33 @@ class PreferencesStore(private val context: Context) {
         val DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
         val FOLLOWED_TOPICS = stringSetPreferencesKey("followed_topics")
         val FOLLOWED_JOURNALISTS = stringSetPreferencesKey("followed_journalists")
+        val HEADLINE_FONT_STYLE = stringPreferencesKey("headline_font_style")
+        val EN_HEADLINE_FONT = stringPreferencesKey("en_headline_font")
+        val EN_BODY_FONT = stringPreferencesKey("en_body_font")
+        val HEADLINE_FONT_SCALE = stringPreferencesKey("headline_font_scale")
+        val FONT_WEIGHT_OPT = stringPreferencesKey("font_weight_opt")
+        val TEXT_ALIGN_OPT = stringPreferencesKey("text_align_opt")
+        val NUMERAL_STYLE = stringPreferencesKey("numeral_style")
+        val HOME_LAYOUT_MODE = stringPreferencesKey("home_layout_mode")
+        val HOME_BLOCKS_ORDER = stringPreferencesKey("home_blocks_order")
+        val HIDDEN_HOME_BLOCKS = stringPreferencesKey("hidden_home_blocks")
+        val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+        val WARM_PAPER_MODE = booleanPreferencesKey("warm_paper_mode")
+        val HIGH_CONTRAST_MODE = booleanPreferencesKey("high_contrast_mode")
+        val CUSTOM_CAT_ACCENT = stringPreferencesKey("custom_cat_accent")
+        val FOLLOWED_COUNTRIES = stringSetPreferencesKey("followed_countries")
+        val MUTED_KEYWORDS = stringSetPreferencesKey("muted_keywords")
+        val AUTO_DL_WIFI = booleanPreferencesKey("auto_dl_wifi")
+        val ONBOARDING_INTERESTS_DONE = booleanPreferencesKey("onboarding_interests_done")
+        val MORNING_DIGEST = booleanPreferencesKey("morning_digest")
+        val EVENING_DIGEST = booleanPreferencesKey("evening_digest")
+        val WEEKLY_DIGEST = booleanPreferencesKey("weekly_digest")
+        val FOLLOW_ONLY_NOTIF = booleanPreferencesKey("follow_only_notif")
+        val DAILY_MAX_NOTIF = intPreferencesKey("daily_max_notif")
+        val WIFI_VIDEO_AUTOPLAY = booleanPreferencesKey("wifi_video_autoplay")
+        val WEATHER_CITY = stringPreferencesKey("weather_city")
+        val TEMP_UNIT = stringPreferencesKey("temp_unit")
+        val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
     }
 
     val preferences: Flow<UserPreferences> = context.negmDataStore.data.map { prefs ->
@@ -260,7 +321,35 @@ class PreferencesStore(private val context: Context) {
             categoryOrderCsv = prefs[Keys.CATEGORY_ORDER_CSV] ?: "",
             dataSaverEnabled = prefs[Keys.DATA_SAVER_ENABLED] ?: false,
             followedTopics = prefs[Keys.FOLLOWED_TOPICS] ?: emptySet(),
-            followedJournalists = prefs[Keys.FOLLOWED_JOURNALISTS] ?: emptySet()
+            followedJournalists = prefs[Keys.FOLLOWED_JOURNALISTS] ?: emptySet(),
+            headlineFontStyle = ArabicFontOption.fromHeadlineName(prefs[Keys.HEADLINE_FONT_STYLE]),
+            englishHeadlineFont = ArabicFontOption.entries.firstOrNull { it.name == prefs[Keys.EN_HEADLINE_FONT] } ?: ArabicFontOption.PLAYFAIR_DISPLAY,
+            englishBodyFont = ArabicFontOption.entries.firstOrNull { it.name == prefs[Keys.EN_BODY_FONT] } ?: ArabicFontOption.INTER,
+            headlineFontScale = FontScaleOption.fromName(prefs[Keys.HEADLINE_FONT_SCALE]),
+            fontWeightOption = FontWeightOption.fromName(prefs[Keys.FONT_WEIGHT_OPT]),
+            textAlignOption = TextAlignOption.fromName(prefs[Keys.TEXT_ALIGN_OPT]),
+            numeralStyle = NumeralStyleOption.fromName(prefs[Keys.NUMERAL_STYLE]),
+            homeLayoutMode = prefs[Keys.HOME_LAYOUT_MODE]?.takeIf { it in setOf("BROADSHEET", "MAGAZINE", "COMPACT") } ?: "BROADSHEET",
+            homeBlocksOrderCsv = prefs[Keys.HOME_BLOCKS_ORDER]
+                ?: "hero,top_news,today_file,editors_picks,photo_day,videos,opinions,infographics,on_this_day,latest,most_read,desks",
+            hiddenHomeBlocksCsv = prefs[Keys.HIDDEN_HOME_BLOCKS] ?: "",
+            reduceMotionEnabled = prefs[Keys.REDUCE_MOTION] ?: false,
+            warmPaperMode = prefs[Keys.WARM_PAPER_MODE] ?: false,
+            highContrastMode = prefs[Keys.HIGH_CONTRAST_MODE] ?: false,
+            customCategoryAccentKey = prefs[Keys.CUSTOM_CAT_ACCENT] ?: "crimson",
+            followedCountries = prefs[Keys.FOLLOWED_COUNTRIES] ?: emptySet(),
+            mutedKeywords = prefs[Keys.MUTED_KEYWORDS] ?: emptySet(),
+            autoDownloadWifiOnly = prefs[Keys.AUTO_DL_WIFI] ?: false,
+            onboardingInterestsDone = prefs[Keys.ONBOARDING_INTERESTS_DONE] ?: true,
+            morningDigestEnabled = prefs[Keys.MORNING_DIGEST] ?: true,
+            eveningDigestEnabled = prefs[Keys.EVENING_DIGEST] ?: true,
+            weeklyDigestEnabled = prefs[Keys.WEEKLY_DIGEST] ?: true,
+            followOnlyNotifications = prefs[Keys.FOLLOW_ONLY_NOTIF] ?: false,
+            dailyMaxNotifications = (prefs[Keys.DAILY_MAX_NOTIF] ?: 12).coerceIn(1, 100),
+            wifiOnlyVideoAutoplay = prefs[Keys.WIFI_VIDEO_AUTOPLAY] ?: true,
+            weatherCity = prefs[Keys.WEATHER_CITY] ?: "Cairo",
+            tempUnit = if (prefs[Keys.TEMP_UNIT] == "F") "F" else "C",
+            biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false
         )
     }
 
@@ -322,6 +411,164 @@ class PreferencesStore(private val context: Context) {
             val current = (prefs[Keys.FOLLOWED_JOURNALISTS] ?: emptySet()).toMutableSet()
             if (!current.add(clean)) current.remove(clean)
             prefs[Keys.FOLLOWED_JOURNALISTS] = current
+        }
+    }
+
+    suspend fun setHeadlineFontStyle(option: ArabicFontOption) {
+        context.negmDataStore.edit { it[Keys.HEADLINE_FONT_STYLE] = option.name }
+    }
+
+    suspend fun setEnglishFonts(headline: ArabicFontOption, body: ArabicFontOption) {
+        context.negmDataStore.edit {
+            it[Keys.EN_HEADLINE_FONT] = headline.name
+            it[Keys.EN_BODY_FONT] = body.name
+        }
+    }
+
+    suspend fun setHeadlineFontScale(option: FontScaleOption) {
+        context.negmDataStore.edit { it[Keys.HEADLINE_FONT_SCALE] = option.name }
+    }
+
+    suspend fun setFontWeightOption(option: FontWeightOption) {
+        context.negmDataStore.edit { it[Keys.FONT_WEIGHT_OPT] = option.name }
+    }
+
+    suspend fun setTextAlignOption(option: TextAlignOption) {
+        context.negmDataStore.edit { it[Keys.TEXT_ALIGN_OPT] = option.name }
+    }
+
+    suspend fun setNumeralStyle(option: NumeralStyleOption) {
+        context.negmDataStore.edit { it[Keys.NUMERAL_STYLE] = option.name }
+    }
+
+    suspend fun resetFontsToDefaults() {
+        context.negmDataStore.edit {
+            it[Keys.HEADLINE_FONT_STYLE] = ArabicFontOption.ALEXANDRIA.name
+            it[Keys.FONT_STYLE] = ArabicFontOption.IBM_PLEX_ARABIC.name
+            it[Keys.EN_HEADLINE_FONT] = ArabicFontOption.PLAYFAIR_DISPLAY.name
+            it[Keys.EN_BODY_FONT] = ArabicFontOption.INTER.name
+            it[Keys.FONT_SCALE] = FontScaleOption.MEDIUM.name
+            it[Keys.HEADLINE_FONT_SCALE] = FontScaleOption.MEDIUM.name
+            it[Keys.FONT_WEIGHT_OPT] = FontWeightOption.NORMAL.name
+            it[Keys.TEXT_ALIGN_OPT] = TextAlignOption.START.name
+            it[Keys.LINE_SPACING] = LineSpacingOption.COMFORT.name
+        }
+    }
+
+    suspend fun setHomeLayoutMode(mode: String) {
+        val safe = mode.uppercase().takeIf { it in setOf("BROADSHEET", "MAGAZINE", "COMPACT") } ?: "BROADSHEET"
+        context.negmDataStore.edit { it[Keys.HOME_LAYOUT_MODE] = safe }
+    }
+
+    suspend fun setHomeBlocksOrder(order: List<String>) {
+        context.negmDataStore.edit { it[Keys.HOME_BLOCKS_ORDER] = order.distinct().joinToString(",") }
+    }
+
+    suspend fun toggleHiddenHomeBlock(blockId: String) {
+        context.negmDataStore.edit { prefs ->
+            val current = prefs[Keys.HIDDEN_HOME_BLOCKS].orEmpty().split(",").filter { it.isNotBlank() }.toMutableSet()
+            if (!current.add(blockId)) current.remove(blockId)
+            prefs[Keys.HIDDEN_HOME_BLOCKS] = current.joinToString(",")
+        }
+    }
+
+    suspend fun setReduceMotionEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.REDUCE_MOTION] = enabled }
+    }
+
+    suspend fun setWarmPaperMode(enabled: Boolean) {
+        context.negmDataStore.edit {
+            it[Keys.WARM_PAPER_MODE] = enabled
+            if (enabled) it[Keys.HIGH_CONTRAST_MODE] = false
+        }
+    }
+
+    suspend fun setHighContrastMode(enabled: Boolean) {
+        context.negmDataStore.edit {
+            it[Keys.HIGH_CONTRAST_MODE] = enabled
+            if (enabled) it[Keys.WARM_PAPER_MODE] = false
+        }
+    }
+
+    suspend fun setCustomCategoryAccentKey(key: String) {
+        context.negmDataStore.edit { it[Keys.CUSTOM_CAT_ACCENT] = key }
+    }
+
+    suspend fun toggleFollowedCountry(country: String) {
+        val clean = country.trim()
+        if (clean.isBlank()) return
+        context.negmDataStore.edit { prefs ->
+            val next = (prefs[Keys.FOLLOWED_COUNTRIES] ?: emptySet()).toMutableSet()
+            if (!next.add(clean)) next.remove(clean)
+            prefs[Keys.FOLLOWED_COUNTRIES] = next
+        }
+    }
+
+    suspend fun addMutedKeyword(word: String) {
+        val clean = word.trim()
+        if (clean.isBlank()) return
+        context.negmDataStore.edit { prefs ->
+            val next = (prefs[Keys.MUTED_KEYWORDS] ?: emptySet()).toMutableSet()
+            next.add(clean)
+            prefs[Keys.MUTED_KEYWORDS] = next
+        }
+    }
+
+    suspend fun removeMutedKeyword(word: String) {
+        context.negmDataStore.edit { prefs ->
+            val next = (prefs[Keys.MUTED_KEYWORDS] ?: emptySet()).toMutableSet()
+            next.remove(word)
+            prefs[Keys.MUTED_KEYWORDS] = next
+        }
+    }
+
+    suspend fun setAutoDownloadWifiOnly(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.AUTO_DL_WIFI] = enabled }
+    }
+
+    suspend fun setOnboardingInterestsDone(done: Boolean) {
+        context.negmDataStore.edit { it[Keys.ONBOARDING_INTERESTS_DONE] = done }
+    }
+
+    suspend fun setDigestPrefs(morning: Boolean, evening: Boolean, weekly: Boolean) {
+        context.negmDataStore.edit {
+            it[Keys.MORNING_DIGEST] = morning
+            it[Keys.EVENING_DIGEST] = evening
+            it[Keys.WEEKLY_DIGEST] = weekly
+        }
+    }
+
+    suspend fun setFollowOnlyNotifications(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.FOLLOW_ONLY_NOTIF] = enabled }
+    }
+
+    suspend fun setDailyMaxNotifications(max: Int) {
+        context.negmDataStore.edit { it[Keys.DAILY_MAX_NOTIF] = max.coerceIn(1, 100) }
+    }
+
+    suspend fun setWifiOnlyVideoAutoplay(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.WIFI_VIDEO_AUTOPLAY] = enabled }
+    }
+
+    suspend fun setWeatherCity(cityEn: String) {
+        context.negmDataStore.edit { it[Keys.WEATHER_CITY] = cityEn.ifBlank { "Cairo" } }
+    }
+
+    suspend fun setTempUnit(unit: String) {
+        context.negmDataStore.edit { it[Keys.TEMP_UNIT] = if (unit.equals("F", ignoreCase = true)) "F" else "C" }
+    }
+
+    suspend fun setBiometricLockEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled }
+    }
+
+    suspend fun clearPersonalizationPrefs() {
+        context.negmDataStore.edit {
+            it.remove(Keys.FOLLOWED_TOPICS)
+            it.remove(Keys.FOLLOWED_JOURNALISTS)
+            it.remove(Keys.FOLLOWED_COUNTRIES)
+            it.remove(Keys.MUTED_KEYWORDS)
+            it.remove(Keys.FAVORITE_CATEGORIES)
         }
     }
 

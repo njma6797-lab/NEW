@@ -92,7 +92,13 @@ import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.BreakingReelsScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.CommercialProfileScreen
+import android.net.Uri
 import com.example.ui.screens.ContactScreen
+import com.example.ui.screens.EditorialPolicyScreen
+import com.example.ui.screens.InAppInboxScreen
+import com.example.ui.screens.LiveServicesHubScreen
+import com.example.ui.screens.MyFeedAndCommunityScreen
+import com.example.ui.screens.TopicOrAuthorPageScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LegalDocumentScreen
 import com.example.ui.screens.LiveStreamsScreen
@@ -146,9 +152,19 @@ class MainActivity : ComponentActivity() {
             NEGMNEWSTheme(
                 darkTheme = effectiveDarkTheme,
                 amoledBlack = prefs.amoledBlack,
+                warmPaperMode = prefs.warmPaperMode,
+                highContrastMode = prefs.highContrastMode,
+                reduceMotion = prefs.reduceMotionEnabled,
                 fontScale = prefs.fontScale,
+                headlineFontScale = prefs.headlineFontScale,
                 fontOption = prefs.fontStyle,
+                headlineFontOption = prefs.headlineFontStyle,
+                englishBodyFont = prefs.englishBodyFont,
+                englishHeadlineFont = prefs.englishHeadlineFont,
                 lineSpacing = prefs.lineSpacing,
+                fontWeightOption = prefs.fontWeightOption,
+                textAlignOption = prefs.textAlignOption,
+                numeralStyle = prefs.numeralStyle,
                 imageQuality = prefs.imageQuality,
                 showSummariesInFeed = prefs.showSummariesInFeed,
                 appLanguage = prefs.appLanguage,
@@ -634,7 +650,14 @@ fun NegmNewsAppRoot(
                                 ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
                             }
                         },
-                        onDismissUpdateBanner = viewModel::dismissUpdateBanner
+                        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                        homeLayoutMode = preferences.homeLayoutMode,
+                        hiddenHomeBlocks = preferences.hiddenHomeBlocksCsv.split(",").filter { it.isNotBlank() }.toSet(),
+                        mutedKeywords = preferences.mutedKeywords,
+                        onOpenMyFeed = { navigateSingleTop(NegmRoutes.MY_FEED) },
+                        onOpenServices = { navigateSingleTop(NegmRoutes.SERVICES) },
+                        onOpenArchive = { navigateSingleTop(NegmRoutes.ARCHIVE) },
+                        onOpenAuthorPage = { author -> navigateSingleTop(NegmRoutes.authorPage(author)) }
                     )
                 }
 
@@ -1007,7 +1030,13 @@ fun NegmNewsAppRoot(
                     onToggleDataSaver = viewModel::setDataSaverEnabled,
                     onSyncBookmarksNow = viewModel::syncBookmarksNow,
                     onDeleteAccount = { viewModel.deleteAccount(context) },
-                    onResetDefaults = viewModel::resetUserPreferences
+                    onResetDefaults = viewModel::resetUserPreferences,
+                    onOpenMyFeed = { navigateSingleTop(NegmRoutes.MY_FEED) },
+                    onOpenServices = { navigateSingleTop(NegmRoutes.SERVICES) },
+                    onOpenInbox = { navigateSingleTop(NegmRoutes.INBOX) },
+                    onOpenArchive = { navigateSingleTop(NegmRoutes.ARCHIVE) },
+                    onOpenEditorialPolicy = { navigateSingleTop(NegmRoutes.EDITORIAL_POLICY) },
+                    publishedNewsForTools = publishedNews
                 )
             }
 
@@ -1189,6 +1218,87 @@ fun NegmNewsAppRoot(
                         "الصور المنشورة عبر المنصة تحمل العلامة المائية الرسمية لـ NEGM NEWS لحفظ حقوق التحرير والملكية البصرية.",
                         "يُحظر نشر أو محاولة تعديل المحتوى الإداري إلا من قبل الإدارة المخولة عبر نظام الصلاحيات الرسمي."
                     )
+                )
+            }
+
+            composable(NegmRoutes.MY_FEED) {
+                val extrasStore = remember(context) { com.example.data.local.NegmLocalExtrasStore(context) }
+                val prefsStore = remember(context) { com.example.data.local.PreferencesStore(context) }
+                MyFeedAndCommunityScreen(
+                    articles = publishedNews,
+                    categories = categories,
+                    prefs = preferences,
+                    extrasStore = extrasStore,
+                    onBack = { navController.popBackStack() },
+                    onOpenArticle = openArticle,
+                    onToggleFollowTopic = { viewModel.toggleFollowedTopic(it) },
+                    onToggleFollowCountry = { c -> scope.launch { prefsStore.toggleFollowedCountry(c) } },
+                    onAddMutedKeyword = { w -> scope.launch { prefsStore.addMutedKeyword(w) } },
+                    onRemoveMutedKeyword = { w -> scope.launch { prefsStore.removeMutedKeyword(w) } },
+                    onClearHistory = {},
+                    onClearPersonalization = { scope.launch { prefsStore.clearPersonalizationPrefs() } },
+                    onOpenAuthorPage = { name -> navigateSingleTop(NegmRoutes.authorPage(name)) }
+                )
+            }
+
+            composable(NegmRoutes.SERVICES) {
+                val prefsStore = remember(context) { com.example.data.local.PreferencesStore(context) }
+                LiveServicesHubScreen(
+                    prefs = preferences,
+                    onSelectCity = { city -> scope.launch { prefsStore.setWeatherCity(city) } },
+                    onToggleTempUnit = { u -> scope.launch { prefsStore.setTempUnit(u) } },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(NegmRoutes.INBOX) {
+                val extrasStore = remember(context) { com.example.data.local.NegmLocalExtrasStore(context) }
+                InAppInboxScreen(
+                    extrasStore = extrasStore,
+                    onOpenNewsId = { id -> navigateSingleTop(NegmRoutes.newsDetail(id)) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(NegmRoutes.ARCHIVE) {
+                TopicOrAuthorPageScreen(
+                    mode = "archive",
+                    queryValue = "",
+                    articles = publishedNews,
+                    isFollowed = false,
+                    onToggleFollow = {},
+                    onOpenArticle = openArticle,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(NegmRoutes.EDITORIAL_POLICY) {
+                EditorialPolicyScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(NegmRoutes.TOPIC_PAGE) { entry ->
+                val tag = Uri.decode(entry.arguments?.getString("tag").orEmpty())
+                TopicOrAuthorPageScreen(
+                    mode = "topic",
+                    queryValue = tag,
+                    articles = publishedNews,
+                    isFollowed = tag in preferences.followedTopics,
+                    onToggleFollow = { viewModel.toggleFollowedTopic(tag) },
+                    onOpenArticle = openArticle,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(NegmRoutes.AUTHOR_PAGE) { entry ->
+                val name = Uri.decode(entry.arguments?.getString("name").orEmpty())
+                TopicOrAuthorPageScreen(
+                    mode = "author",
+                    queryValue = name,
+                    articles = publishedNews,
+                    isFollowed = name in preferences.followedJournalists,
+                    onToggleFollow = { viewModel.toggleFollowedJournalist(name) },
+                    onOpenArticle = openArticle,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

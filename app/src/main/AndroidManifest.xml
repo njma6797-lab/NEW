@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <queries>
         <intent>
@@ -70,6 +71,9 @@
                     android:host="negmnews.duckdns.org"
                     android:pathPrefix="/" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <provider
@@ -123,6 +127,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/negm_live_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NegmBreakingWidgetProvider"
+            android:exported="true"
+            android:label="@string/breaking_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/negm_breaking_widget_info" />
         </receiver>
 
     </application>

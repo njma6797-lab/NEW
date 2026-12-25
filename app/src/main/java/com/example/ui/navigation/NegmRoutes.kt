@@ -29,10 +29,19 @@ object NegmRoutes {
     const val COMMERCIAL_PROFILE = "commercial_profile"
     const val STUDIO_TOOLS = "studio_tools"
     const val REELS = "reels"
+    const val MY_FEED = "my_feed"
+    const val SERVICES = "services"
+    const val INBOX = "inbox"
+    const val ARCHIVE = "archive"
+    const val EDITORIAL_POLICY = "editorial_policy"
+    const val TOPIC_PAGE = "topic/{tag}"
+    const val AUTHOR_PAGE = "author/{name}"
 
     fun categoryDetail(id: String): String = "category/${Uri.encode(id)}"
     fun newsDetail(id: String): String = "news/${Uri.encode(id)}"
     fun adminEdit(id: String): String = "admin/edit/${Uri.encode(id)}"
+    fun topicPage(tag: String): String = "topic/${Uri.encode(tag)}"
+    fun authorPage(name: String): String = "author/${Uri.encode(name)}"
 
     fun resolveDeepLinkRoute(uri: Uri?): String? {
         if (uri == null) return null
@@ -109,6 +118,13 @@ object NegmRoutes {
             normalizedPath == "/contact" -> CONTACT
             normalizedPath == "/privacy" -> PRIVACY
             normalizedPath == "/terms" -> TERMS
+            normalizedPath == "/myfeed" || normalizedPath == "/my_feed" -> MY_FEED
+            normalizedPath == "/services" || normalizedPath == "/markets" -> SERVICES
+            normalizedPath == "/inbox" -> INBOX
+            normalizedPath == "/archive" -> ARCHIVE
+            normalizedPath == "/editorial" || normalizedPath == "/editorial-policy" -> EDITORIAL_POLICY
+            normalizedPath.startsWith("/topic/") -> topicPage(normalizedPath.removePrefix("/topic/").substringBefore("/"))
+            normalizedPath.startsWith("/author/") -> authorPage(normalizedPath.removePrefix("/author/").substringBefore("/"))
             else -> HOME
         }
     }

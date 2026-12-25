@@ -31,7 +31,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.derivedStateOf
+import com.example.data.local.NegmLocalExtrasStore
+import com.example.ui.components.ArticlePowerToolsCard
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -289,15 +294,33 @@ fun NewsDetailScreen(
         return
     }
 
+    val extrasStore = remember(context) { NegmLocalExtrasStore(context) }
+    val detailListState = rememberLazyListState()
+    var distractionFree by remember { mutableStateOf(false) }
+    val readingProgress by remember {
+        derivedStateOf {
+            val total = detailListState.layoutInfo.totalItemsCount.coerceAtLeast(1)
+            ((detailListState.firstVisibleItemIndex + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 820.dp)
-                .testTag("news_detail_screen"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Reading Progress Bar (#51)
+            LinearProgressIndicator(
+                progress = { readingProgress },
+                modifier = Modifier.fillMaxWidth().height(3.dp).testTag("detail_reading_progress")
+            )
+            LazyColumn(
+                state = detailListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 820.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .testTag("news_detail_screen"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
             // Immersive Cover Image with Overlaid Category, Breaking & Views
             item {
                 Box(
@@ -1243,6 +1266,30 @@ fun NewsDetailScreen(
                 }
             }
 
+            // Article Power Tools Suite (Batch 3: AI 3-bullet summary, Translate, Timeline, Corrections, Glossary, Reactions, Highlights, Notes, PNG Cards, Report Error, Read Later, Next Story)
+            item(key = "power_tools_${article.id}") {
+                ArticlePowerToolsCard(
+                    article = article,
+                    extrasStore = extrasStore,
+                    onReportError = { details ->
+                        Toast.makeText(
+                            context,
+                            if (strings.isEnglish) "Correction report logged for editors." else "تم تسجيل بلاغ التصحيح لمراجعة التحرير.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        extrasStore.submitUserTip("بلاغ تصحيح: ${article.title}", details, article.sourceName, "")
+                    },
+                    onOpenNextArticle = relatedArticles.firstOrNull()?.let { nextArt -> { onOpenArticle(nextArt) } },
+                    onMachineTranslated = { tr ->
+                        Toast.makeText(
+                            context,
+                            if (strings.isEnglish) "Machine translation ready (labeled)." else "تم تجهيز الترجمة الآلية بنجاح.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+            }
+
             // Related Articles
             if (relatedArticles.isNotEmpty()) {
                 item {
@@ -1258,6 +1305,7 @@ fun NewsDetailScreen(
                     }
                 }
             }
+        }
         }
     }
 }

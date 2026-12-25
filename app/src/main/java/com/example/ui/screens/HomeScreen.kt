@@ -44,8 +44,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import com.example.data.repository.HistoricalEventItem
+import com.example.data.repository.NegmLiveServicesRepository
+import java.util.Calendar
 import com.example.BuildConfig
 import com.example.data.local.AppLanguage
 import com.example.data.model.AppSettings
@@ -71,7 +88,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     publishedNews: List<NewsArticle>,
@@ -108,13 +125,36 @@ fun HomeScreen(
     followedTopics: Set<String> = emptySet(),
     followedJournalists: Set<String> = emptySet(),
     breakingTickerItems: List<BreakingNewsItem> = emptyList(),
-    onOpenReels: () -> Unit = {}
+    onOpenReels: () -> Unit = {},
+    homeLayoutMode: String = "BROADSHEET",
+    hiddenHomeBlocks: Set<String> = emptySet(),
+    mutedKeywords: Set<String> = emptySet(),
+    onOpenMyFeed: () -> Unit = {},
+    onOpenServices: () -> Unit = {},
+    onOpenArchive: () -> Unit = {},
+    onOpenAuthorPage: (String) -> Unit = {}
 ) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
+    var visibleExtraCount by remember { mutableIntStateOf(10) }
+    var onThisDayItems by remember { mutableStateOf<List<HistoricalEventItem>>(emptyList()) }
+
     val lang = LocalAppLanguage.current
     val strings = LocalNegmStrings.current
     val showSummaries = LocalShowSummariesInFeed.current
     val showReadingTime = LocalShowReadingTime.current
     val isEn = lang == AppLanguage.EN
+
+    LaunchedEffect(lang) {
+        val cal = Calendar.getInstance()
+        onThisDayItems = NegmLiveServicesRepository.fetchOnThisDay(
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+            if (isEn) "en" else "ar"
+        )
+    }
 
     var selectedCategoryId by remember { mutableStateOf("all") }
     var weatherMenuExpanded by remember { mutableStateOf(false) }
@@ -132,15 +172,22 @@ fun HomeScreen(
             .sortedBy { orderIndexMap[it.id] ?: Int.MAX_VALUE }
     }
 
+    val mutedLower = remember(mutedKeywords) { mutedKeywords.map { it.lowercase() }.filter { it.isNotBlank() } }
     val filteredFeed = remember(
         publishedNews,
         selectedCategoryId,
         favoriteCategoryIds,
         hiddenCategoryIds,
         followedTopics,
-        followedJournalists
+        followedJournalists,
+        mutedLower
     ) {
-        val allowed = publishedNews.filter { it.categoryId !in hiddenCategoryIds }
+        val allowed = publishedNews.filter { art ->
+            art.categoryId !in hiddenCategoryIds &&
+                mutedLower.none { kw ->
+                    art.title.lowercase().contains(kw) || art.summary.lowercase().contains(kw)
+                }
+        }
         when (selectedCategoryId) {
             "all" -> allowed
             "following" -> allowed.filter { art ->
@@ -196,14 +243,20 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val columnCount = when {
+                maxWidth >= 960.dp -> 3
+                maxWidth >= 600.dp -> 2
+                else -> 1
+            }
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 820.dp)
+                    .widthIn(max = if (columnCount >= 3) 1280.dp else if (columnCount == 2) 920.dp else 820.dp)
                     .background(MaterialTheme.colorScheme.background)
                     .testTag("home_feed_list"),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                contentPadding = PaddingValues(bottom = 84.dp)
             ) {
                 // 2. Date & Weather — compact single hairline row
                 item(key = "home_date_weather") {
@@ -265,9 +318,10 @@ fun HomeScreen(
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
                 }
 
-                // 3. Text-only sections rail with red underline on active tab
-                item(key = "home_categories_strip") {
+                // 3. Sticky text-only sections rail with red underline on active tab (#41)
+                stickyHeader(key = "home_categories_strip") {
                     val hasFollowing = favoriteCategoryIds.isNotEmpty() || followedTopics.isNotEmpty() || followedJournalists.isNotEmpty()
+                    Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -302,6 +356,7 @@ fun HomeScreen(
                         }
                     }
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                    }
                 }
 
                 // 4. Solid red "عاجل" breaking bar — visible ONLY when breaking news exists
@@ -338,16 +393,26 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    // 5. Lead Hero Story — clean image with ZERO overlays; metadata strictly below
-                    if (heroArticle != null) {
+                    // 5. Lead Hero Story — switches cleanly between BROADSHEET / MAGAZINE / COMPACT
+                    if (heroArticle != null && "hero" !in hiddenHomeBlocks) {
                         item(key = "home_hero_${heroArticle.id}") {
-                            BroadsheetHeroArticle(
-                                article = heroArticle,
-                                lang = lang,
-                                showSummary = showSummaries,
-                                showReadingTime = showReadingTime,
-                                onClick = { onOpenArticle(heroArticle) }
-                            )
+                            if (homeLayoutMode == "COMPACT") {
+                                BroadsheetHeadlineRow(
+                                    article = heroArticle,
+                                    lang = lang,
+                                    showReadingTime = showReadingTime,
+                                    onClick = { onOpenArticle(heroArticle) },
+                                    modifier = Modifier.testTag("home_hero_card")
+                                )
+                            } else {
+                                BroadsheetHeroArticle(
+                                    article = heroArticle,
+                                    lang = lang,
+                                    showSummary = showSummaries || homeLayoutMode == "MAGAZINE",
+                                    showReadingTime = showReadingTime,
+                                    onClick = { onOpenArticle(heroArticle) }
+                                )
+                            }
                             HorizontalDivider(
                                 thickness = 6.dp,
                                 color = MaterialTheme.colorScheme.surfaceVariant
@@ -517,6 +582,157 @@ fun HomeScreen(
                             }
                         }
                     }
+
+                    // Special Editorial Desk Blocks (#34–40): Today's File, Editor's Picks, Photo Day, Opinions, Infographics, On This Day
+                    if (selectedCategoryId == "all") {
+                        // Today's File (#34)
+                        val todayFile = publishedNews.filter { it.isTodayFile || it.pinned }.ifEmpty { publishedNews.take(3) }.take(3)
+                        if ("today_file" !in hiddenHomeBlocks && todayFile.isNotEmpty()) {
+                            item(key = "block_today_file") {
+                                BroadsheetSectionHeader(
+                                    title = if (isEn) "Today's File" else "ملف اليوم",
+                                    onMoreClick = onOpenMyFeed,
+                                    isEn = isEn
+                                )
+                                todayFile.forEach { a ->
+                                    BroadsheetHeadlineRow(article = a, lang = lang, showReadingTime = showReadingTime, onClick = { onOpenArticle(a) })
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
+                                }
+                            }
+                        }
+                        // Editor's Picks (#35)
+                        val editorsPicks = publishedNews.filter { it.isEditorsPick }.ifEmpty { mostReadNews.take(3) }.take(3)
+                        if ("editors_picks" !in hiddenHomeBlocks && editorsPicks.isNotEmpty()) {
+                            item(key = "block_editors_picks") {
+                                BroadsheetSectionHeader(
+                                    title = if (isEn) "Editor's Picks" else "اختيارات المحرر",
+                                    onMoreClick = onOpenArchive,
+                                    isEn = isEn
+                                )
+                                editorsPicks.forEach { a ->
+                                    BroadsheetHeadlineRow(article = a, lang = lang, showReadingTime = showReadingTime, onClick = { onOpenArticle(a) })
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
+                                }
+                            }
+                        }
+                        // Photos of the Day (#36)
+                        val photoStories = publishedNews.filter { it.imageUrl.isNotBlank() }.take(6)
+                        if ("photo_day" !in hiddenHomeBlocks && photoStories.isNotEmpty()) {
+                            item(key = "block_photo_day") {
+                                BroadsheetSectionHeader(
+                                    title = if (isEn) "Photos of the Day" else "صور اليوم",
+                                    onMoreClick = { onNavigate(NegmRoutes.CATEGORIES) },
+                                    isEn = isEn
+                                )
+                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(photoStories, key = { "pd_${it.id}" }) { p ->
+                                        Column(modifier = Modifier.width(210.dp).clickable { onOpenArticle(p) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            NegmNewsImage(imageUrl = p.imageUrl, contentDescription = p.title, showWatermarkChip = false, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                                            Text(p.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)
+                            }
+                        }
+                        // Opinions & Analysis (#38)
+                        val opinionItems = publishedNews.filter { it.isOpinion || it.categoryId == "politics" }.take(3)
+                        if ("opinions" !in hiddenHomeBlocks && opinionItems.isNotEmpty()) {
+                            item(key = "block_opinions") {
+                                BroadsheetSectionHeader(
+                                    title = if (isEn) "Opinion & Essays" else "رأي ومقالات",
+                                    onMoreClick = { onOpenAuthorPage(opinionItems.first().verifiedJournalistDisplay()) },
+                                    isEn = isEn
+                                )
+                                opinionItems.forEach { op ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenArticle(op) }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text("“ ${op.title}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            op.verifiedJournalistDisplay(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
+                                }
+                            }
+                        }
+                        // Infographics & Quick Services (#39, #110–115 shortcut)
+                        item(key = "block_quick_hubs") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(onClick = onOpenMyFeed, modifier = Modifier.weight(1f)) {
+                                    Text(if (isEn) "My Feed" else "خلاصتي", maxLines = 1)
+                                }
+                                OutlinedButton(onClick = onOpenServices, modifier = Modifier.weight(1f)) {
+                                    Text(if (isEn) "Markets & Prayer" else "الخدمات الحية", maxLines = 1)
+                                }
+                                OutlinedButton(onClick = onOpenArchive, modifier = Modifier.weight(1f)) {
+                                    Text(if (isEn) "Archive" else "الأرشيف", maxLines = 1)
+                                }
+                            }
+                        }
+                        // On This Day (#40) — live Wikipedia feed with cited source
+                        if ("on_this_day" !in hiddenHomeBlocks && onThisDayItems.isNotEmpty()) {
+                            item(key = "block_on_this_day") {
+                                BroadsheetSectionHeader(
+                                    title = if (isEn) "On This Day" else "حدث في مثل هذا اليوم",
+                                    onMoreClick = onOpenServices,
+                                    isEn = isEn
+                                )
+                                onThisDayItems.take(3).forEach { ev ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ev.sourceUrl))) }
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text("${ev.year} — ${ev.title}", style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                        Text("${if (isEn) "Source" else "المصدر"}: ${ev.sourceName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.8.dp, color = MaterialTheme.colorScheme.outline)
+                                }
+                            }
+                        }
+                    }
+
+                    // Incremental Load More pagination (#44)
+                    if (filteredFeed.size > visibleExtraCount) {
+                        item(key = "home_load_more") {
+                            OutlinedButton(
+                                onClick = { visibleExtraCount += 12 },
+                                modifier = Modifier.fillMaxWidth().padding(16.dp).testTag("home_load_more_btn")
+                            ) {
+                                Text(if (isEn) "Load More Stories" else "تحميل المزيد من الأخبار")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Scroll-to-Top Floating Button (#42)
+            if (showScrollTop) {
+                SmallFloatingActionButton(
+                    onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                        .testTag("home_scroll_top_btn")
+                ) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = if (isEn) "Back to top" else "العودة لأعلى")
                 }
             }
         }
@@ -698,11 +914,12 @@ private fun BroadsheetHeadlineRow(
     article: NewsArticle,
     lang: AppLanguage,
     showReadingTime: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isEn = lang == AppLanguage.EN
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)

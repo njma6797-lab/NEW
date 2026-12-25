@@ -106,8 +106,32 @@ data class NewsArticle(
     @ServerTimestamp val updatedAt: Timestamp? = null,
     @get:Exclude val isExternalWire: Boolean = false,
     @get:Exclude val localPublishedEpochMs: Long = 0L,
-    @get:Exclude val languageCode: String = "ar"
+    @get:Exclude val languageCode: String = "ar",
+    val titleEn: String = "",
+    val summaryEn: String = "",
+    val contentEn: String = "",
+    val isMachineTranslated: Boolean = false,
+    val translationReviewed: Boolean = false,
+    val verificationStatus: String = "verified",
+    val correctionsLog: List<String> = emptyList(),
+    val timelineNotes: List<String> = emptyList(),
+    val imageCaption: String = "",
+    val videoUrl: String = "",
+    val breakingExpiresAtMs: Long = 0L,
+    val isOpinion: Boolean = false,
+    val isInfographic: Boolean = false,
+    val isTodayFile: Boolean = false,
+    val isEditorsPick: Boolean = false,
+    val countryTag: String = "",
+    val liveUpdates: List<String> = emptyList()
 ) {
+    @Exclude
+    fun hasEnglishVersion(): Boolean = titleEn.isNotBlank() && (contentEn.isNotBlank() || summaryEn.isNotBlank())
+
+    @Exclude
+    fun isBreakingActive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        breaking && (breakingExpiresAtMs <= 0L || breakingExpiresAtMs > nowMs)
+
     @Exclude
     fun effectivePublishedMs(): Long {
         if (localPublishedEpochMs > 0L) return localPublishedEpochMs

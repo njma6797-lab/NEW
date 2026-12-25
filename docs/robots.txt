@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://negmnews.duckdns.org/docs/sitemap.xml
-Sitemap: https://negmnews.duckdns.org/sitemap.xml
+Sitemap: https://negmnews.duckdns.org/docs/news-sitemap.xml

@@ -19,12 +19,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.example.data.local.NegmLocalExtrasStore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -120,24 +130,109 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(strings.searchHint) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = NegmCrimson) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = if (strings.isEnglish) "Clear search" else "مسح البحث")
+                val ctx = LocalContext.current
+                val extrasStore = remember(ctx) { NegmLocalExtrasStore(ctx) }
+                var searchHistory by remember { mutableStateOf(extrasStore.getSearchHistory()) }
+                val voiceLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()
+                ) { res ->
+                    if (res.resultCode == Activity.RESULT_OK) {
+                        val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+                        if (spoken.isNotBlank()) {
+                            query = spoken
+                            extrasStore.recordSearch(spoken)
+                            searchHistory = extrasStore.getSearchHistory()
+                        }
+                    }
+                }
+                LaunchedEffect(query) {
+                    val trimmed = query.trim()
+                    if (trimmed.length >= 3) {
+                        kotlinx.coroutines.delay(800)
+                        extrasStore.recordSearch(trimmed)
+                        searchHistory = extrasStore.getSearchHistory()
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(strings.searchHint) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = NegmCrimson) },
+                        trailingIcon = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (strings.isEnglish) "en-US" else "ar-EG")
+                                            putExtra(RecognizerIntent.EXTRA_PROMPT, if (strings.isEnglish) "Speak to search..." else "تحدث للبحث...")
+                                        }
+                                        runCatching { voiceLauncher.launch(intent) }
+                                    },
+                                    modifier = Modifier.testTag("search_voice_btn")
+                                ) {
+                                    Icon(Icons.Default.Mic, contentDescription = if (strings.isEnglish) "Voice search" else "بحث صوتي", tint = NegmCrimson)
+                                }
+                                if (query.isNotEmpty()) {
+                                    IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = if (strings.isEnglish) "Clear search" else "مسح البحث")
+                                    }
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("search_input_field")
+                    )
+
+                    // Autocomplete Suggestions (#126)
+                    val qTrim = query.trim()
+                    if (qTrim.length >= 2) {
+                        val suggestions = remember(qTrim, allArticles) {
+                            allArticles.map { it.title }
+                                .filter { it.contains(qTrim, ignoreCase = true) && !it.equals(qTrim, ignoreCase = true) }
+                                .distinct()
+                                .take(4)
+                        }
+                        if (suggestions.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(suggestions) { sug ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { query = sug.take(40) },
+                                        label = { Text(sug.take(28)) }
+                                    )
+                                }
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("search_input_field")
-                )
+                    } else if (searchHistory.isNotEmpty()) {
+                        // Search History with Clear (#127)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (strings.isEnglish) "Recent Searches" else "سجل البحث", style = MaterialTheme.typography.labelLarge)
+                            TextButton(onClick = {
+                                extrasStore.clearSearchHistory()
+                                searchHistory = emptyList()
+                            }) { Text(if (strings.isEnglish) "Clear" else "مسح") }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(searchHistory.take(8)) { h ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { query = h },
+                                    label = { Text(h) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Section Filter Row
