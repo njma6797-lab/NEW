@@ -8,9 +8,10 @@
     (function () {
       var path = window.location.pathname || "";
       var newsMatch = path.match(/\/news\/([^/?#]+)/i);
-      var base = path.indexOf("/docs/") !== -1 ? path.slice(0, path.indexOf("/docs/") + 6) : "./";
+      var base = "/";
       if (newsMatch && newsMatch[1]) {
-        window.location.replace(base + "?news=" + encodeURIComponent(newsMatch[1]));
+        var cleanId = newsMatch[1].replace(/\.html$/i, "");
+        window.location.replace(base + "?news=" + encodeURIComponent(cleanId));
       } else {
         window.location.replace(base);
       }

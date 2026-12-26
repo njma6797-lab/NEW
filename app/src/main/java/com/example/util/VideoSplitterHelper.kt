@@ -271,7 +271,7 @@ object VideoSplitterHelper {
             textSize = 28f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("negmnews.duckdns.org  •  Mohamed negm", width / 2f, height - 74f, footerPaint)
+        canvas.drawText("negmnews.web.app  •  Mohamed negm", width / 2f, height - 74f, footerPaint)
 
         FileOutputStream(outFile).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)

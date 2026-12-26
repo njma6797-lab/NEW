@@ -159,12 +159,16 @@
       "image": art.imageUrl ? [art.imageUrl] : [],
       "author": { "@type": "Person", "name": art.authorName || "Mohamed negm" },
       "publisher": {
-        "@type": "Organization",
+        "@type": "NewsMediaOrganization",
         "name": "نجم نيوز | NEGM NEWS",
-        "url": "https://negmnews.duckdns.org/docs/"
+        "url": "https://negmnews.web.app/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://negmnews.web.app/assets/logo.png"
+        }
       },
       "datePublished": art.publishedAt || new Date().toISOString(),
-      "mainEntityOfPage": `https://negmnews.duckdns.org/docs/?news=${encodeURIComponent(art.id || "")}`
+      "mainEntityOfPage": `https://negmnews.web.app/news/${encodeURIComponent(art.id || "")}.html`
     });
   };
 

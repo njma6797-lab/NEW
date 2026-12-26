@@ -51,7 +51,7 @@ const FIRESTORE_DB_ID = "ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966
 const OWNER_EMAIL = "njma6797@gmail.com";
 const VERIFIED_JOURNALIST = "Mohamed negm";
 const OFFICIAL_FB_URL = "https://www.facebook.com/N3gmNews";
-const SITE_ORIGIN_URL = "https://negmnews.duckdns.org";
+const SITE_ORIGIN_URL = "https://negmnews.web.app";
 const ANDROID_APP_PACKAGE = "com.aistudio.negmnews.k7v4qx";
 const ANDROID_APP_SCHEME = "negmnews";
 const WEB_APP_VERSION_CODE = 1;
@@ -122,13 +122,9 @@ function launchAndroidAppRoute(deepPath, fallbackWebUrl, { force = false, autoRe
 
 function getShareBaseUrl() {
   if (typeof window !== "undefined" && window.location?.origin?.startsWith("http")) {
-    const p = window.location.pathname || "/";
-    if (p === "/docs" || p.startsWith("/docs/")) {
-      return `${window.location.origin}/docs`;
-    }
     return window.location.origin;
   }
-  return `${SITE_ORIGIN_URL}/docs`;
+  return SITE_ORIGIN_URL;
 }
 
 function buildTabUrl(tabName) {
@@ -751,7 +747,8 @@ function openMiniAppPopup(articleOverride = null) {
   }
   state.miniPopupArticle = target;
   state.bubbleAlertCount = 0;
-  $("floatingBubbleBadge").textContent = "•";
+  const bEl = $("floatingBubbleBadge");
+  if (bEl) bEl.textContent = "•";
   $("miniPopupCategory").textContent = target.breaking
     ? (state.lang === "en" ? "BREAKING • LIVE" : "عاجل • بث حي")
     : getCategoryLabel(target.categoryId, target.categoryName);
@@ -2541,7 +2538,7 @@ async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePr
   ctx.textAlign = "right";
   ctx.fillStyle = isCrimson ? "#ff6b7d" : "#e5b963";
   ctx.font = `800 ${isWide ? 20 : 23}px Cairo, sans-serif`;
-  ctx.fillText("fb.com/N3gmNews • negmnews.duckdns.org", W - pad, footerLineY + 38);
+  ctx.fillText("fb.com/N3gmNews • negmnews.web.app", W - pad, footerLineY + 38);
 
   if (isAnimated) {
     const tickY = H - 56;
@@ -3704,8 +3701,7 @@ function buildWhatsAppShareUrl(text) {
 function shareArticleToWhatsApp(art) {
   if (!art) return;
   const shareUrl = buildArticleUrl(art.id);
-  const fullDesc = buildFullShareDescription(art, 500);
-  const text = `${art.breaking ? "🔴 عاجل | " : "📰 "}${art.title}\n\n${fullDesc ? fullDesc + "\n\n" : ""}📌 ${shareUrl}\nNEGM NEWS • ${VERIFIED_JOURNALIST}`;
+  const text = `${shareUrl}\n${art.breaking ? "🔴 عاجل | " : ""}${String(art.title || "").trim()}`;
   window.open(buildWhatsAppShareUrl(text), "_blank", "noopener,noreferrer");
 }
 
@@ -3998,7 +3994,7 @@ async function splitVideoInto15SecClipsWeb(file) {
 }
 
 async function sharePortalPayload() {
-  const portalUrl = `${SITE_ORIGIN_URL}/docs/`;
+  const portalUrl = `${SITE_ORIGIN_URL}/`;
   const shareText = state.lang === "en"
     ? `📡 NEGM NEWS | نجم نيوز — 24/7 Live Breaking News, Exclusive Video Reels & Verified Reports:\n${portalUrl}`
     : `📡 NEGM NEWS | نجم نيوز — بوابة الأخبار العربية والعالمية\nتغطية حية 24/7 • بث مباشر • ريلز وتقارير موثقة:\n${portalUrl}`;
@@ -4053,7 +4049,7 @@ function initEvents() {
   });
 
   // HTTPS notice bar when opened on plain http://
-  if (window.location.protocol === "http:" && window.location.hostname === "negmnews.duckdns.org") {
+  if (window.location.protocol === "http:" && window.location.hostname === "negmnews.web.app") {
     $("httpsNoticeBar").classList.remove("hidden");
     $("switchHttpsBtn").addEventListener("click", () => {
       window.location.href = `https://${window.location.host}${window.location.pathname}${window.location.search}`;
@@ -4613,8 +4609,8 @@ function initEvents() {
     } catch (e) {
       showToast(
         state.lang === "en"
-          ? "Add negmnews.duckdns.org in Firebase Auth > Settings > Authorized domains."
-          : "أضف الدومين negmnews.duckdns.org (بدون /docs/) في Firebase Authorized Domains."
+          ? "Add negmnews.web.app in Firebase Auth > Settings > Authorized domains."
+          : "أضف الدومين negmnews.web.app في Firebase Authorized Domains."
       );
       console.error(e);
     }
@@ -5416,7 +5412,7 @@ function initEvents() {
     const vCode = Math.max(1, parseInt($("updVerCodeInput")?.value || "2", 10) || 2);
     const vName = ($("updVerNameInput")?.value || "").trim() || `${vCode}.0`;
     const notes = ($("updNotesInput")?.value || "").trim() || "تحديث جديد لتحسين البث المباشر والأداء العام.";
-    const dlUrl = ($("updUrlInput")?.value || "").trim() || "https://negmnews.duckdns.org/docs/";
+    const dlUrl = ($("updUrlInput")?.value || "").trim() || "https://negmnews.web.app/";
     await setDoc(doc(db, "app_settings", "public"), {
       commentsEnabled: state.appSettings.commentsEnabled !== false,
       breakingTickerEnabled: state.appSettings.breakingTickerEnabled !== false,
@@ -5451,13 +5447,17 @@ function initEvents() {
 
 // --- BOOTSTRAP & URL ROUTE HYDRATION ---
 const params = new URLSearchParams(window.location.search);
-const deepTab = params.get("tab") || "";
-const deepCat = params.get("cat") || "";
+const rawHash = (window.location.hash || "").replace(/^#/, "").trim().toLowerCase();
+const pathNewsMatch = (window.location.pathname || "").match(/\/news\/([^/?#]+)/i);
+const cleanPathNewsId = pathNewsMatch && pathNewsMatch[1] ? decodeURIComponent(pathNewsMatch[1].replace(/\.html$/i, "")) : "";
+const hashCatMap = { breaking: "breaking", egypt: "local", world: "world", economy: "economy", sports: "sports", tech: "tech" };
+const deepTab = params.get("tab") || (rawHash === "live" || rawHash === "videos" ? rawHash : (rawHash === "media-ads" ? "channel" : ""));
+const deepCat = params.get("cat") || hashCatMap[rawHash] || "";
 const deepSource = params.get("source") || "";
 const deepQuery = params.get("q") || "";
 const deepChannel = params.get("channel") || "";
 const deepVideo = params.get("video") || "";
-const deepNewsId = params.get("news") || (window.location.hash.startsWith("#news/") ? window.location.hash.slice(6) : "");
+const deepNewsId = params.get("news") || cleanPathNewsId || (window.location.hash.startsWith("#news/") ? window.location.hash.slice(6) : "");
 const deepNotifAction = params.get("notif_action") || "";
 const hasWebFallbackFlag = params.get("web") === "1";
 

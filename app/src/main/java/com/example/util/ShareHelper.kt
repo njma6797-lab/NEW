@@ -92,7 +92,9 @@ object ShareHelper {
         isEnglish: Boolean = article.languageCode == "en",
         launchChooser: Boolean = true
     ): Intent {
-        val shareText = buildArticleShareText(article, isEnglish)
+        val link = article.permanentLink()
+        val prefix = if (article.breaking) (if (isEnglish) "🔴 BREAKING | " else "🔴 عاجل | ") else ""
+        val shareText = "$link\n$prefix${article.title.trim()}"
         val pm = context.packageManager
         val whatsAppPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
         for (pkg in whatsAppPackages) {
@@ -190,7 +192,7 @@ object ShareHelper {
             24/7 Live Breaking News, Exclusive Video Reels & Verified Reports
 
             Follow live Arabic and global coverage, broadcast alerts, and verified journalism anytime:
-            https://negmnews.duckdns.org/
+            https://negmnews.web.app/
             📲 Official Page: https://www.facebook.com/N3gmNews
             """.trimIndent()
         } else {
@@ -199,7 +201,7 @@ object ShareHelper {
             تغطية إخبارية حية على مدار 24 ساعة • بث مباشر • ريلز • تقارير موثقة
 
             تابع أحدث الأخبار العاجلة لحظة بلحظة عبر الموقع الرسمي وتطبيق الأندرويد:
-            https://negmnews.duckdns.org/
+            https://negmnews.web.app/
             📲 صفحة فيسبوك الرسمية: https://www.facebook.com/N3gmNews
             """.trimIndent()
         }
@@ -282,7 +284,7 @@ object ShareHelper {
                 textSize = 25f
                 typeface = Typeface.DEFAULT_BOLD
             }
-            canvas.drawText("https://negmnews.duckdns.org  •  @N3gmNews", 72f, 456f, urlPaint)
+            canvas.drawText("https://negmnews.web.app  •  @N3gmNews", 72f, 456f, urlPaint)
 
             val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
             val outFile = File(sharedDir, "negm_site_brand_card.jpg")

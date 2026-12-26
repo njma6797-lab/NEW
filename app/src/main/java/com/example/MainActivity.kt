@@ -669,7 +669,7 @@ fun NegmNewsAppRoot(
                         dismissedUpdateVersionCode = preferences.dismissedUpdateVersionCode,
                         onDownloadAppUpdate = { url ->
                             if (!ShareHelper.openDownloadUrl(context, url)) {
-                                ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
+                                ShareHelper.openDownloadUrl(context, "https://negmnews.web.app/")
                             }
                         },
                         onDismissUpdateBanner = viewModel::dismissUpdateBanner,
@@ -1027,7 +1027,7 @@ fun NegmNewsAppRoot(
                     appSettings = publicSettings,
                     onDownloadAppUpdate = { url ->
                         if (!ShareHelper.openDownloadUrl(context, url)) {
-                            ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
+                            ShareHelper.openDownloadUrl(context, "https://negmnews.web.app/")
                         }
                     },
                     onTogglePrintingEnabled = viewModel::setPrintingEnabled,
@@ -1368,7 +1368,7 @@ fun NegmNewsAppRoot(
                     onClick = {
                         viewModel.dismissUpdateBanner(publicSettings.latestAppVersionCode)
                         if (!ShareHelper.openDownloadUrl(context, publicSettings.latestAppDownloadUrl)) {
-                            ShareHelper.openDownloadUrl(context, "https://negmnews.duckdns.org/docs/")
+                            ShareHelper.openDownloadUrl(context, "https://negmnews.web.app/")
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson)

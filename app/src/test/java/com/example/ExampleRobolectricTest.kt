@@ -1238,13 +1238,15 @@ class ExampleRobolectricTest {
             categoryName = "الأخبار العالمية"
         )
         assertEquals(
-            "https://negmnews.duckdns.org/docs/?news=wire_ar_caa261348c5c8d13",
+            "https://negmnews.web.app/?news=wire_ar_caa261348c5c8d13",
             wireArt.permanentLink()
         )
         assertTrue(
             ShareHelper.buildFacebookPostCaption(wireArt, wireArt.title, AppLanguage.EN)
-                .contains("https://negmnews.duckdns.org/docs/?news=wire_ar_caa261348c5c8d13")
+                .contains("https://negmnews.web.app/?news=wire_ar_caa261348c5c8d13")
         )
+        assertEquals("news/wire_ar_caa261348c5c8d13", NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.web.app/?news=wire_ar_caa261348c5c8d13")))
+        assertEquals("news/wire_ar_caa261348c5c8d13", NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.web.app/news/wire_ar_caa261348c5c8d13")))
         assertEquals("category/economy", NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?cat=economy")))
         assertEquals(NegmRoutes.LIVE, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=live&channel=alarabiya")))
         assertEquals(NegmRoutes.BOOKMARKS, NegmRoutes.resolveDeepLinkRoute(Uri.parse("https://negmnews.duckdns.org/docs/?tab=bookmarks")))
@@ -2033,10 +2035,10 @@ class ExampleRobolectricTest {
     fun `site brand share text and poster generator produce valid localized output and jpeg`() = runBlocking {
         val arText = ShareHelper.buildSiteShareText(isEnglish = false)
         val enText = ShareHelper.buildSiteShareText(isEnglish = true)
-        assertTrue(arText.contains("https://negmnews.duckdns.org/"))
+        assertTrue(arText.contains("https://negmnews.web.app"))
         assertTrue(arText.contains("facebook.com/N3gmNews"))
         assertTrue(enText.contains("NEGM NEWS"))
-        assertTrue(enText.contains("https://negmnews.duckdns.org/"))
+        assertTrue(enText.contains("https://negmnews.web.app"))
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val posterUri = ShareHelper.prepareSiteBrandPosterUri(context)
@@ -2364,7 +2366,7 @@ class ExampleRobolectricTest {
         assertTrue(PosterStylePreset.entries.contains(PosterStylePreset.MIDNIGHT_GOLD_LIVE))
 
         // 3. Direct WhatsApp share URL builder
-        val waUrl = ShareHelper.buildWhatsAppShareUrl("عاجل: نجم نيوز https://negmnews.duckdns.org/docs/")
+        val waUrl = ShareHelper.buildWhatsAppShareUrl("عاجل: نجم نيوز https://negmnews.web.app/")
         assertTrue(waUrl.startsWith("https://wa.me/?text="))
 
         // 4. 15-second video splitter segment range calculator

@@ -176,7 +176,7 @@ object NegmCardImageGenerator {
                 color = Color.parseColor("#555555")
                 textSize = 28f
             }
-            canvas.drawText("$sourceName  •  negmnews.duckdns.org", 60f, h - 65f, footPaint)
+            canvas.drawText("$sourceName  •  negmnews.web.app", 60f, h - 65f, footPaint)
 
             saveBitmap(context, bmp, "negm_card_${System.currentTimeMillis()}.png")
         }.getOrNull() ?: return@withContext false

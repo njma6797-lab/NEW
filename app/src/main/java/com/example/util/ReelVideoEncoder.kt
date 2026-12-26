@@ -740,9 +740,9 @@ object ReelVideoEncoder {
 
         // Animated scrolling newsroom wire credit
         val tickerStr = if (language == AppLanguage.EN) {
-            "NEGM NEWS LIVE WIRE  •  $headline  •  negmnews.duckdns.org  •  @N3gmNews"
+            "NEGM NEWS LIVE WIRE  •  $headline  •  negmnews.web.app  •  @N3gmNews"
         } else {
-            "نشرة نجم نيوز المباشرة  •  $headline  •  negmnews.duckdns.org  •  @N3gmNews"
+            "نشرة نجم نيوز المباشرة  •  $headline  •  negmnews.web.app  •  @N3gmNews"
         }
         val tickerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(235, 240, 248)

@@ -2,13 +2,13 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
   <url>
-    <loc>https://negmnews.duckdns.org/docs/</loc>
+    <loc>https://negmnews.web.app/</loc>
     <news:news>
       <news:publication>
         <news:name>نجم نيوز | NEGM NEWS</news:name>
         <news:language>ar</news:language>
       </news:publication>
-      <news:publication_date>2026-12-25T11:00:00Z</news:publication_date>
+      <news:publication_date>2026-12-26T12:00:00Z</news:publication_date>
       <news:title>نجم نيوز — آخر الأخبار العربية والعالمية العاجلة</news:title>
     </news:news>
   </url>

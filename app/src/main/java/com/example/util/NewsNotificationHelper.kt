@@ -149,7 +149,7 @@ object NewsNotificationHelper {
         language: AppLanguage = AppLanguage.AR
     ): Boolean {
         if (!hasNotificationPermission(context)) return false
-        val safeUrl = downloadUrl.trim().ifBlank { "https://negmnews.duckdns.org/docs/" }
+        val safeUrl = downloadUrl.trim().ifBlank { "https://negmnews.web.app/" }
         val parsedUri = runCatching { Uri.parse(safeUrl) }.getOrNull() ?: return false
         val manager = ensureUpdateChannel(context)
 

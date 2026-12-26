@@ -11,7 +11,7 @@ import com.google.firebase.firestore.ServerTimestamp
 
 const val OWNER_EMAIL = "njma6797@gmail.com"
 const val VERIFIED_JOURNALIST_NAME = "Mohamed negm"
-const val DEEP_LINK_HOST = "https://negmnews.duckdns.org/docs"
+const val DEEP_LINK_HOST = "https://negmnews.web.app"
 const val CUSTOM_SCHEME = "negmnews"
 const val OFFICIAL_FACEBOOK_URL = "https://www.facebook.com/N3gmNews"
 const val OFFICIAL_FACEBOOK_HANDLE = "@N3gmNews"

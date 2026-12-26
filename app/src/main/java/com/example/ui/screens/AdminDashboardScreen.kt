@@ -1475,7 +1475,7 @@ private fun PlatformSettingsAdminSection(
     }
     var updateDownloadUrl by remember(appSettings) {
         mutableStateOf(
-            appSettings.latestAppDownloadUrl.ifBlank { "https://negmnews.duckdns.org/docs/" }
+            appSettings.latestAppDownloadUrl.ifBlank { "https://negmnews.web.app/" }
         )
     }
 

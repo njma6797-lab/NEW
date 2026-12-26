@@ -1,5 +1,5 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://negmnews.duckdns.org/docs/sitemap.xml
-Sitemap: https://negmnews.duckdns.org/docs/news-sitemap.xml
+Sitemap: https://negmnews.web.app/sitemap.xml
+Sitemap: https://negmnews.web.app/news-sitemap.xml
