@@ -103,37 +103,60 @@ object FacebookGraphPublisher {
                 return@withContext Result.failure(IllegalArgumentException("يرجى إدخال رمز الوصول (Access Token) أولاً."))
             }
             try {
-                val url = "$GRAPH_BASE/me/accounts?fields=id,name,access_token&access_token=${
-                    URLEncoder.encode(cleanToken, "UTF-8")
-                }"
-                val req = Request.Builder().url(url).get().build()
-                client.newCall(req).execute().use { resp ->
+                val encodedToken = URLEncoder.encode(cleanToken, "UTF-8")
+                val accountsUrl = "$GRAPH_BASE/me/accounts?fields=id,name,access_token&access_token=$encodedToken"
+                val pages = mutableListOf<ManagedFacebookPage>()
+                var accountsError: String? = null
+
+                client.newCall(Request.Builder().url(accountsUrl).get().build()).execute().use { resp ->
                     val raw = resp.body?.string().orEmpty()
                     val json = runCatching { JSONObject(raw) }.getOrNull()
-                    if (!resp.isSuccessful) {
-                        val apiMsg = json?.optJSONObject("error")?.optString("message")
-                            ?.takeIf { it.isNotBlank() }
-                            ?: "HTTP ${resp.code}"
-                        return@withContext Result.failure(IllegalStateException("خطأ Meta API: $apiMsg"))
-                    }
-                    val arr = json?.optJSONArray("data")
-                    val pages = mutableListOf<ManagedFacebookPage>()
-                    if (arr != null) {
-                        for (i in 0 until arr.length()) {
-                            val obj = arr.optJSONObject(i) ?: continue
-                            val id = obj.optString("id")
-                            val name = obj.optString("name")
-                            val token = obj.optString("access_token")
-                            if (id.isNotBlank() && name.isNotBlank()) {
-                                pages.add(ManagedFacebookPage(id = id, name = name, accessToken = token))
+                    if (resp.isSuccessful) {
+                        val arr = json?.optJSONArray("data")
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val obj = arr.optJSONObject(i) ?: continue
+                                val id = obj.optString("id")
+                                val name = obj.optString("name")
+                                val token = obj.optString("access_token").ifBlank { cleanToken }
+                                if (id.isNotBlank() && name.isNotBlank()) {
+                                    pages.add(ManagedFacebookPage(id = id, name = name, accessToken = token))
+                                }
                             }
                         }
-                    }
-                    if (pages.isEmpty()) {
-                        Result.failure(IllegalStateException("لم يتم العثور على صفحات مُدارة مرتبطة بهذا الرمز (تحقق من صلاحية pages_show_list / pages_manage_posts)."))
                     } else {
-                        Result.success(pages)
+                        accountsError = json?.optJSONObject("error")?.optString("message")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "HTTP ${resp.code}"
                     }
+                }
+
+                // Direct Page Access Token support: /me?fields=id,name
+                if (pages.isEmpty()) {
+                    val meUrl = "$GRAPH_BASE/me?fields=id,name&access_token=$encodedToken"
+                    client.newCall(Request.Builder().url(meUrl).get().build()).execute().use { meResp ->
+                        val meRaw = meResp.body?.string().orEmpty()
+                        val meJson = runCatching { JSONObject(meRaw) }.getOrNull()
+                        if (meResp.isSuccessful) {
+                            val id = meJson?.optString("id").orEmpty()
+                            val name = meJson?.optString("name").orEmpty().ifBlank { "Facebook Page" }
+                            if (id.isNotBlank()) {
+                                pages.add(ManagedFacebookPage(id = id, name = name, accessToken = cleanToken))
+                            }
+                        } else if (accountsError.isNullOrBlank()) {
+                            accountsError = meJson?.optJSONObject("error")?.optString("message")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "HTTP ${meResp.code}"
+                        }
+                    }
+                }
+
+                if (pages.isEmpty()) {
+                    val reason = accountsError?.let { "خطأ Meta API: $it" }
+                        ?: "لم يتم العثور على صفحات مُدارة مرتبطة بهذا الرمز (تحقق من صلاحية pages_show_list / pages_manage_posts)."
+                    Result.failure(IllegalStateException(reason))
+                } else {
+                    Result.success(pages)
                 }
             } catch (e: Exception) {
                 Result.failure(e)

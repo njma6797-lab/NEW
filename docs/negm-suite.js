@@ -112,23 +112,7 @@
     window.addEventListener("scroll", updateScroll, { passive: true });
     updateScroll();
 
-    // Compact Suite Launcher Pill (bottom-right)
-    const fab = document.createElement("div");
-    fab.className = "negm-suite-fab";
-    fab.innerHTML = `
-      <button type="button" id="negmOpenStudioBtn" title="استوديو القراءة والخطوط">الخطوط والخدمات</button>
-      <button type="button" id="negmPwaInstallBtn" style="display:none;background:#B3121F;border-color:#B3121F">تثبيت التطبيق</button>
-    `;
-    document.body.appendChild(fab);
-    document.getElementById("negmOpenStudioBtn").addEventListener("click", openSuiteDrawer);
-    document.getElementById("negmPwaInstallBtn").addEventListener("click", async () => {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        await deferredInstallPrompt.userChoice;
-        deferredInstallPrompt = null;
-        document.getElementById("negmPwaInstallBtn").style.display = "none";
-      }
-    });
+    // Suite studio is cleanly opened from the mobile "المزيد" tab & header drawer (zero overlap over news headlines).
   }
 
   // 3) Load all 13 Google Fonts cleanly
@@ -307,16 +291,17 @@
       const btn = document.createElement("button");
       btn.id = "headerNotifBtn";
       btn.type = "button";
-      btn.className = "negm-suite-chip";
+      btn.className = "negm-notif-btn";
       btn.setAttribute("aria-label", "الإشعارات");
-      btn.innerHTML = '🔔<span id="headerNotifBadge" class="negm-notif-badge" style="display:none">0</span>';
+      btn.title = "الإشعارات";
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="headerNotifBadge" class="negm-notif-badge" style="display:none">0</span>';
       btn.addEventListener("click", () => {
         window.negmMarkNotificationsRead();
         if (typeof window.negmOpenNotifications === "function") window.negmOpenNotifications();
         else openSuiteDrawer();
       });
       wrap.appendChild(btn);
-      headerBar.appendChild(wrap);
+      headerBar.prepend(wrap);
     }
     // Wire drawer badge if a drawer notification button/link exists
     const drawerLink = document.querySelector("[data-drawer-notif], a[href*='notif'], #drawerNotificationsBtn");
@@ -478,13 +463,13 @@
     nav.id = "negmMobileBottomNav";
     nav.setAttribute("aria-label", "التنقل الرئيسي");
     const items = [
-      { id: "home", label: "الرئيسية", icon: "⌂", action: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
-      { id: "world", label: "العالم", icon: "🌐", action: () => { const el = document.querySelector("[data-cat='world'], [data-section='world']"); if (el) el.click(); } },
-      { id: "live", label: "مباشر", icon: "●", action: () => { const el = document.querySelector("[data-cat='live'], [data-section='live']"); if (el) el.click(); } },
-      { id: "bookmarks", label: "المحفوظات", icon: "★", action: () => { const el = document.querySelector("[data-tab='bookmarks'], #bookmarksTabBtn"); if (el) el.click(); } },
-      { id: "more", label: "المزيد", icon: "☰", action: () => openSuiteDrawer() }
+      { id: "home", label: "الرئيسية", icon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>', action: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
+      { id: "world", label: "العالم", icon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>', action: () => { const el = document.querySelector("[data-cat='world'], [data-section='world']"); if (el) el.click(); } },
+      { id: "live", label: "مباشر", icon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="#ff2657" stroke="none"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>', action: () => { const el = document.querySelector("[data-tab='live'], [data-cat='live'], [data-section='live']"); if (el) el.click(); } },
+      { id: "bookmarks", label: "المحفوظات", icon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>', action: () => { const el = document.querySelector("[data-tab='bookmarks'], #bookmarksTabBtn"); if (el) el.click(); } },
+      { id: "more", label: "المزيد", icon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>', action: () => openSuiteDrawer() }
     ];
-    nav.innerHTML = items.map((it, i) => `<button type="button" data-mobile-nav="${it.id}" class="${i === 0 ? "active" : ""}"><span>${it.icon}</span><small>${it.label}</small></button>`).join("");
+    nav.innerHTML = items.map((it, i) => `<button type="button" data-mobile-nav="${it.id}" class="${i === 0 ? "active" : ""}">${it.icon}<small>${it.label}</small></button>`).join("");
     nav.querySelectorAll("button").forEach((b, i) => {
       b.addEventListener("click", () => {
         nav.querySelectorAll("button").forEach((x) => x.classList.remove("active"));

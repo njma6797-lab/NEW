@@ -5851,19 +5851,40 @@ function initOwnerFbAutoPublisher() {
       return;
     }
     try {
-      const resp = await fetch(
-        `${FB_GRAPH_BASE}/me/accounts?fields=id,name,access_token&access_token=${encodeURIComponent(token)}`
-      );
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
-      const pages = Array.isArray(data.data) ? data.data : [];
-      if (!pages.length) throw new Error("لم يتم العثور على صفحات مُدارة بهذا الرمز.");
+      let pages = [];
+      let accountErrMsg = "";
+      try {
+        const resp = await fetch(
+          `${FB_GRAPH_BASE}/me/accounts?fields=id,name,access_token&access_token=${encodeURIComponent(token)}`
+        );
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && Array.isArray(data.data) && data.data.length) {
+          pages = data.data;
+        } else if (!resp.ok) {
+          accountErrMsg = data?.error?.message || `HTTP ${resp.status}`;
+        }
+      } catch (e) {
+        accountErrMsg = e.message || "";
+      }
+
+      // Direct Page Access Token fallback: /me?fields=id,name
+      if (!pages.length) {
+        const meResp = await fetch(
+          `${FB_GRAPH_BASE}/me?fields=id,name&access_token=${encodeURIComponent(token)}`
+        );
+        const meData = await meResp.json().catch(() => ({}));
+        if (!meResp.ok || !meData?.id) {
+          throw new Error(meData?.error?.message || accountErrMsg || "لم يتم العثور على صفحات مُدارة بهذا الرمز.");
+        }
+        pages = [{ id: meData.id, name: meData.name || "Facebook Page", access_token: token }];
+      }
+
       if (listBox) {
         listBox.classList.remove("hidden");
         listBox.innerHTML = pages
           .map(
             (p) =>
-              `<button type="button" class="mini-item fb-page-pick-btn" data-pid="${escapeHtml(p.id)}" data-pname="${escapeHtml(p.name)}" data-ptok="${escapeHtml(p.access_token || "")}"><strong>${escapeHtml(p.name)}</strong><span>ID: ${escapeHtml(p.id)}</span></button>`
+              `<button type="button" class="mini-item fb-page-pick-btn" data-pid="${escapeHtml(p.id)}" data-pname="${escapeHtml(p.name)}" data-ptok="${escapeHtml(p.access_token || token)}"><strong>${escapeHtml(p.name)}</strong><span>ID: ${escapeHtml(p.id)}</span></button>`
           )
           .join("");
         listBox.querySelectorAll(".fb-page-pick-btn").forEach((b) => {
@@ -5873,7 +5894,7 @@ function initOwnerFbAutoPublisher() {
             cfg.pageName = b.getAttribute("data-pname") || "NEGM NEWS";
             const ptok = b.getAttribute("data-ptok") || "";
             if (ptok) cfg.token = ptok;
-            cfg.lastStatus = `✓ تم اختيار صفحة «${cfg.pageName}» (${cfg.pageId}).`;
+            cfg.lastStatus = `✓ تم التحقق من صفحة «${cfg.pageName}» (${cfg.pageId}) عبر Meta Graph API v21.0.`;
             saveFbAutoCfg(cfg);
             renderFbAutoUI(cfg);
             scheduleFbAutoTimer();
@@ -5881,8 +5902,23 @@ function initOwnerFbAutoPublisher() {
           });
         });
       }
+      if (pages.length === 1) {
+        cfg = loadFbAutoCfg();
+        cfg.pageId = String(pages[0].id || "");
+        cfg.pageName = String(pages[0].name || "NEGM NEWS");
+        cfg.token = String(pages[0].access_token || token);
+        cfg.lastStatus = `✓ تم ربط صفحة «${cfg.pageName}» (${cfg.pageId}) بنجاح عبر Meta Graph API v21.0.`;
+        saveFbAutoCfg(cfg);
+        renderFbAutoUI(cfg);
+        scheduleFbAutoTimer();
+        showToast(cfg.lastStatus);
+      }
     } catch (err) {
-      showToast(`خطأ Meta API: ${err.message}`);
+      cfg = loadFbAutoCfg();
+      cfg.lastStatus = `خطأ Meta API: ${err.message}`;
+      saveFbAutoCfg(cfg);
+      renderFbAutoUI(cfg);
+      showToast(cfg.lastStatus);
     }
   });
 
