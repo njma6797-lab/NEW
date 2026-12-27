@@ -17,6 +17,9 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -29,12 +32,20 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.PublishPlatform
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlin.math.sin
 
 data class ReelVideoResult(
     val file: File,
@@ -52,9 +63,11 @@ data class ReelVideoResult(
 object ReelVideoEncoder {
     private const val TAG = "ReelVideoEncoder"
     private const val VIDEO_FPS = 24
-    private const val DURATION_SECONDS = 4
+    private const val DURATION_SECONDS = 6
+    private const val MAX_DURATION_SECONDS = 18
     private const val TOTAL_FRAMES = VIDEO_FPS * DURATION_SECONDS
-    private const val VIDEO_BITRATE = 2_600_000
+    private const val VIDEO_BITRATE = 2_800_000
+    private const val AUDIO_BITRATE = 96_000
 
     suspend fun generateBroadcastReelMp4(
         context: Context,
@@ -66,8 +79,10 @@ object ReelVideoEncoder {
         targetPlatform: PublishPlatform = PublishPlatform.FACEBOOK
     ): Result<ReelVideoResult> = withContext(Dispatchers.IO) {
         var codec: MediaCodec? = null
+        var audioCodec: MediaCodec? = null
         var muxer: MediaMuxer? = null
         var sourceBitmap: Bitmap? = null
+        var narrationFile: File? = null
         try {
             val encodeWidth = when (aspectMode) {
                 PosterAspectMode.REELS_VERTICAL -> 720
@@ -91,6 +106,30 @@ object ReelVideoEncoder {
             )
             if (outFile.exists()) outFile.delete()
 
+            // Synthesize real spoken news narration (headline + lead summary) to WAV via device TTS
+            val narrationText = buildString {
+                append(headlineOverride.trim().ifBlank { article.title.trim() })
+                val lead = article.summary.trim().take(240)
+                if (lead.isNotBlank() && !headlineOverride.startsWith(lead.take(24))) {
+                    append(". ")
+                    append(lead)
+                }
+            }.take(380)
+            val tempWav = File(sharedDir, "negm_tts_${safeId}_${System.currentTimeMillis() % 10000}.wav")
+            val wavInfo = synthesizeNarrationWav(context, narrationText, language, tempWav)
+            if (wavInfo != null) {
+                narrationFile = tempWav
+            } else {
+                tempWav.delete()
+            }
+
+            val targetDurationSec = if (wavInfo != null) {
+                (wavInfo.durationMs / 1000.0 + 0.6).toInt().coerceIn(DURATION_SECONDS, MAX_DURATION_SECONDS)
+            } else {
+                DURATION_SECONDS
+            }
+            val totalFrames = VIDEO_FPS * targetDurationSec
+
             val mime = MediaFormat.MIMETYPE_VIDEO_AVC
             val colorFormat = selectSupportedColorFormat(mime)
                 ?: MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
@@ -106,9 +145,49 @@ object ReelVideoEncoder {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
 
+            // Prepare optional AAC audio encoder when real TTS narration was synthesized
+            val useAudio = wavInfo != null && narrationFile != null && narrationFile.exists()
+            var audioFormatReady: MediaFormat? = null
+            if (useAudio) {
+                runCatching {
+                    val aFmt = MediaFormat.createAudioFormat(
+                        MediaFormat.MIMETYPE_AUDIO_AAC,
+                        wavInfo!!.sampleRate,
+                        wavInfo.channels
+                    ).apply {
+                        setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                        setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BITRATE)
+                        setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+                    }
+                    audioCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
+                        configure(aFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                        start()
+                    }
+                }.onFailure {
+                    Log.w(TAG, "AAC encoder unavailable, falling back to video-only: ${it.message}")
+                    runCatching { audioCodec?.release() }
+                    audioCodec = null
+                }
+            }
+
             muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            var trackIndex = -1
+            var videoTrackIndex = -1
+            var audioTrackIndex = -1
+            var videoFormatReady: MediaFormat? = null
             var muxerStarted = false
+            val needsAudioTrack = (audioCodec != null)
+
+            fun tryStartMuxer() {
+                if (muxerStarted) return
+                if (videoFormatReady != null && (!needsAudioTrack || audioFormatReady != null)) {
+                    videoTrackIndex = muxer.addTrack(videoFormatReady!!)
+                    if (needsAudioTrack && audioFormatReady != null) {
+                        audioTrackIndex = muxer.addTrack(audioFormatReady!!)
+                    }
+                    muxer.start()
+                    muxerStarted = true
+                }
+            }
 
             val logoBitmap = runCatching {
                 BitmapFactory.decodeResource(context.resources, R.drawable.img_negm_official_logo)
@@ -124,13 +203,15 @@ object ReelVideoEncoder {
             var outputDone = false
             var frameIdx = 0
 
+            val pendingVideoSamples = mutableListOf<Pair<ByteArray, MediaCodec.BufferInfo>>()
+
             try {
                 while (!outputDone) {
                     if (!inputDone) {
                         val inIdx = codec.dequeueInputBuffer(15_000L)
                         if (inIdx >= 0) {
                             val inBuf: ByteBuffer? = codec.getInputBuffer(inIdx)
-                            if (frameIdx >= TOTAL_FRAMES) {
+                            if (frameIdx >= totalFrames) {
                                 codec.queueInputBuffer(
                                     inIdx,
                                     0,
@@ -152,7 +233,7 @@ object ReelVideoEncoder {
                                     stylePreset = stylePreset,
                                     targetPlatform = targetPlatform,
                                     frameIndex = frameIdx,
-                                    totalFrames = TOTAL_FRAMES
+                                    totalFrames = totalFrames
                                 )
                                 frameBitmap.getPixels(
                                     argbPixels,
@@ -192,20 +273,26 @@ object ReelVideoEncoder {
                     when {
                         outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                            check(!muxerStarted) { "MediaCodec output format changed twice" }
-                            trackIndex = muxer.addTrack(codec.outputFormat)
-                            muxer.start()
-                            muxerStarted = true
+                            videoFormatReady = codec.outputFormat
+                            tryStartMuxer()
                         }
                         outIdx >= 0 -> {
                             val encoded = codec.getOutputBuffer(outIdx)
                             if (encoded != null && bufferInfo.size > 0 &&
-                                (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 &&
-                                muxerStarted
+                                (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                             ) {
                                 encoded.position(bufferInfo.offset)
                                 encoded.limit(bufferInfo.offset + bufferInfo.size)
-                                muxer.writeSampleData(trackIndex, encoded, bufferInfo)
+                                if (muxerStarted) {
+                                    muxer.writeSampleData(videoTrackIndex, encoded, bufferInfo)
+                                } else {
+                                    val copy = ByteArray(bufferInfo.size)
+                                    encoded.get(copy)
+                                    val infoCopy = MediaCodec.BufferInfo().apply {
+                                        set(0, copy.size, bufferInfo.presentationTimeUs, bufferInfo.flags)
+                                    }
+                                    pendingVideoSamples.add(copy to infoCopy)
+                                }
                             }
                             codec.releaseOutputBuffer(outIdx, false)
                             if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
@@ -213,6 +300,81 @@ object ReelVideoEncoder {
                             }
                         }
                     }
+                }
+
+                // Encode and mux real TTS voiceover PCM -> AAC if available
+                if (audioCodec != null && wavInfo != null && narrationFile != null) {
+                    val aInfo = MediaCodec.BufferInfo()
+                    val raf = RandomAccessFile(narrationFile, "r")
+                    try {
+                        raf.seek(wavInfo.dataOffset.toLong())
+                        val bytesPerSample = wavInfo.channels * 2
+                        val maxChunk = 4096
+                        val readBuf = ByteArray(maxChunk)
+                        var bytesConsumed = 0L
+                        var audioInputDone = false
+                        var audioOutputDone = false
+
+                        while (!audioOutputDone) {
+                            if (!audioInputDone) {
+                                val aIn = audioCodec!!.dequeueInputBuffer(10_000L)
+                                if (aIn >= 0) {
+                                    val inBuf = audioCodec!!.getInputBuffer(aIn)
+                                    val toRead = minOf(maxChunk, inBuf?.capacity() ?: maxChunk)
+                                    val read = raf.read(readBuf, 0, toRead)
+                                    if (read <= 0) {
+                                        val ptsUs = (bytesConsumed / bytesPerSample.coerceAtLeast(1)) * 1_000_000L / wavInfo.sampleRate.coerceAtLeast(1)
+                                        audioCodec!!.queueInputBuffer(aIn, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                        audioInputDone = true
+                                    } else {
+                                        val ptsUs = (bytesConsumed / bytesPerSample.coerceAtLeast(1)) * 1_000_000L / wavInfo.sampleRate.coerceAtLeast(1)
+                                        inBuf?.clear()
+                                        inBuf?.put(readBuf, 0, read)
+                                        audioCodec!!.queueInputBuffer(aIn, 0, read, ptsUs, 0)
+                                        bytesConsumed += read
+                                    }
+                                }
+                            }
+                            val aOut = audioCodec!!.dequeueOutputBuffer(aInfo, 10_000L)
+                            when {
+                                aOut == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                    audioFormatReady = audioCodec!!.outputFormat
+                                    tryStartMuxer()
+                                    if (muxerStarted && pendingVideoSamples.isNotEmpty()) {
+                                        pendingVideoSamples.forEach { (data, info) ->
+                                            muxer.writeSampleData(videoTrackIndex, ByteBuffer.wrap(data), info)
+                                        }
+                                        pendingVideoSamples.clear()
+                                    }
+                                }
+                                aOut >= 0 -> {
+                                    val encoded = audioCodec!!.getOutputBuffer(aOut)
+                                    if (encoded != null && aInfo.size > 0 &&
+                                        (aInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 &&
+                                        muxerStarted && audioTrackIndex >= 0
+                                    ) {
+                                        encoded.position(aInfo.offset)
+                                        encoded.limit(aInfo.offset + aInfo.size)
+                                        muxer.writeSampleData(audioTrackIndex, encoded, aInfo)
+                                    }
+                                    audioCodec!!.releaseOutputBuffer(aOut, false)
+                                    if ((aInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                        audioOutputDone = true
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        raf.close()
+                    }
+                } else if (!muxerStarted && videoFormatReady != null) {
+                    videoTrackIndex = muxer.addTrack(videoFormatReady!!)
+                    muxer.start()
+                    muxerStarted = true
+                    pendingVideoSamples.forEach { (data, info) ->
+                        muxer.writeSampleData(videoTrackIndex, ByteBuffer.wrap(data), info)
+                    }
+                    pendingVideoSamples.clear()
                 }
             } finally {
                 logoBitmap?.recycle()
@@ -227,7 +389,7 @@ object ReelVideoEncoder {
                 ReelVideoResult(
                     file = outFile,
                     uri = uri,
-                    durationMs = DURATION_SECONDS * 1000L,
+                    durationMs = targetDurationSec * 1000L,
                     widthPx = encodeWidth,
                     heightPx = encodeHeight
                 )
@@ -238,9 +400,12 @@ object ReelVideoEncoder {
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
+            runCatching { audioCodec?.stop() }
+            runCatching { audioCodec?.release() }
             runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
             runCatching { sourceBitmap?.recycle() }
+            runCatching { narrationFile?.delete() }
         }
     }
 
@@ -722,14 +887,14 @@ object ReelVideoEncoder {
             rightPaint
         )
 
-        // 7. Bottom Animated Broadcast Ticker Band
+        // 7. Clean Institutional Broadcast Footer + Live Audio Waveform Indicator (no ugly sliding ticker)
         val tickerTop = heightPx - tickerBarH
-        canvas.drawRect(0f, tickerTop, widthPx.toFloat(), heightPx.toFloat(), Paint().apply { color = Color.rgb(14, 18, 26) })
-        canvas.drawRect(0f, tickerTop, widthPx.toFloat(), tickerTop + (2.5f * s), Paint().apply { color = crimson })
+        canvas.drawRect(0f, tickerTop, widthPx.toFloat(), heightPx.toFloat(), Paint().apply { color = Color.rgb(8, 12, 22) })
+        canvas.drawRect(0f, tickerTop, widthPx.toFloat(), tickerTop + (3f * s), Paint().apply { color = crimson })
 
         val timeClock = SimpleDateFormat("HH:mm", Locale.ENGLISH).format(Date())
-        val clockW = 128f * s
-        canvas.drawRect(0f, tickerTop + (2.5f * s), clockW, heightPx.toFloat(), Paint().apply { color = crimson })
+        val clockW = 132f * s
+        canvas.drawRect(0f, tickerTop + (3f * s), clockW, heightPx.toFloat(), Paint().apply { color = crimson })
         val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 23f * s
@@ -738,25 +903,146 @@ object ReelVideoEncoder {
         val cw = clockPaint.measureText(timeClock)
         canvas.drawText(timeClock, (clockW - cw) / 2f, tickerTop + tickerBarH * 0.68f, clockPaint)
 
-        // Animated scrolling newsroom wire credit
-        val tickerStr = if (language == AppLanguage.EN) {
-            "NEGM NEWS LIVE WIRE  •  $headline  •  negmnews.web.app  •  @N3gmNews"
-        } else {
-            "نشرة نجم نيوز المباشرة  •  $headline  •  negmnews.web.app  •  @N3gmNews"
+        // Subtle live voice equalizer bars next to clock badge
+        val eqStartX = clockW + 22f * s
+        val eqCenterY = tickerTop + tickerBarH * 0.54f
+        val phase = frameIndex.toFloat() * 0.45f
+        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cyanGlow }
+        for (b in 0 until 7) {
+            val hFactor = (0.35f + 0.65f * abs(sin(phase + b * 0.72f)))
+            val bh = (10f + 22f * hFactor) * s
+            val bx = eqStartX + (b * 10f * s)
+            canvas.drawRoundRect(
+                RectF(bx, eqCenterY - bh / 2f, bx + 5.5f * s, eqCenterY + bh / 2f),
+                3f * s, 3f * s,
+                barPaint
+            )
         }
-        val tickerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+
+        // Crisp static broadcast brand credit (clean & readable on every frame)
+        val creditStr = if (language == AppLanguage.EN) {
+            "NEGM NEWS REPORT  •  negmnews.web.app"
+        } else {
+            "تقرير نجم نيوز الموثّق  •  negmnews.web.app"
+        }
+        val creditPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(235, 240, 248)
             textSize = 21f * s
             typeface = boldTypeface
+            textAlign = Paint.Align.RIGHT
         }
-        canvas.save()
-        canvas.clipRect(clockW + 8f * s, tickerTop, widthPx.toFloat(), heightPx.toFloat())
-        val offsetX = widthPx - ((frameIndex.toFloat() / totalFrames.coerceAtLeast(1)) * widthPx * 1.15f)
-        canvas.drawText(tickerStr, offsetX, tickerTop + tickerBarH * 0.67f, tickerPaint)
-        canvas.restore()
+        canvas.drawText(creditStr, widthPx - pad, tickerTop + tickerBarH * 0.67f, creditPaint)
+
+        // Clean Broadcast Play Emblem in upper-mid open frame
+        val emblemR = (if (isVertical) 44f else 36f) * s
+        val emblemCx = widthPx / 2f
+        val emblemCy = (chyronRect.top - emblemR * 1.4f).coerceAtLeast(bugTop + bugSize + emblemR + 24f * s)
+        if (chyronRect.top > bugTop + bugSize + emblemR * 2.2f) {
+            canvas.drawCircle(emblemCx, emblemCy, emblemR + 8f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(65, 255, 23, 68) })
+            canvas.drawCircle(emblemCx, emblemCy, emblemR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(185, 14, 18, 28) })
+            canvas.drawCircle(emblemCx, emblemCy, emblemR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f * s
+                color = if (article.breaking) crimson else cyanGlow
+            })
+            val pTri = Path().apply {
+                moveTo(emblemCx - emblemR * 0.22f, emblemCy - emblemR * 0.34f)
+                lineTo(emblemCx - emblemR * 0.22f, emblemCy + emblemR * 0.34f)
+                lineTo(emblemCx + emblemR * 0.38f, emblemCy)
+                close()
+            }
+            canvas.drawPath(pTri, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        }
 
         return bitmap
     }
+
+    private data class WavAudioInfo(
+        val sampleRate: Int,
+        val channels: Int,
+        val dataOffset: Int,
+        val dataSize: Int,
+        val durationMs: Long
+    )
+
+    /** Synthesizes Arabic/English news voiceover narration to a PCM WAV file using device TextToSpeech. */
+    private suspend fun synthesizeNarrationWav(
+        context: Context,
+        text: String,
+        language: AppLanguage,
+        outFile: File
+    ): WavAudioInfo? {
+        if (text.isBlank()) return null
+        val ok = withTimeoutOrNull(12_000L) {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                val done = AtomicBoolean(false)
+                var tts: TextToSpeech? = null
+                fun finish(result: Boolean) {
+                    if (done.compareAndSet(false, true)) {
+                        runCatching { tts?.stop() }
+                        runCatching { tts?.shutdown() }
+                        if (cont.isActive) cont.resume(result)
+                    }
+                }
+                cont.invokeOnCancellation { finish(false) }
+                runCatching {
+                    tts = TextToSpeech(context.applicationContext) { status ->
+                        if (status != TextToSpeech.SUCCESS) {
+                            finish(false)
+                            return@TextToSpeech
+                        }
+                        val targetLocale = if (language == AppLanguage.EN) Locale.US else Locale("ar", "EG")
+                        val langRes = tts?.setLanguage(targetLocale)
+                        if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            if (language != AppLanguage.EN) tts?.setLanguage(Locale("ar"))
+                        }
+                        tts?.setSpeechRate(1.02f)
+                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) = Unit
+                            override fun onDone(utteranceId: String?) = finish(outFile.exists() && outFile.length() > 2048L)
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) = finish(false)
+                            override fun onError(utteranceId: String?, errorCode: Int) = finish(false)
+                        })
+                        val params = Bundle()
+                        val res = tts?.synthesizeToFile(text, params, outFile, "negm_reel_tts")
+                        if (res != TextToSpeech.SUCCESS) finish(false)
+                    }
+                }.onFailure { finish(false) }
+            }
+        } ?: false
+        if (!ok || !outFile.exists() || outFile.length() <= 44L) return null
+        return parseWavHeader(outFile)
+    }
+
+    private fun parseWavHeader(file: File): WavAudioInfo? = runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            val header = ByteArray(44)
+            if (raf.read(header) < 44) return null
+            val bb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            val riff = String(header, 0, 4)
+            val wave = String(header, 8, 4)
+            if (riff != "RIFF" || wave != "WAVE") return null
+            val channels = bb.getShort(22).toInt().coerceAtLeast(1)
+            val sampleRate = bb.getInt(24).coerceAtLeast(8000)
+            val bitsPerSample = bb.getShort(34).toInt().coerceAtLeast(8)
+            var pos = 12
+            while (pos + 8 <= file.length()) {
+                raf.seek(pos.toLong())
+                val chunkHdr = ByteArray(8)
+                if (raf.read(chunkHdr) < 8) break
+                val id = String(chunkHdr, 0, 4)
+                val size = ByteBuffer.wrap(chunkHdr, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                if (id == "data" && size > 0) {
+                    val bytesPerSec = sampleRate * channels * (bitsPerSample / 8)
+                    val durationMs = (size.toLong() * 1000L) / bytesPerSec.coerceAtLeast(1)
+                    return WavAudioInfo(sampleRate, channels, pos + 8, size, durationMs)
+                }
+                pos += 8 + size.coerceAtLeast(0)
+            }
+            null
+        }
+    }.getOrNull()
 
     private fun selectSupportedColorFormat(mimeType: String): Int? {
         val list = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos }.getOrNull()

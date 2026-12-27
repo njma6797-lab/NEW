@@ -6351,65 +6351,209 @@ function renderFbAutoUI(cfg) {
   }
 }
 
+let isFbAutoPublishRunning = false;
+
+function extractLiveFbPostFingerprint(msg) {
+  const firstLine = String(msg || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l.length > 8) || "";
+  const cleaned = firstLine.includes("|") ? firstLine.slice(firstLine.indexOf("|") + 1).trim() : firstLine;
+  return normalizeFbTitleKey(cleaned);
+}
+
+async function fetchLiveFbPageFingerprints(cfg, limit = 30) {
+  const out = new Set();
+  if (!cfg.pageId || !cfg.token) return out;
+  try {
+    const url = `${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/posts?fields=id,message&limit=${limit}&access_token=${encodeURIComponent(cfg.token)}`;
+    const resp = await fetch(url);
+    if (!resp.ok) return out;
+    const data = await resp.json().catch(() => ({}));
+    for (const p of data.data || []) {
+      const msg = String(p.message || "");
+      const fp = extractLiveFbPostFingerprint(msg);
+      if (fp.length >= 12) out.add(fp);
+      const m = msg.match(/[?&]news=([a-zA-Z0-9_-]+)/);
+      if (m && m[1]) out.add(`id:${m[1]}`);
+    }
+  } catch (_) {}
+  return out;
+}
+
+async function buildBrandedVideoBannerBlob(video, editionNumber, pageName = "NEGM NEWS") {
+  const canvas = document.createElement("canvas");
+  const w = 1280;
+  const h = 720;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#050811";
+  ctx.fillRect(0, 0, w, h);
+
+  const cover = (await loadImageViaCorsProxyForCanvas(video.thumb)) || (await loadImageSafe("./assets/studio.jpg"));
+  if (cover) {
+    const cr = cover.width / cover.height;
+    const dr = w / h;
+    let sx = 0, sy = 0, sw = cover.width, sh = cover.height;
+    if (cr > dr) {
+      sw = cover.height * dr;
+      sx = (cover.width - sw) / 2;
+    } else {
+      sh = cover.width / dr;
+      sy = (cover.height - sh) / 2;
+    }
+    ctx.drawImage(cover, sx, sy, sw, sh, 0, 0, w, h);
+  }
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(5,8,17,0.78)");
+  grad.addColorStop(0.35, "rgba(5,8,17,0.28)");
+  grad.addColorStop(0.72, "rgba(5,8,17,0.86)");
+  grad.addColorStop(1, "rgba(5,8,17,0.98)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Outer neon frame
+  const fg = ctx.createLinearGradient(0, 0, w, h);
+  fg.addColorStop(0, "#FF1744");
+  fg.addColorStop(1, "#00E5FF");
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, w - 8, h - 8);
+
+  // Top-right logo
+  const logo = await loadImageSafe("./assets/logo.png");
+  const logoSize = 76;
+  const logoX = w - 44 - logoSize;
+  const logoY = 32;
+  ctx.fillStyle = "rgba(8,14,28,0.92)";
+  ctx.beginPath();
+  ctx.roundRect(logoX, logoY, logoSize, logoSize, 16);
+  ctx.fill();
+  if (logo) ctx.drawImage(logo, logoX + 6, logoY + 6, logoSize - 12, logoSize - 12);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "800 30px Alexandria, Cairo, sans-serif";
+  ctx.fillText(pageName || "NEGM NEWS", logoX - 14, logoY + 34);
+  ctx.fillStyle = "#00E5FF";
+  ctx.font = "700 19px IBM Plex Sans Arabic, Cairo, sans-serif";
+  ctx.fillText("تغطية فيديو حصرية • نجم نيوز", logoX - 14, logoY + 62);
+
+  // Top-left VIDEO badge
+  ctx.textAlign = "left";
+  const badgeText = video.isLive ? "بث مباشر • LIVE" : "تقرير فيديو • VIDEO";
+  ctx.font = "800 24px Alexandria, Cairo, sans-serif";
+  const bw = ctx.measureText(badgeText).width + 64;
+  ctx.fillStyle = "#FF1744";
+  ctx.beginPath();
+  ctx.roundRect(42, 40, bw, 54, 27);
+  ctx.fill();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  ctx.arc(66, 67, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillText(badgeText, 84, 76);
+
+  // Prominent glowing center Play icon
+  const cx = w / 2;
+  const cy = h * 0.42;
+  ctx.fillStyle = "rgba(255,23,68,0.35)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 94, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,23,68,0.94)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 74, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  ctx.moveTo(cx - 18, cy - 30);
+  ctx.lineTo(cx - 18, cy + 30);
+  ctx.lineTo(cx + 32, cy);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bottom bar
+  const footerTop = h - 72;
+  ctx.fillStyle = "#040812";
+  ctx.fillRect(0, footerTop, w, 72);
+  ctx.fillStyle = "#FF1744";
+  ctx.fillRect(0, footerTop - 4, w, 4);
+
+  const numStr = String(Math.max(1, editionNumber || 1)).padStart(3, "0");
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "700 22px IBM Plex Sans Arabic, Cairo, sans-serif";
+  ctx.fillText(`المصدر: ${video.channelName || "YouTube"} • ${VERIFIED_JOURNALIST} ✓`, w - 44, footerTop + 44);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#00E5FF";
+  ctx.font = "700 21px Inter, sans-serif";
+  ctx.fillText(`نشرة فيديو #${numStr} • negmnews.web.app`, 44, footerTop + 44);
+
+  // Headline
+  ctx.direction = "rtl";
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#FFFFFF";
+  const headText = String(video.title || "تقرير فيديو عاجل من نجم نيوز").trim();
+  ctx.font = `800 ${headText.length > 72 ? 38 : 46}px Alexandria, Cairo, sans-serif`;
+  const words = headText.split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > w - 120 && line) {
+      lines.push(line);
+      line = word;
+      if (lines.length === 2) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line && lines.length < 2) lines.push(line);
+  const startY = footerTop - 28 - (lines.length - 1) * 58;
+  ctx.fillStyle = "#FF1744";
+  ctx.fillRect(w - 44, startY - 40, 10, lines.length * 58);
+  ctx.fillStyle = "#FFFFFF";
+  lines.forEach((ln, i) => ctx.fillText(ln, w - 58, startY + i * 58));
+
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.92);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
 async function publishSingleArticleToFb(rawArt, editionNumber, cfg) {
   const art = await fetchFullArticleBodyForFb(rawArt);
   const caption = buildNumberedFbPost(art, editionNumber, cfg.pageName);
   const pageId = encodeURIComponent(cfg.pageId);
 
-  // 1) PRIMARY: Upload branded 1080x1080 NEGM NEWS broadcast banner JPEG directly
-  try {
-    const bannerBlob = await buildBrandedFbBannerBlob(art, editionNumber);
-    if (bannerBlob && bannerBlob.size > 1000) {
-      const fd = new FormData();
-      fd.append("source", bannerBlob, `negm_news_banner_${editionNumber}.jpg`);
-      fd.append("caption", caption);
-      fd.append("published", "true");
-      fd.append("access_token", cfg.token);
-      const bResp = await fetch(`${FB_GRAPH_BASE}/${pageId}/photos`, {
-        method: "POST",
-        body: fd
-      });
-      const bData = await bResp.json().catch(() => ({}));
-      if (bResp.ok && (bData.post_id || bData.id)) {
-        return { id: bData.post_id || bData.id, mode: "banner" };
-      }
-    }
-  } catch (_) {}
-
-  // 2) Fallback: Real article photo URL + full story caption
-  if (isUsableNewsPhotoUrl(art.imageUrl)) {
-    try {
-      const photoBody = new URLSearchParams({
-        url: art.imageUrl.trim(),
-        caption,
-        published: "true",
-        access_token: cfg.token
-      });
-      const pResp = await fetch(`${FB_GRAPH_BASE}/${pageId}/photos`, {
-        method: "POST",
-        body: photoBody
-      });
-      const pData = await pResp.json().catch(() => ({}));
-      if (pResp.ok && (pData.post_id || pData.id)) {
-        return { id: pData.post_id || pData.id, mode: "photo" };
-      }
-    } catch (_) {}
+  // STRICT branded 1080x1080 NEGM NEWS broadcast banner upload (never post raw third-party BBC photos or blank text posts)
+  const bannerBlob = await buildBrandedFbBannerBlob(art, editionNumber);
+  if (!bannerBlob || bannerBlob.size < 1000) {
+    throw new Error("تعذر توليد بنر نجم نيوز للخبر — تم إيقاف النشر لمنع نشر صورة بدون بنر.");
   }
-
-  // 3) Final fallback: Full text story on /{pageId}/feed (no generic homepage link card)
-  const feedBody = new URLSearchParams({
-    message: caption,
-    access_token: cfg.token
-  });
-  const fResp = await fetch(`${FB_GRAPH_BASE}/${pageId}/feed`, {
+  const fd = new FormData();
+  fd.append("source", bannerBlob, `negm_news_banner_${editionNumber}.jpg`);
+  fd.append("caption", caption);
+  fd.append("published", "true");
+  fd.append("access_token", cfg.token);
+  const bResp = await fetch(`${FB_GRAPH_BASE}/${pageId}/photos`, {
     method: "POST",
-    body: feedBody
+    body: fd
   });
-  const fData = await fResp.json().catch(() => ({}));
-  if (!fResp.ok) {
-    throw new Error(fData?.error?.message || `HTTP ${fResp.status}`);
+  const bData = await bResp.json().catch(() => ({}));
+  if (bResp.ok && (bData.post_id || bData.id)) {
+    return { id: bData.post_id || bData.id, mode: "banner" };
   }
-  return { id: fData.id || "published", mode: "feed" };
+  throw new Error(bData?.error?.message || `HTTP ${bResp.status}`);
 }
 
 async function publishLatestYouTubeVideoToFb() {
@@ -6423,26 +6567,43 @@ async function publishLatestYouTubeVideoToFb() {
     showToast("جاري تحميل فيديوهات اليوتيوب — حاول بعد لحظات.");
     return;
   }
-  const video = videos.find((v) => !cfg.publishedIds.includes(`yt_${v.videoId}`)) || videos[0];
+  const liveFps = await fetchLiveFbPageFingerprints(cfg, 30);
+  const video = videos.find((v) => !cfg.publishedIds.includes(`yt_${v.videoId}`) && !liveFps.has(normalizeFbTitleKey(v.title))) || videos[0];
   const ytUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
-  const art = {
-    id: `yt_${video.videoId}`,
-    title: video.title,
-    summary: video.description || `تغطية فيديو حصرية من ${video.channelName} عبر نجم نيوز.`,
-    content: `${video.description || ""}\n\n📺 شاهد الفيديو مباشرة على يوتيوب:\n${ytUrl}`,
-    categoryId: "breaking",
-    categoryName: "فيديو ولايف",
-    imageUrl: video.thumb,
-    sourceName: video.channelName,
-    sourceUrl: ytUrl,
-    breaking: true
-  };
+  const numStr = String(Math.max(1, cfg.edition || 1)).padStart(3, "0");
+  const caption = [
+    `${video.isLive ? "🔴 بث مباشر الآن" : "▶️ تقرير فيديو حصري"} | ${video.title}`,
+    "",
+    video.description ? String(video.description).slice(0, 1200) : `تغطية فيديو حصرية من ${video.channelName} عبر نجم نيوز.`,
+    "",
+    `📺 شاهد الفيديو الكامل الآن: ${ytUrl}`,
+    "━━━━━━━━━━━━━━━━━━",
+    `🎬 ${cfg.pageName || "NEGM NEWS"} • نشرة فيديو #${numStr} • القناة: ${video.channelName}`,
+    `✍️ متابعة: ${VERIFIED_JOURNALIST} ✓`,
+    "#نجم_نيوز #NEGM_NEWS #فيديو #عاجل #بث_مباشر"
+  ].join("\n");
+
   try {
-    const res = await publishSingleArticleToFb(art, cfg.edition, cfg);
-    cfg.publishedIds.push(art.id);
+    const vBlob = await buildBrandedVideoBannerBlob(video, cfg.edition, cfg.pageName);
+    if (!vBlob || vBlob.size < 1000) throw new Error("تعذر تجهيز بنر الفيديو.");
+    const fd = new FormData();
+    fd.append("source", vBlob, `negm_video_banner_${cfg.edition}.jpg`);
+    fd.append("caption", caption);
+    fd.append("published", "true");
+    fd.append("access_token", cfg.token);
+    const resp = await fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/photos`, {
+      method: "POST",
+      body: fd
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+    cfg.publishedIds.push(`yt_${video.videoId}`);
+    const tKey = normalizeFbTitleKey(video.title);
+    if (tKey) cfg.publishedTitles.push(tKey);
     if (cfg.publishedIds.length > 250) cfg.publishedIds = cfg.publishedIds.slice(-250);
+    if (cfg.publishedTitles.length > 250) cfg.publishedTitles = cfg.publishedTitles.slice(-250);
     cfg.edition += 1;
-    cfg.lastStatus = `✓ تم نشر فيديو يوتيوب «${video.title.slice(0, 42)}…» (${res.mode === "banner" ? "بنر نجم نيوز" : res.mode})`;
+    cfg.lastStatus = `▶️ تم نشر فيديو «${video.title.slice(0, 40)}…» بأيقونة تشغيل عالية الدقة`;
     saveFbAutoCfg(cfg);
     renderFbAutoUI(cfg);
     showToast(cfg.lastStatus);
@@ -6454,7 +6615,73 @@ async function publishLatestYouTubeVideoToFb() {
   }
 }
 
+async function cleanupDuplicateFbPosts() {
+  const cfg = loadFbAutoCfg();
+  if (!cfg.pageId || !cfg.token) {
+    showToast("أدخل Page ID و Access Token أولاً لتنظيف الصفحة.");
+    return;
+  }
+  cfg.lastStatus = "🧹 جاري فحص آخر 40 منشور على الصفحة وإزالة المكرر والمنشورات بدون بنر...";
+  renderFbAutoUI(cfg);
+  try {
+    const url = `${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/posts?fields=id,message,full_picture,created_time&limit=40&access_token=${encodeURIComponent(cfg.token)}`;
+    const resp = await fetch(url);
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
+    const posts = data.data || [];
+    const groups = new Map();
+    const orphans = [];
+    for (const p of posts) {
+      const msg = String(p.message || "");
+      const hasPic = Boolean(p.full_picture);
+      const fp = extractLiveFbPostFingerprint(msg);
+      if (fp.length >= 12) {
+        if (!groups.has(fp)) groups.set(fp, []);
+        groups.get(fp).push({ id: p.id, msg, hasPic });
+      } else if (!hasPic && (!msg.trim() || msg.includes("تغطية خاصة #") || msg.includes("ملف الاقتصاد | نشرة #"))) {
+        orphans.push(p.id);
+      }
+    }
+    const toDelete = [...orphans];
+    let kept = 0;
+    for (const [, grp] of groups.entries()) {
+      grp.sort((a, b) => (b.hasPic ? 1 : 0) - (a.hasPic ? 1 : 0));
+      const winner = grp[0];
+      if (!winner.hasPic && (winner.msg.includes("نشرة #00") || winner.msg.includes("ملف الاقتصاد |"))) {
+        toDelete.push(winner.id);
+      } else {
+        kept++;
+      }
+      for (let i = 1; i < grp.length; i++) toDelete.push(grp[i].id);
+    }
+    let deleted = 0;
+    let failed = 0;
+    for (const postId of [...new Set(toDelete)]) {
+      try {
+        const dResp = await fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(postId)}?access_token=${encodeURIComponent(cfg.token)}`, { method: "DELETE" });
+        if (dResp.ok) deleted++;
+        else failed++;
+      } catch (_) {
+        failed++;
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    cfg.lastStatus = toDelete.length
+      ? `🧹 تم تنظيف الصفحة: حذف ${deleted} منشور مكرر/بدون بنر من أصل ${posts.length} • تم الاحتفاظ بـ ${kept}` + (failed ? ` • تعذر حذف ${failed}` : "")
+      : `✓ الصفحة نظيفة تماماً (${posts.length} منشور مفحوص بدون أي تكرار).`;
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    showToast(cfg.lastStatus);
+  } catch (err) {
+    cfg.lastStatus = `تعذر تنظيف الصفحة: ${err.message}`;
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    showToast(cfg.lastStatus);
+  }
+}
+
 async function runFbAutoPublishOnce(manual = false) {
+  if (isFbAutoPublishRunning) return;
   const cfg = loadFbAutoCfg();
   if (!cfg.enabled && !manual) return;
   if (!cfg.pageId || !cfg.token) {
@@ -6463,50 +6690,66 @@ async function runFbAutoPublishOnce(manual = false) {
     renderFbAutoUI(cfg);
     return;
   }
-  const all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
-  const batch = pickDistinctArticlesForFb(all, cfg, FB_AUTO_BATCH_SIZE);
-  if (!batch.length) {
-    cfg.lastStatus = "لا توجد أخبار جديدة غير منشورة حالياً (كل الأخبار المتاحة نُشرت بالفعل دون تكرار).";
+  isFbAutoPublishRunning = true;
+  try {
+    // Live dedup against Facebook Page's latest 30 posts so Web & Android never duplicate stories
+    const liveFps = await fetchLiveFbPageFingerprints(cfg, 30);
+    const mergedCfg = {
+      ...cfg,
+      publishedIds: [...cfg.publishedIds],
+      publishedTitles: [...cfg.publishedTitles]
+    };
+    liveFps.forEach((fp) => {
+      if (fp.startsWith("id:")) mergedCfg.publishedIds.push(fp.slice(3));
+      else mergedCfg.publishedTitles.push(fp);
+    });
+
+    const all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
+    const batch = pickDistinctArticlesForFb(all, mergedCfg, FB_AUTO_BATCH_SIZE);
+    if (!batch.length) {
+      cfg.lastStatus = "لا توجد أخبار جديدة غير منشورة حالياً (تم التحقق مباشرة من صفحة فيسبوك ومنع التكرار).";
+      cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
+      saveFbAutoCfg(cfg);
+      renderFbAutoUI(cfg);
+      return;
+    }
+
+    const publishedResults = [];
+    const errors = [];
+    for (let i = 0; i < batch.length; i++) {
+      const art = batch[i];
+      const currentEdition = cfg.edition;
+      try {
+        await publishSingleArticleToFb(art, currentEdition, cfg);
+        const numStr = String(currentEdition).padStart(3, "0");
+        cfg.publishedIds.push(art.id);
+        const tKey = normalizeFbTitleKey(art.title);
+        if (tKey) cfg.publishedTitles.push(tKey);
+        if (cfg.publishedIds.length > 250) cfg.publishedIds = cfg.publishedIds.slice(-250);
+        if (cfg.publishedTitles.length > 250) cfg.publishedTitles = cfg.publishedTitles.slice(-250);
+        cfg.edition += 1;
+        publishedResults.push(`#${numStr} (بنر نجم نيوز+خبر كامل)`);
+        saveFbAutoCfg(cfg);
+        if (i < batch.length - 1) {
+          await new Promise((r) => setTimeout(r, 1600));
+        }
+      } catch (err) {
+        errors.push(err.message);
+      }
+    }
+
     cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
+    if (publishedResults.length) {
+      cfg.lastStatus = `✓ تم نشر ${publishedResults.length} خبر ببنر رسمي بدون تكرار: ${publishedResults.join(" • ")}` + (errors.length ? ` | تعذر: ${errors[0]}` : "");
+    } else {
+      cfg.lastStatus = `تعذر النشر عبر Meta: ${errors[0] || "خطأ غير معروف"}`;
+    }
     saveFbAutoCfg(cfg);
     renderFbAutoUI(cfg);
-    return;
+    if (manual) showToast(cfg.lastStatus);
+  } finally {
+    isFbAutoPublishRunning = false;
   }
-
-  const publishedResults = [];
-  const errors = [];
-  for (let i = 0; i < batch.length; i++) {
-    const art = batch[i];
-    const currentEdition = cfg.edition;
-    try {
-      const res = await publishSingleArticleToFb(art, currentEdition, cfg);
-      const numStr = String(currentEdition).padStart(3, "0");
-      cfg.publishedIds.push(art.id);
-      const tKey = normalizeFbTitleKey(art.title);
-      if (tKey) cfg.publishedTitles.push(tKey);
-      if (cfg.publishedIds.length > 250) cfg.publishedIds = cfg.publishedIds.slice(-250);
-      if (cfg.publishedTitles.length > 250) cfg.publishedTitles = cfg.publishedTitles.slice(-250);
-      cfg.edition += 1;
-      const modeLbl = res.mode === "banner" ? "بنر نجم نيوز+خبر كامل" : (res.mode === "photo" ? "صورة+خبر كامل" : "خبر كامل");
-      publishedResults.push(`#${numStr} (${modeLbl})`);
-      saveFbAutoCfg(cfg);
-      if (i < batch.length - 1) {
-        await new Promise((r) => setTimeout(r, 1400));
-      }
-    } catch (err) {
-      errors.push(err.message);
-    }
-  }
-
-  cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
-  if (publishedResults.length) {
-    cfg.lastStatus = `✓ تم نشر ${publishedResults.length} خبر منفصل: ${publishedResults.join(" • ")}` + (errors.length ? ` | تعذر: ${errors[0]}` : "");
-  } else {
-    cfg.lastStatus = `تعذر النشر عبر Meta: ${errors[0] || "خطأ غير معروف"}`;
-  }
-  saveFbAutoCfg(cfg);
-  renderFbAutoUI(cfg);
-  if (manual) showToast(cfg.lastStatus);
 }
 
 function scheduleFbAutoTimer() {
@@ -6756,6 +6999,7 @@ function initOwnerFbAutoPublisher() {
 
   $("fbAutoPublishNowBtn")?.addEventListener("click", () => runFbAutoPublishOnce(true));
   $("fbAutoPublishVideoBtn")?.addEventListener("click", () => publishLatestYouTubeVideoToFb());
+  $("fbAutoCleanupBtn")?.addEventListener("click", () => cleanupDuplicateFbPosts());
 
   $("fbAutoPreviewBtn")?.addEventListener("click", async () => {
     const box = $("fbAutoPreviewBox");

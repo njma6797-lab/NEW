@@ -299,6 +299,201 @@ object FacebookBannerGenerator {
         }.getOrNull()
     }
 
+    /**
+     * Generates a crisp 1280x720 HD Video Poster Banner for YouTube / real news videos
+     * featuring a prominent glowing Play icon, LIVE/VIDEO badge, NEGM NEWS logo, and bold RTL headline.
+     */
+    fun generateVideoBannerJpeg(
+        context: Context,
+        title: String,
+        channelName: String,
+        thumbUrl: String,
+        pageName: String = "NEGM NEWS",
+        editionNumber: Int = 1,
+        isLive: Boolean = false
+    ): ByteArray? {
+        return runCatching {
+            val w = 1280
+            val h = 720
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val accent = Color.parseColor("#FF1744")
+            val cyan = Color.parseColor("#00E5FF")
+
+            canvas.drawColor(Color.parseColor("#050811"))
+            val remote = if (FacebookGraphPublisher.isUsableNewsPhotoUrl(thumbUrl)) downloadBitmap(thumbUrl.trim()) else null
+            val cover = remote ?: decodeSampledResource(context, R.drawable.img_about_studio, w, h)
+            if (cover != null) {
+                drawCenterCrop(canvas, cover, RectF(0f, 0f, w.toFloat(), h.toFloat()))
+                if (cover != remote) cover.recycle()
+            }
+            remote?.recycle()
+
+            // Editorial vignette scrim
+            canvas.drawRect(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                Paint().apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, h.toFloat(),
+                        intArrayOf(
+                            Color.argb(190, 5, 8, 17),
+                            Color.argb(70, 5, 8, 17),
+                            Color.argb(215, 5, 8, 17),
+                            Color.argb(252, 5, 8, 17)
+                        ),
+                        floatArrayOf(0f, 0.35f, 0.72f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+
+            // Outer neon broadcast frame
+            canvas.drawRect(
+                4f, 4f, w - 4f, h - 4f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 8f
+                    shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), accent, cyan, Shader.TileMode.CLAMP)
+                }
+            )
+
+            // Top-right logo + masthead
+            val logoSize = 76
+            val logoLeft = w - 44f - logoSize
+            val logoTop = 32f
+            canvas.drawRoundRect(
+                RectF(logoLeft, logoTop, logoLeft + logoSize, logoTop + logoSize),
+                16f, 16f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 8, 14, 28) }
+            )
+            val logoBmp = decodeSampledResource(context, R.drawable.img_negm_official_logo, logoSize, logoSize)
+            if (logoBmp != null) {
+                canvas.drawBitmap(
+                    logoBmp, null,
+                    RectF(logoLeft + 6f, logoTop + 6f, logoLeft + logoSize - 6f, logoTop + logoSize - 6f),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                )
+                logoBmp.recycle()
+            }
+            canvas.drawText(
+                pageName.ifBlank { "NEGM NEWS" },
+                logoLeft - 14f, logoTop + 34f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 30f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    textAlign = Paint.Align.RIGHT
+                }
+            )
+            canvas.drawText(
+                "تغطية فيديو حصرية • نجم نيوز",
+                logoLeft - 14f, logoTop + 62f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = cyan
+                    textSize = 20f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    textAlign = Paint.Align.RIGHT
+                }
+            )
+
+            // Top-left VIDEO / LIVE badge
+            val badgeLabel = if (isLive) "بث مباشر • LIVE" else "تقرير فيديو • VIDEO"
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 25f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val bw = badgePaint.measureText(badgeLabel) + 64f
+            val bRect = RectF(42f, 40f, 42f + bw, 94f)
+            canvas.drawRoundRect(bRect, 27f, 27f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
+            canvas.drawCircle(bRect.left + 24f, bRect.centerY(), 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            canvas.drawText(badgeLabel, bRect.left + 42f, bRect.centerY() + 9f, badgePaint)
+
+            // Prominent glowing center Play button icon
+            val cx = w / 2f
+            val cy = h * 0.42f
+            val outerR = 76f
+            canvas.drawCircle(
+                cx, cy, outerR + 18f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 255, 23, 68) }
+            )
+            canvas.drawCircle(
+                cx, cy, outerR,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 255, 23, 68) }
+            )
+            canvas.drawCircle(
+                cx, cy, outerR,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 4.5f
+                    color = Color.WHITE
+                }
+            )
+            val tri = android.graphics.Path().apply {
+                moveTo(cx - 18f, cy - 30f)
+                lineTo(cx - 18f, cy + 30f)
+                lineTo(cx + 32f, cy)
+                close()
+            }
+            canvas.drawPath(tri, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+
+            // Footer bar
+            val footerTop = h - 72f
+            canvas.drawRect(0f, footerTop, w.toFloat(), h.toFloat(), Paint().apply { color = Color.parseColor("#040812") })
+            canvas.drawRect(0f, footerTop - 4f, w.toFloat(), footerTop, Paint().apply { color = accent })
+            val numStr = editionNumber.coerceAtLeast(1).toString().padStart(3, '0')
+            val sdf = SimpleDateFormat("yyyy-MM-dd • HH:mm", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("Africa/Cairo")
+            }
+            canvas.drawText(
+                "المصدر: ${channelName.ifBlank { "YouTube Live" }} • $VERIFIED_JOURNALIST_NAME ✓",
+                w - 44f, footerTop + 44f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 22f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    textAlign = Paint.Align.RIGHT
+                }
+            )
+            canvas.drawText(
+                "نشرة فيديو #$numStr • negmnews.web.app • ${sdf.format(Date())}",
+                44f, footerTop + 44f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = cyan
+                    textSize = 21f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    textAlign = Paint.Align.LEFT
+                }
+            )
+
+            // Bold headline above footer
+            val headText = title.trim().ifBlank { "تقرير فيديو عاجل من نجم نيوز" }
+            val headPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = if (headText.length > 78) 40f else 48f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setShadowLayer(10f, 0f, 3f, Color.BLACK)
+            }
+            val headLayout = buildRtlLayout(headText, headPaint, w - 104, maxLines = 2)
+            val blockBottom = footerTop - 26f
+            val blockTop = (blockBottom - headLayout.height).coerceAtLeast(h * 0.56f)
+            canvas.drawRoundRect(
+                RectF(w - 44f, blockTop, w - 34f, blockBottom),
+                5f, 5f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+            )
+            canvas.save()
+            canvas.translate(46f, blockTop)
+            headLayout.draw(canvas)
+            canvas.restore()
+
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            bitmap.recycle()
+            out.toByteArray()
+        }.getOrNull()
+    }
+
     private fun buildRtlLayout(
         text: String,
         paint: TextPaint,

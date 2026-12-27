@@ -18,7 +18,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
@@ -78,6 +80,8 @@ fun FacebookAutoPublishControlCard(
     isFetchingPages: Boolean = false,
     isLoadingInsights: Boolean = false,
     isSyncingMetadata: Boolean = false,
+    isCleaningPosts: Boolean = false,
+    isPublishingVideo: Boolean = false,
     onToggleEnabled: (Boolean) -> Unit,
     onSaveTarget: (pageId: String, pageName: String, pageToken: String) -> Unit,
     onSelectIntervalMinutes: (Int) -> Unit,
@@ -86,7 +90,9 @@ fun FacebookAutoPublishControlCard(
     onPublishNextNow: () -> Unit,
     onResetQueue: () -> Unit,
     onFetchInsights: (pageId: String, pageToken: String) -> Unit = { _, _ -> },
-    onSyncWebsiteMetadata: (pageId: String, pageToken: String) -> Unit = { _, _ -> }
+    onSyncWebsiteMetadata: (pageId: String, pageToken: String) -> Unit = { _, _ -> },
+    onCleanupDuplicatePosts: (pageId: String, pageToken: String) -> Unit = { _, _ -> },
+    onPublishLatestVideo: () -> Unit = {}
 ) {
     var pageIdInput by remember(preferences.fbAutoPublishPageId) {
         mutableStateOf(preferences.fbAutoPublishPageId)
@@ -487,6 +493,46 @@ fun FacebookAutoPublishControlCard(
                     }
                     Spacer(Modifier.width(4.dp))
                     Text("تحديث رابط الموقع", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onPublishLatestVideo,
+                    enabled = !isPublishingVideo && pageIdInput.isNotBlank() && tokenInput.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("fb_auto_publish_video_btn")
+                ) {
+                    if (isPublishingVideo) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = NegmWhite)
+                    } else {
+                        Icon(Icons.Default.PlayCircleFilled, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmWhite)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("نشر فيديو يوتيوب بأيقونة", color = NegmWhite, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = { onCleanupDuplicatePosts(pageIdInput, tokenInput) },
+                    enabled = !isCleaningPosts && pageIdInput.isNotBlank() && tokenInput.isNotBlank(),
+                    border = BorderStroke(1.dp, NegmNeonGold.copy(alpha = 0.8f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("fb_auto_cleanup_btn")
+                ) {
+                    if (isCleaningPosts) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = NegmNeonGold)
+                    } else {
+                        Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp), tint = NegmNeonGold)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("تنظيف المكرر فوراً", color = NegmNeonGold, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 

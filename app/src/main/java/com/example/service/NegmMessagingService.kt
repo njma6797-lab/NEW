@@ -11,10 +11,14 @@ import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.AppLanguage
+import com.example.data.local.CachedArticleEntity
+import com.example.data.local.NegmDatabase
 import com.example.data.local.PreferencesStore
 import com.example.data.local.UserPreferences
 import com.example.data.model.DEEP_LINK_HOST
+import com.example.data.model.NewsArticle
 import com.example.util.NewsNotificationHelper
+import com.google.firebase.Timestamp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -64,6 +68,35 @@ class NegmMessagingService : FirebaseMessagingService() {
             ?: "خبر جديد على نجم نيوز"
         val imageUrl = remoteMessage.notification?.imageUrl?.toString()
             ?: remoteMessage.data["imageUrl"].orEmpty()
+        val videoUrl = remoteMessage.data["videoUrl"].orEmpty()
+
+        // Cache incoming FCM breaking headline directly into Room for offline reading
+        if (newsId.isNotBlank() && !isUpdatePush) {
+            serviceScope.launch {
+                runCatching {
+                    val now = System.currentTimeMillis()
+                    val cached = CachedArticleEntity.fromDomain(
+                        NewsArticle(
+                            id = newsId,
+                            title = title,
+                            summary = body,
+                            content = body,
+                            categoryId = categoryId.ifBlank { if (isBreaking) "breaking" else "world" },
+                            categoryName = if (isBreaking) "الأخبار العاجلة" else "أخبار نجم نيوز",
+                            imageUrl = imageUrl,
+                            originalImageUrl = imageUrl,
+                            videoUrl = videoUrl,
+                            sourceName = remoteMessage.data["sourceName"].orEmpty().ifBlank { "نجم نيوز" },
+                            breaking = isBreaking,
+                            publishedAt = Timestamp.now(),
+                            localPublishedEpochMs = now,
+                            languageCode = prefs.appLanguage.code
+                        )
+                    )
+                    NegmDatabase.getInstance(applicationContext).articleDao().upsertAll(listOf(cached))
+                }
+            }
+        }
 
         showNotification(
             newsId = newsId,
@@ -132,7 +165,7 @@ class NegmMessagingService : FirebaseMessagingService() {
         val isEn = prefs.appLanguage == AppLanguage.EN
         val bitmap = fetchPushBitmap(imageUrl)
         val builder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_negm_notification)
             .setColor(0xFFFF1744.toInt())
             .setContentTitle(title)
             .setContentText(body)

@@ -5,17 +5,40 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.example.data.local.PreferencesStore
 import com.example.data.remote.FirebaseSafe
+import com.example.util.NewsNotificationHelper
 import com.example.worker.NewsSyncScheduler
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 class NegmApplication : Application(), ImageLoaderFactory {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         FirebaseSafe.ensureFirebaseApp(this)
+        NewsNotificationHelper.ensureLatestChannel(this)
+        NewsNotificationHelper.ensureUpdateChannel(this)
         NewsSyncScheduler.schedulePeriodicSync(this)
+        appScope.launch {
+            runCatching {
+                val prefs = PreferencesStore(this@NegmApplication).preferences.first()
+                if (prefs.notificationsEnabled) {
+                    val fcm = FirebaseMessaging.getInstance()
+                    if ("breaking_news" in prefs.subscribedTopics) fcm.subscribeToTopic("breaking_news")
+                    if ("all_news" in prefs.subscribedTopics) fcm.subscribeToTopic("all_news")
+                    if ("app_updates" in prefs.subscribedTopics) fcm.subscribeToTopic("app_updates")
+                }
+            }
+        }
     }
 
     override fun newImageLoader(): ImageLoader {

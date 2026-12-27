@@ -145,6 +145,8 @@ fun AdminDashboardScreen(
     isFetchingFbPages: Boolean = false,
     isLoadingFbInsights: Boolean = false,
     isSyncingFbMetadata: Boolean = false,
+    isCleaningFbPosts: Boolean = false,
+    isPublishingFbVideo: Boolean = false,
     onToggleFbAutoPublish: (Boolean) -> Unit = {},
     onSaveFbAutoPublishTarget: (String, String, String) -> Unit = { _, _, _ -> },
     onSelectFbAutoPublishInterval: (Int) -> Unit = {},
@@ -154,6 +156,8 @@ fun AdminDashboardScreen(
     onResetFbAutoPublishQueue: () -> Unit = {},
     onFetchFbInsights: (String, String) -> Unit = { _, _ -> },
     onSyncFbWebsiteMetadata: (String, String) -> Unit = { _, _ -> },
+    onCleanupFbPosts: (String, String) -> Unit = { _, _ -> },
+    onPublishLatestFbVideo: () -> Unit = {},
     cloudAnalyticsSummary: AnalyticsSummary? = null,
     cloudHealthStatus: String = "",
     isCheckingCloudHealth: Boolean = false,
@@ -185,7 +189,7 @@ fun AdminDashboardScreen(
         "التعليقات (${allComments.size})",
         "الرسائل (${contactMessages.size})",
         "الإعدادات",
-        if (preferences.fbAutoPublishEnabled) "نشر فيسبوك • نشط" else "نشر فيسبوك (15 د)"
+        if (preferences.fbAutoPublishEnabled) "نشر فيسبوك • نشط" else "نشر فيسبوك (5 د)"
     )
     var selectedTab by remember { mutableIntStateOf(0) }
     var commentStatusFilter by remember { mutableStateOf("all") }
@@ -726,6 +730,8 @@ fun AdminDashboardScreen(
                             isFetchingPages = isFetchingFbPages,
                             isLoadingInsights = isLoadingFbInsights,
                             isSyncingMetadata = isSyncingFbMetadata,
+                            isCleaningPosts = isCleaningFbPosts,
+                            isPublishingVideo = isPublishingFbVideo,
                             onToggleEnabled = onToggleFbAutoPublish,
                             onSaveTarget = onSaveFbAutoPublishTarget,
                             onSelectIntervalMinutes = onSelectFbAutoPublishInterval,
@@ -734,7 +740,9 @@ fun AdminDashboardScreen(
                             onPublishNextNow = onPublishNextFbAutoPostNow,
                             onResetQueue = onResetFbAutoPublishQueue,
                             onFetchInsights = onFetchFbInsights,
-                            onSyncWebsiteMetadata = onSyncFbWebsiteMetadata
+                            onSyncWebsiteMetadata = onSyncFbWebsiteMetadata,
+                            onCleanupDuplicatePosts = onCleanupFbPosts,
+                            onPublishLatestVideo = onPublishLatestFbVideo
                         )
                     }
                     item {
@@ -759,6 +767,8 @@ fun AdminDashboardScreen(
                             isFetchingPages = isFetchingFbPages,
                             isLoadingInsights = isLoadingFbInsights,
                             isSyncingMetadata = isSyncingFbMetadata,
+                            isCleaningPosts = isCleaningFbPosts,
+                            isPublishingVideo = isPublishingFbVideo,
                             onToggleEnabled = onToggleFbAutoPublish,
                             onSaveTarget = onSaveFbAutoPublishTarget,
                             onSelectIntervalMinutes = onSelectFbAutoPublishInterval,
@@ -767,7 +777,9 @@ fun AdminDashboardScreen(
                             onPublishNextNow = onPublishNextFbAutoPostNow,
                             onResetQueue = onResetFbAutoPublishQueue,
                             onFetchInsights = onFetchFbInsights,
-                            onSyncWebsiteMetadata = onSyncFbWebsiteMetadata
+                            onSyncWebsiteMetadata = onSyncFbWebsiteMetadata,
+                            onCleanupDuplicatePosts = onCleanupFbPosts,
+                            onPublishLatestVideo = onPublishLatestFbVideo
                         )
                     }
                 }

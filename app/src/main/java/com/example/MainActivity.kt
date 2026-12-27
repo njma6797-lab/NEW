@@ -289,6 +289,8 @@ fun NegmNewsAppRoot(
     val isFetchingFbPages by viewModel.isFetchingFbPages.collectAsStateWithLifecycle()
     val isLoadingFbInsights by viewModel.isLoadingFbInsights.collectAsStateWithLifecycle()
     val isSyncingFbMetadata by viewModel.isSyncingFbMetadata.collectAsStateWithLifecycle()
+    val isCleaningFbPosts by viewModel.isCleaningFbPosts.collectAsStateWithLifecycle()
+    val isPublishingFbVideo by viewModel.isPublishingFbVideo.collectAsStateWithLifecycle()
     val cloudAnalyticsSummary by viewModel.cloudAnalyticsSummary.collectAsStateWithLifecycle()
     val cloudHealthStatus by viewModel.cloudHealthStatus.collectAsStateWithLifecycle()
     val isCheckingCloudHealth by viewModel.isCheckingCloudHealth.collectAsStateWithLifecycle()
@@ -1185,6 +1187,8 @@ fun NegmNewsAppRoot(
                     isFetchingFbPages = isFetchingFbPages,
                     isLoadingFbInsights = isLoadingFbInsights,
                     isSyncingFbMetadata = isSyncingFbMetadata,
+                    isCleaningFbPosts = isCleaningFbPosts,
+                    isPublishingFbVideo = isPublishingFbVideo,
                     onToggleFbAutoPublish = viewModel::setFbAutoPublishEnabled,
                     onSaveFbAutoPublishTarget = viewModel::saveFbAutoPublishTarget,
                     onSelectFbAutoPublishInterval = viewModel::setFbAutoPublishIntervalMinutes,
@@ -1194,6 +1198,8 @@ fun NegmNewsAppRoot(
                     onResetFbAutoPublishQueue = viewModel::resetFbAutoPublishQueue,
                     onFetchFbInsights = viewModel::fetchFacebookPageEngagement,
                     onSyncFbWebsiteMetadata = viewModel::syncFacebookPageWebsiteMetadata,
+                    onCleanupFbPosts = viewModel::cleanupFacebookDuplicatePosts,
+                    onPublishLatestFbVideo = viewModel::publishLatestYouTubeVideoToFacebook,
                     cloudAnalyticsSummary = cloudAnalyticsSummary,
                     cloudHealthStatus = cloudHealthStatus,
                     isCheckingCloudHealth = isCheckingCloudHealth,

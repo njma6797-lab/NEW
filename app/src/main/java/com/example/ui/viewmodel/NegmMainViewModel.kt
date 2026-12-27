@@ -1564,6 +1564,12 @@ class NegmMainViewModel @JvmOverloads constructor(
     private val _isSyncingFbMetadata = MutableStateFlow(false)
     val isSyncingFbMetadata: StateFlow<Boolean> = _isSyncingFbMetadata.asStateFlow()
 
+    private val _isCleaningFbPosts = MutableStateFlow(false)
+    val isCleaningFbPosts: StateFlow<Boolean> = _isCleaningFbPosts.asStateFlow()
+
+    private val _isPublishingFbVideo = MutableStateFlow(false)
+    val isPublishingFbVideo: StateFlow<Boolean> = _isPublishingFbVideo.asStateFlow()
+
     private var fbForegroundLoopJob: kotlinx.coroutines.Job? = null
 
     private fun ensureFbForegroundLoop(enabled: Boolean, intervalMinutes: Int) {
@@ -1703,6 +1709,84 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             preferencesStore.resetFbAutoPublishQueue()
             _statusMessage.value = "تم تصفير سجل النشر وبصمات العناوين وإعادة الترقيم إلى #001."
+        }
+    }
+
+    fun cleanupFacebookDuplicatePosts(pageId: String, pageToken: String) {
+        viewModelScope.launch {
+            _isCleaningFbPosts.value = true
+            val result = FacebookGraphPublisher.scanAndCleanupPagePosts(pageId, pageToken, limit = 40)
+            _isCleaningFbPosts.value = false
+            result.fold(
+                onSuccess = { report ->
+                    preferencesStore.recordFbAutoPublishStatus(report.summary)
+                    _statusMessage.value = report.summary
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "تعذر تنظيف المنشورات المكررة."
+                    preferencesStore.recordFbAutoPublishStatus(msg)
+                    _statusMessage.value = msg
+                }
+            )
+        }
+    }
+
+    fun publishLatestYouTubeVideoToFacebook() {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            if (prefs.fbAutoPublishPageId.isBlank() || prefs.fbAutoPublishPageToken.isBlank()) {
+                _statusMessage.value = "يرجى تحديد معرف الصفحة وإدخال Page Access Token أولاً."
+                return@launch
+            }
+            val videos = _liveVideos.value
+            if (videos.isEmpty()) {
+                _statusMessage.value = "لا توجد فيديوهات يوتيوب محمّلة حالياً — حاول تحديث الصفحة أولاً."
+                return@launch
+            }
+            _isPublishingFbVideo.value = true
+            val seenIds = prefs.fbAutoPublishPublishedIdsCsv.split("|").filter { it.isNotBlank() }.toSet()
+            val liveFps = FacebookGraphPublisher.fetchLivePageTitleFingerprints(
+                prefs.fbAutoPublishPageId,
+                prefs.fbAutoPublishPageToken,
+                limit = 30
+            )
+            val video = videos.firstOrNull { v ->
+                val fp = FacebookGraphPublisher.normalizeTitleFingerprint(v.title)
+                "yt_${v.videoId}" !in seenIds && fp !in liveFps
+            } ?: videos.first()
+            val watchUrl = video.watchUrl.ifBlank { "https://www.youtube.com/watch?v=${video.videoId}" }
+            val result = FacebookGraphPublisher.publishVideoBannerToPage(
+                appContext = getApplication(),
+                pageId = prefs.fbAutoPublishPageId,
+                pageAccessToken = prefs.fbAutoPublishPageToken,
+                title = video.title,
+                description = video.description,
+                channelName = video.channelName,
+                thumbUrl = video.thumbnailUrl,
+                watchUrl = watchUrl,
+                editionNumber = prefs.fbAutoPublishEditionNumber,
+                pageName = prefs.fbAutoPublishPageName.ifBlank { "NEGM NEWS" },
+                isLive = video.title.contains("مباشر") || video.title.contains("live", ignoreCase = true) || video.description.contains("بث مباشر")
+            )
+            _isPublishingFbVideo.value = false
+            result.fold(
+                onSuccess = { receipt ->
+                    val fp = FacebookGraphPublisher.normalizeTitleFingerprint(video.title)
+                    val msg = "▶️ تم نشر فيديو «${video.title.take(36)}…» بأيقونة تشغيل عالية الدقة (${receipt.postId})"
+                    preferencesStore.recordFbAutoPublishSuccess(
+                        articleId = "yt_${video.videoId}",
+                        editionNumber = prefs.fbAutoPublishEditionNumber,
+                        statusMessage = msg,
+                        titleFingerprint = fp
+                    )
+                    _statusMessage.value = msg
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "تعذر نشر تقرير الفيديو."
+                    preferencesStore.recordFbAutoPublishStatus(msg)
+                    _statusMessage.value = msg
+                }
+            )
         }
     }
 

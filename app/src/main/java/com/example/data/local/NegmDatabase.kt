@@ -169,6 +169,9 @@ interface ArticleDao {
     @Query("SELECT * FROM cached_articles WHERE status = 'published' AND languageCode = :languageCode ORDER BY publishedEpochMs DESC")
     fun observePublishedByLanguage(languageCode: String): Flow<List<CachedArticleEntity>>
 
+    @Query("SELECT COUNT(*) FROM cached_articles WHERE status = 'published'")
+    fun observePublishedCount(): Flow<Int>
+
     @Query("SELECT * FROM cached_articles WHERE status = 'published' AND languageCode = :languageCode ORDER BY publishedEpochMs DESC LIMIT 1")
     suspend fun getLatestPublishedOnce(languageCode: String = "ar"): CachedArticleEntity?
 

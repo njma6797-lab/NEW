@@ -307,6 +307,7 @@ class RssWireClient {
             var link = ""
             var rawDescription = ""
             var pubDate = ""
+            var videoUrl = ""
             val imageCandidates = mutableListOf<CandidateImage>()
 
             while (eventType != XmlPullParser.END_DOCUMENT && items.size < limit) {
@@ -346,11 +347,19 @@ class RssWireClient {
                                         ?: parser.getAttributeValue(null, "href")
                                     val mediumAttr = parser.getAttributeValue(null, "medium")?.lowercase(Locale.ROOT)
                                     val typeAttr = parser.getAttributeValue(null, "type")?.lowercase(Locale.ROOT)
-                                    val isImageTag = tag == "media:thumbnail" ||
-                                        tag == "itunes:image" ||
-                                        mediumAttr == null ||
-                                        mediumAttr == "image" ||
-                                        (typeAttr != null && typeAttr.startsWith("image/"))
+                                    val isVideoTag = mediumAttr == "video" ||
+                                        (typeAttr != null && typeAttr.startsWith("video/")) ||
+                                        (urlAttr != null && Regex("\\.(mp4|m3u8|webm)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(urlAttr))
+                                    if (!urlAttr.isNullOrBlank() && isVideoTag && videoUrl.isBlank()) {
+                                        videoUrl = urlAttr.trim()
+                                    }
+                                    val isImageTag = !isVideoTag && (
+                                        tag == "media:thumbnail" ||
+                                            tag == "itunes:image" ||
+                                            mediumAttr == null ||
+                                            mediumAttr == "image" ||
+                                            (typeAttr != null && typeAttr.startsWith("image/"))
+                                        )
                                     if (!urlAttr.isNullOrBlank() && isImageTag && !isLikelyTrackingPixel(urlAttr)) {
                                         val w = parser.getAttributeValue(null, "width")?.toIntOrNull() ?: 0
                                         val priority = when (tag) {
@@ -397,6 +406,7 @@ class RssWireClient {
                                     categoryName = inferredCategory.second,
                                     imageUrl = bestImage,
                                     originalImageUrl = bestImage,
+                                    videoUrl = videoUrl,
                                     authorName = VERIFIED_JOURNALIST_NAME,
                                     sourceName = feed.sourceName,
                                     sourceUrl = link,

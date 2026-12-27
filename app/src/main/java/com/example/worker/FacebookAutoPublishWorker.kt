@@ -23,6 +23,8 @@ import com.example.data.repository.NewsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -64,13 +66,23 @@ data class FacebookPageEngagement(
 
 data class FacebookPublishReceipt(
     val postId: String,
-    val mode: String // "photo" or "feed"
+    val mode: String // "banner", "video_banner", "video_mp4", or "feed"
+)
+
+data class FacebookCleanupReport(
+    val scanned: Int,
+    val deleted: Int,
+    val kept: Int,
+    val failed: Int,
+    val summary: String
 )
 
 object FacebookGraphPublisher {
     private const val GRAPH_VERSION = "v21.0"
     private const val GRAPH_BASE = "https://graph.facebook.com/$GRAPH_VERSION"
+    private const val GRAPH_VIDEO_BASE = "https://graph-video.facebook.com/$GRAPH_VERSION"
     const val DEFAULT_BATCH_SIZE = 2
+    internal val publishMutex = Mutex()
 
     private val client by lazy {
         OkHttpClient.Builder()
@@ -445,7 +457,7 @@ object FacebookGraphPublisher {
 
             val fullStory = buildFormattedPost(enrichedArticle, editionNumber, pageName)
 
-            // 1) PRIMARY: Render & upload 1080x1080 branded NEGM NEWS broadcast banner JPEG directly
+            // 1) PRIMARY (STRICT on Android): Render & upload 1080x1080 branded NEGM NEWS broadcast banner JPEG directly
             if (appContext != null) {
                 val bannerBytes = FacebookBannerGenerator.generateBannerJpeg(
                     context = appContext,
@@ -453,34 +465,38 @@ object FacebookGraphPublisher {
                     editionNumber = editionNumber,
                     pageName = pageName
                 )
-                if (bannerBytes != null && bannerBytes.isNotEmpty()) {
-                    val multipart = MultipartBody.Builder()
-                        .setType(MultipartBody.FORM)
-                        .addFormDataPart("caption", fullStory)
-                        .addFormDataPart("published", "true")
-                        .addFormDataPart("access_token", cleanToken)
-                        .addFormDataPart(
-                            "source",
-                            "negm_news_banner_$editionNumber.jpg",
-                            bannerBytes.toRequestBody("image/jpeg".toMediaType())
-                        )
-                        .build()
-                    val bannerReq = Request.Builder()
-                        .url("$GRAPH_BASE/$cleanPageId/photos")
-                        .post(multipart)
-                        .build()
-                    runCatching {
-                        client.newCall(bannerReq).execute().use { resp ->
-                            val raw = resp.body?.string().orEmpty()
-                            val json = runCatching { JSONObject(raw) }.getOrNull()
-                            if (resp.isSuccessful) {
-                                val pid = json?.optString("post_id").orEmpty()
-                                    .ifBlank { json?.optString("id").orEmpty() }
-                                    .ifBlank { "published" }
-                                return@withContext Result.success(FacebookPublishReceipt(pid, "banner"))
-                            }
-                        }
+                if (bannerBytes == null || bannerBytes.isEmpty()) {
+                    return@withContext Result.failure(
+                        IllegalStateException("تعذر توليد بنر نجم نيوز للخبر — تم تأجيل النشر لمنع نشر صورة بدون بنر.")
+                    )
+                }
+                val multipart = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("caption", fullStory)
+                    .addFormDataPart("published", "true")
+                    .addFormDataPart("access_token", cleanToken)
+                    .addFormDataPart(
+                        "source",
+                        "negm_news_banner_$editionNumber.jpg",
+                        bannerBytes.toRequestBody("image/jpeg".toMediaType())
+                    )
+                    .build()
+                val bannerReq = Request.Builder()
+                    .url("$GRAPH_BASE/$cleanPageId/photos")
+                    .post(multipart)
+                    .build()
+                client.newCall(bannerReq).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    val json = runCatching { JSONObject(raw) }.getOrNull()
+                    if (resp.isSuccessful) {
+                        val pid = json?.optString("post_id").orEmpty()
+                            .ifBlank { json?.optString("id").orEmpty() }
+                            .ifBlank { "published" }
+                        return@withContext Result.success(FacebookPublishReceipt(pid, "banner"))
                     }
+                    val apiMsg = json?.optJSONObject("error")?.optString("message")
+                        ?.takeIf { it.isNotBlank() } ?: "HTTP ${resp.code}"
+                    return@withContext Result.failure(IllegalStateException("فشل رفع بنر نجم نيوز إلى Meta: $apiMsg"))
                 }
             }
 
@@ -535,6 +551,267 @@ object FacebookGraphPublisher {
             Result.failure(e)
         }
     }
+
+    /** Extract normalized headline fingerprint from an existing live Facebook post message. */
+    fun extractLivePostFingerprint(message: String): String {
+        val firstLine = message.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.length > 8 }
+            .orEmpty()
+        val cleaned = if (firstLine.contains("|")) {
+            firstLine.substringAfter("|").trim()
+        } else {
+            firstLine
+        }
+        return normalizeTitleFingerprint(cleaned)
+    }
+
+    /** Fetches live post title fingerprints from Facebook to guarantee zero duplicates across Android + Web. */
+    suspend fun fetchLivePageTitleFingerprints(
+        pageId: String,
+        pageAccessToken: String,
+        limit: Int = 30
+    ): Set<String> = withContext(Dispatchers.IO) {
+        val pid = pageId.trim()
+        val tok = pageAccessToken.trim()
+        if (pid.isBlank() || tok.isBlank()) return@withContext emptySet()
+        runCatching {
+            val encTok = URLEncoder.encode(tok, "UTF-8")
+            val url = "$GRAPH_BASE/$pid/posts?fields=id,message&limit=$limit&access_token=$encTok"
+            client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptySet()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("data") ?: return@withContext emptySet()
+                val out = mutableSetOf<String>()
+                for (i in 0 until arr.length()) {
+                    val msg = arr.optJSONObject(i)?.optString("message").orEmpty()
+                    val fp = extractLivePostFingerprint(msg)
+                    if (fp.length >= 12) out.add(fp)
+                    val newsParam = Regex("[?&]news=([a-zA-Z0-9_-]+)").find(msg)?.groupValues?.getOrNull(1)
+                    if (!newsParam.isNullOrBlank()) out.add("id:$newsParam")
+                }
+                out
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    /**
+     * Scans the latest posts on the Facebook Page and deletes duplicate stories and broken text-only orphans,
+     * keeping the strongest/newest post with media for each unique news story.
+     */
+    suspend fun scanAndCleanupPagePosts(
+        pageId: String,
+        pageAccessToken: String,
+        limit: Int = 40
+    ): Result<FacebookCleanupReport> = withContext(Dispatchers.IO) {
+        val pid = pageId.trim()
+        val tok = pageAccessToken.trim()
+        if (pid.isBlank() || tok.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("يرجى تحديد معرف الصفحة والرمز أولاً."))
+        }
+        try {
+            val encTok = URLEncoder.encode(tok, "UTF-8")
+            val listUrl = "$GRAPH_BASE/$pid/posts?fields=id,message,full_picture,created_time&limit=$limit&access_token=$encTok"
+            val posts = client.newCall(Request.Builder().url(listUrl).get().build()).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                if (!resp.isSuccessful || json == null) {
+                    val err = json?.optJSONObject("error")?.optString("message").orEmpty().ifBlank { "HTTP ${resp.code}" }
+                    return@withContext Result.failure(IllegalStateException("تعذر قراءة منشورات الصفحة: $err"))
+                }
+                val arr = json.optJSONArray("data") ?: return@withContext Result.success(
+                    FacebookCleanupReport(0, 0, 0, 0, "لا توجد منشورات للفحص.")
+                )
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id")
+                        if (id.isNotBlank()) {
+                            add(
+                                Triple(
+                                    id,
+                                    obj.optString("message"),
+                                    obj.optString("full_picture").isNotBlank()
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            val seenStoryKeeper = mutableSetOf<String>()
+            val toDelete = mutableListOf<String>()
+            var kept = 0
+
+            // First pass: keep the first (newest) media post for each story fingerprint
+            val grouped = posts.groupBy { (_, msg, _) ->
+                extractLivePostFingerprint(msg).takeIf { it.length >= 12 } ?: "unique_${msg.hashCode()}"
+            }
+            for ((fp, group) in grouped) {
+                if (fp.startsWith("unique_")) {
+                    for ((id, msg, hasPic) in group) {
+                        val isBrokenOrphan = !hasPic && (
+                            msg.isBlank() ||
+                                msg.contains("تغطية خاصة #") ||
+                                msg.contains("ملف الاقتصاد | نشرة #")
+                            )
+                        if (isBrokenOrphan) toDelete.add(id) else kept++
+                    }
+                    continue
+                }
+                val sorted = group.sortedByDescending { (_, _, hasPic) -> if (hasPic) 1 else 0 }
+                val winner = sorted.first()
+                seenStoryKeeper.add(winner.first)
+                kept++
+                sorted.drop(1).forEach { (id, _, _) -> toDelete.add(id) }
+                // Also drop single text-only old broken auto-posts without media
+                if (!winner.third && (winner.second.contains("نشرة #00") || winner.second.contains("ملف الاقتصاد |"))) {
+                    toDelete.add(winner.first)
+                    kept--
+                }
+            }
+
+            var deleted = 0
+            var failed = 0
+            for (postId in toDelete.distinct()) {
+                val delUrl = "$GRAPH_BASE/$postId?access_token=$encTok"
+                val ok = runCatching {
+                    client.newCall(Request.Builder().url(delUrl).delete().build()).execute().use { it.isSuccessful }
+                }.getOrDefault(false)
+                if (ok) deleted++ else failed++
+                delay(250L)
+            }
+
+            val summary = if (toDelete.isEmpty()) {
+                "✓ الصفحة نظيفة تماماً (${posts.size} منشور مفحوص، لا توجد منشورات مكررة أو تالفة)."
+            } else {
+                "🧹 تم تنظيف الصفحة: حذف $deleted منشور مكرر/بدون بنر من أصل ${posts.size} • تم الاحتفاظ بـ $kept منشور" +
+                    (if (failed > 0) " • تعذر حذف $failed" else "")
+            }
+            Result.success(FacebookCleanupReport(posts.size, deleted, kept, failed, summary))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Publishes a YouTube/Live video report with a crisp 1280x720 HD glowing Play-icon poster banner. */
+    suspend fun publishVideoBannerToPage(
+        appContext: Context,
+        pageId: String,
+        pageAccessToken: String,
+        title: String,
+        description: String,
+        channelName: String,
+        thumbUrl: String,
+        watchUrl: String,
+        editionNumber: Int,
+        pageName: String = "NEGM NEWS",
+        isLive: Boolean = false
+    ): Result<FacebookPublishReceipt> = withContext(Dispatchers.IO) {
+        val cleanPageId = pageId.trim()
+        val cleanToken = pageAccessToken.trim()
+        if (cleanPageId.isBlank() || cleanToken.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("يرجى تحديد معرف الصفحة والرمز أولاً."))
+        }
+        try {
+            val bannerBytes = FacebookBannerGenerator.generateVideoBannerJpeg(
+                context = appContext,
+                title = title,
+                channelName = channelName,
+                thumbUrl = thumbUrl,
+                pageName = pageName,
+                editionNumber = editionNumber,
+                isLive = isLive
+            ) ?: return@withContext Result.failure(IllegalStateException("تعذر تجهيز بنر الفيديو."))
+
+            val numStr = editionNumber.coerceAtLeast(1).toString().padStart(3, '0')
+            val caption = buildString {
+                appendLine("${if (isLive) "🔴 بث مباشر الآن" else "▶️ تقرير فيديو حصري"} | ${title.trim()}")
+                appendLine()
+                if (description.isNotBlank()) {
+                    appendLine(description.trim().take(1200))
+                    appendLine()
+                }
+                appendLine("📺 شاهد الفيديو الكامل الآن: $watchUrl")
+                appendLine("━━━━━━━━━━━━━━━━━━")
+                appendLine("🎬 $pageName • نشرة فيديو #$numStr • القناة: $channelName")
+                appendLine("✍️ متابعة: $VERIFIED_JOURNALIST_NAME ✓")
+                append("#نجم_نيوز #NEGM_NEWS #فيديو #عاجل #بث_مباشر")
+            }
+
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("caption", caption)
+                .addFormDataPart("published", "true")
+                .addFormDataPart("access_token", cleanToken)
+                .addFormDataPart(
+                    "source",
+                    "negm_video_banner_$editionNumber.jpg",
+                    bannerBytes.toRequestBody("image/jpeg".toMediaType())
+                )
+                .build()
+            val req = Request.Builder()
+                .url("$GRAPH_BASE/$cleanPageId/photos")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    val apiMsg = json?.optJSONObject("error")?.optString("message").orEmpty().ifBlank { "HTTP ${resp.code}" }
+                    return@withContext Result.failure(IllegalStateException("تعذر نشر تقرير الفيديو: $apiMsg"))
+                }
+                val pid = json?.optString("post_id").orEmpty().ifBlank { json?.optString("id").orEmpty() }.ifBlank { "published" }
+                Result.success(FacebookPublishReceipt(pid, "video_banner"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Uploads a real MP4 video file directly to Facebook Page /{pageId}/videos. */
+    suspend fun publishRealMp4VideoToPage(
+        pageId: String,
+        pageAccessToken: String,
+        videoFile: java.io.File,
+        title: String,
+        description: String
+    ): Result<FacebookPublishReceipt> = withContext(Dispatchers.IO) {
+        val cleanPageId = pageId.trim()
+        val cleanToken = pageAccessToken.trim()
+        if (cleanPageId.isBlank() || cleanToken.isBlank() || !videoFile.exists()) {
+            return@withContext Result.failure(IllegalArgumentException("بيانات الفيديو أو الصفحة غير مكتملة."))
+        }
+        try {
+            val bytes = videoFile.readBytes()
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("title", title.trim().take(180))
+                .addFormDataPart("description", description.trim())
+                .addFormDataPart("access_token", cleanToken)
+                .addFormDataPart(
+                    "source",
+                    videoFile.name,
+                    bytes.toRequestBody("video/mp4".toMediaType())
+                )
+                .build()
+            val req = Request.Builder()
+                .url("$GRAPH_VIDEO_BASE/$cleanPageId/videos")
+                .post(multipart)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    val apiMsg = json?.optJSONObject("error")?.optString("message").orEmpty().ifBlank { "HTTP ${resp.code}" }
+                    return@withContext Result.failure(IllegalStateException("فشل رفع الفيديو الحقيقي لفيسبوك: $apiMsg"))
+                }
+                val vidId = json?.optString("id").orEmpty().ifBlank { "uploaded" }
+                Result.success(FacebookPublishReceipt(vidId, "video_mp4"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
 class FacebookAutoPublishWorker(
@@ -561,11 +838,25 @@ class FacebookAutoPublishWorker(
             return Result.success()
         }
 
+        if (!FacebookGraphPublisher.publishMutex.tryLock()) {
+            return Result.success()
+        }
         return try {
             val repo = NewsRepository(applicationContext)
             val allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 60)
             val seenIds = prefs.fbAutoPublishPublishedIdsCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
             val seenTitles = prefs.fbAutoPublishPublishedTitlesCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
+
+            // Live cross-platform deduplication against Facebook Page's latest 30 posts
+            val liveFingerprints = FacebookGraphPublisher.fetchLivePageTitleFingerprints(
+                pageId = prefs.fbAutoPublishPageId,
+                pageAccessToken = prefs.fbAutoPublishPageToken,
+                limit = 30
+            )
+            liveFingerprints.forEach { fp ->
+                if (fp.startsWith("id:")) seenIds.add(fp.removePrefix("id:"))
+                else seenTitles.add(fp)
+            }
 
             val batch = allRecent
                 .sortedByDescending { FacebookGraphPublisher.scoreArticleStrength(it) }
@@ -581,7 +872,7 @@ class FacebookAutoPublishWorker(
                 .take(FacebookGraphPublisher.DEFAULT_BATCH_SIZE)
 
             if (batch.isEmpty()) {
-                store.recordFbAutoPublishStatus("لا توجد أخبار جديدة غير منشورة حالياً (تم منع أي تكرار).")
+                store.recordFbAutoPublishStatus("لا توجد أخبار جديدة غير منشورة حالياً (تم التحقق مباشرة من صفحة فيسبوك ومنع التكرار).")
                 if (prefs.fbAutoPublishEnabled && prefs.fbAutoPublishIntervalMinutes < 15) {
                     FacebookAutoPublishScheduler.scheduleNextShortRun(applicationContext, prefs.fbAutoPublishIntervalMinutes)
                 }
@@ -607,7 +898,8 @@ class FacebookAutoPublishWorker(
                         val numStr = currentEdition.toString().padStart(3, '0')
                         val modeLabel = when (r.mode) {
                             "banner" -> "بانر نجم نيوز+خبر كامل"
-                            "photo" -> "صورة+خبر كامل"
+                            "video_banner" -> "بانر فيديو+خبر كامل"
+                            "video_mp4" -> "فيديو MP4 حقيقي"
                             else -> "خبر كامل"
                         }
                         val fp = FacebookGraphPublisher.normalizeTitleFingerprint(art.title)
@@ -625,11 +917,11 @@ class FacebookAutoPublishWorker(
                         Log.w(TAG, "FB auto-publish item failed: ${err.message}")
                     }
                 )
-                if (idx < batch.lastIndex) delay(1400L)
+                if (idx < batch.lastIndex) delay(1600L)
             }
 
             if (receipts.isNotEmpty()) {
-                val summary = "✓ تم نشر ${receipts.size} خبر منفصل: ${receipts.joinToString(" • ")}" +
+                val summary = "✓ تم نشر ${receipts.size} خبر ببنر رسمي بدون تكرار: ${receipts.joinToString(" • ")}" +
                     (lastError?.let { " | تعذر: $it" } ?: "")
                 store.recordFbAutoPublishStatus(summary)
             } else {
@@ -646,6 +938,8 @@ class FacebookAutoPublishWorker(
             Log.w(TAG, "FB auto-publish worker error: ${e.message}")
             store.recordFbAutoPublishStatus("خطأ غير متوقع: ${e.message}")
             Result.retry()
+        } finally {
+            FacebookGraphPublisher.publishMutex.unlock()
         }
     }
 

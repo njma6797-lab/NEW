@@ -3527,8 +3527,8 @@ fun FacebookPostStudioDialog(
                                     text = when {
                                         state.isEncodingVideo && strings.isEnglish -> "Encoding real MP4 broadcast video..."
                                         state.isEncodingVideo -> "جاري تحويل الفيديو الحقيقي بصيغة MP4..."
-                                        activeIsVideo && strings.isEnglish -> "Real MP4 Video Ready (4s Broadcast Reel)"
-                                        activeIsVideo -> "فيديو MP4 حقيقي جاهز للنشر (فيديو وليس صورة)"
+                                        activeIsVideo && strings.isEnglish -> "Voiced MP4 News Reel Ready (H.264 + AAC)"
+                                        activeIsVideo -> "فيديو MP4 ناطق جاهز للنشر (صوت + صورة + أيقونة بث)"
                                         else -> state.error ?: "HD Poster"
                                     },
                                     style = MaterialTheme.typography.labelSmall,

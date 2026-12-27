@@ -136,6 +136,15 @@ class NewsRepository(
         }.distinctUntilChanged()
     }
 
+    /** Reactive count of locally cached Room articles available without internet. */
+    fun observeOfflineCachedCount(): Flow<Int> = dbRoom.articleDao().observePublishedCount()
+
+    /** Direct Room-only feed for offline browsing when network is unavailable. */
+    fun observeOfflineCachedArticles(language: AppLanguage = AppLanguage.AR): Flow<List<NewsArticle>> =
+        dbRoom.articleDao().observePublishedByLanguage(language.code)
+            .map { list -> list.map { it.toDomain() }.sortedByEditorialStrength() }
+            .distinctUntilChanged()
+
     fun observeAllNewsForAdmin(): Flow<List<NewsArticle>> {
         val db = firestore ?: return flowOf(emptyList())
         return db.collection("news")
