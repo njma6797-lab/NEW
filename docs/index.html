@@ -370,11 +370,20 @@
       <span data-i18n="breaking_label">عاجل</span>
       <span class="breaking-priority-tag">بث فوري</span>
     </div>
+    <div class="ticker-filter-pills" role="group" aria-label="تصفية الشريط العاجل">
+      <button type="button" class="ticker-filter-chip active" data-ticker-filter="all" aria-pressed="true">الكل</button>
+      <button type="button" class="ticker-filter-chip" data-ticker-filter="tech" aria-pressed="false">تكنولوجيا</button>
+      <button type="button" class="ticker-filter-chip" data-ticker-filter="economy" aria-pressed="false">اقتصاد</button>
+    </div>
     <div class="ticker-viewport">
       <div id="breakingTickerTrack" class="ticker-track">
         <span class="ticker-item">مرحباً بكم في شبكة نجم نيوز الإخبارية — تغطية متواصلة للأحداث العربية والعالمية</span>
       </div>
     </div>
+    <button id="tickerAudioToggleBtn" type="button" class="ticker-audio-btn" aria-label="تشغيل صوت الأخبار العاجلة" aria-pressed="false" title="تشغيل أو كتم قراءة الأخبار العاجلة">
+      <svg id="tickerAudioIconOff" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      <svg id="tickerAudioIconOn" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+    </button>
     <a href="#breaking" class="breaking-banner-cta" data-cat="breaking" aria-label="عرض كل الأخبار العاجلة">كل العاجل ←</a>
   </div>
 
@@ -463,6 +472,23 @@
           <div id="trendingList" class="trending-list"></div>
         </aside>
       </div>
+
+      <!-- Dedicated YouTube Live & Video Reports Showcase on Home Page -->
+      <section id="homeLiveVideosSection" class="home-yt-showcase" aria-label="لايفات اليوتيوب وتقارير الفيديو">
+        <div class="home-yt-head">
+          <div class="home-yt-title-wrap">
+            <span class="pulse-dot"></span>
+            <h2>لايفات اليوتيوب وتقارير الفيديو المباشرة</h2>
+          </div>
+          <div class="home-yt-actions">
+            <a href="?tab=live" data-tab="live" class="btn-outline-sm">البث الحي 24/7 ←</a>
+            <a href="?tab=videos" data-tab="videos" class="btn-coral">كل الفيديوهات</a>
+          </div>
+        </div>
+        <div id="homeLiveVideosStrip" class="home-yt-strip">
+          <div class="muted-note">جاري تحميل أحدث لايفات وتقارير اليوتيوب الإخبارية...</div>
+        </div>
+      </section>
 
       <!-- News Feed Grid Header -->
       <div class="section-heading">
@@ -637,6 +663,38 @@
         <button id="resetEditorBtn" class="btn-outline-sm" type="button">+ خبر جديد</button>
       </div>
 
+      <div id="ownerCloudSyncCard" class="owner-card" style="margin-bottom:14px;">
+        <div class="fb-auto-head">
+          <div>
+            <h3>اتصال Firebase والمزامنة السحابية الفورية</h3>
+            <p id="cloudSyncHealthText" class="muted-note" style="margin:2px 0 0;">جاري التحقق من اتصال قاعدة البيانات السحابية للأخبار والتعليقات والتحليلات...</p>
+          </div>
+          <span id="cloudSyncStateBadge" class="role-badge-pill">جاري الاتصال...</span>
+        </div>
+        <div class="fb-auto-kpis" style="margin-top:10px;">
+          <div class="fb-kpi-box">
+            <small>المقالات المنشورة</small>
+            <strong id="cloudStatArticles">0</strong>
+          </div>
+          <div class="fb-kpi-box">
+            <small>إجمالي القراءات</small>
+            <strong id="cloudStatViews">0</strong>
+          </div>
+          <div class="fb-kpi-box">
+            <small>التعليقات المتزامنة</small>
+            <strong id="cloudStatComments">0</strong>
+          </div>
+          <div class="fb-kpi-box">
+            <small>تفاعلات الأقسام</small>
+            <strong id="cloudStatInteractions">0</strong>
+          </div>
+        </div>
+        <div id="ownerCategoryAnalyticsList" class="mini-list" style="margin-top:10px;"></div>
+        <div class="form-actions-row" style="margin-top:10px;">
+          <button id="syncCloudAnalyticsBtn" type="button" class="btn-update-emerald">فحص Firebase ومزامنة التحليلات سحابياً الآن</button>
+        </div>
+      </div>
+
       <div class="owner-grid">
         <div class="owner-card">
           <h3 id="editorFormTitle">نشر أو تعديل خبر</h3>
@@ -710,8 +768,8 @@
           <div id="ownerFbAutoCard" class="owner-card fb-auto-card">
             <div class="fb-auto-head">
               <div>
-                <h3>النشر التلقائي القوي على فيسبوك (خبرين كل 5 دقائق)</h3>
-                <p class="muted-note" style="margin:2px 0 0;">ينشر كل خبر كاملاً بصورته الحقيقية منفصلاً بدون تكرار عبر Meta Graph API v21.0 (الإشعارات تبقى كل 15 دقيقة). يُحفظ الرمز محلياً فقط.</p>
+                <h3>النشر التلقائي القوي على فيسبوك (خبرين ببنر نجم نيوز كل 5 دقائق)</h3>
+                <p class="muted-note" style="margin:2px 0 0;">يصمّم بنر نجم نيوز الاحترافي لكل خبر مع العنوان في السطر الأول والنص الكامل (الإشعارات تبقى كل 15 دقيقة). يُحفظ الرمز محلياً فقط.</p>
               </div>
               <label class="chk fb-auto-toggle">
                 <input id="fbAutoEnabledCheck" type="checkbox" />
@@ -731,6 +789,10 @@
               <div class="fb-kpi-box">
                 <small>الفاصل / الدفعة</small>
                 <strong id="fbAutoIntervalDisplay">5 د • 2 خبر</strong>
+              </div>
+              <div class="fb-kpi-box">
+                <small>الدفعة القادمة خلال</small>
+                <strong id="fbAutoCountdown">--:--</strong>
               </div>
             </div>
 
@@ -761,17 +823,23 @@
 
               <div class="form-actions-row">
                 <button id="fbAutoSaveBtn" type="button" class="btn-fb">حفظ إعدادات الصفحة</button>
-                <button id="fbAutoPublishNowBtn" type="button" class="btn-update-emerald">نشر خبرين كاملين الآن</button>
+                <button id="fbAutoPublishNowBtn" type="button" class="btn-update-emerald">نشر خبرين ببنر الآن</button>
               </div>
               <div class="form-actions-row">
-                <button id="fbAutoInsightsBtn" type="button" class="btn-outline-sm">📊 إحصائيات وتفاعل الصفحة</button>
+                <button id="fbAutoPublishVideoBtn" type="button" class="btn-coral">▶ نشر أحدث فيديو يوتيوب</button>
+                <button id="fbAutoInsightsBtn" type="button" class="btn-outline-sm">👁 المشاهدات وإحصائيات الصفحة</button>
+              </div>
+              <div class="form-actions-row">
                 <button id="fbAutoSyncMetaBtn" type="button" class="btn-outline-sm">🔄 تحديث رابط الموقع بالصفحة</button>
+                <button id="fbAutoPreviewBtn" type="button" class="btn-outline-sm">معاينة البنر والنص</button>
               </div>
               <div class="form-actions-row">
-                <button id="fbAutoPreviewBtn" type="button" class="btn-outline-sm">معاينة القالب الكامل</button>
                 <button id="fbAutoResetQueueBtn" type="button" class="btn-outline-sm">تصفير الترقيم #001</button>
               </div>
 
+              <div id="fbAutoBannerPreviewWrap" class="fb-banner-preview-wrap hidden">
+                <canvas id="fbAutoBannerPreviewCanvas" width="1080" height="1080"></canvas>
+              </div>
               <div id="fbAutoInsightsBox" class="fb-auto-status hidden"></div>
               <pre id="fbAutoPreviewBox" class="fb-auto-preview hidden"></pre>
               <div id="fbAutoStatusBox" class="fb-auto-status hidden"></div>
@@ -842,6 +910,11 @@
               <button type="submit" class="btn-coral">إضافة / تفعيل مشرف</button>
             </form>
             <div id="moderatorsList" class="mini-list" style="margin-top:10px;"></div>
+          </div>
+
+          <div id="ownerCommentsCard" class="owner-card">
+            <h3>إدارة التعليقات الفورية (<span id="ownerCommentsCount">0</span>)</h3>
+            <div id="ownerCommentsList" class="mini-list"></div>
           </div>
 
           <div class="owner-card">

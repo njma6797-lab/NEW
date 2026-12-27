@@ -460,6 +460,12 @@ data class AnalyticsSummary(
     val totalViews: Long = 0L,
     val totalArticles: Long = 0L,
     val dailyReads: Long = 0L,
+    val totalComments: Long = 0L,
+    val categoryId: String = "",
+    val bookmarksCount: Long = 0L,
+    val sharesCount: Long = 0L,
+    val commentsCount: Long = 0L,
+    val linkCopiesCount: Long = 0L,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 

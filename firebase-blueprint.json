@@ -159,12 +159,18 @@
     },
     "AnalyticsSummary": {
       "title": "AnalyticsSummary",
-      "description": "Admin dashboard aggregate statistics",
+      "description": "Admin dashboard aggregate and per-category cloud analytics statistics",
       "type": "object",
       "properties": {
         "totalViews": { "type": "integer", "description": "Total article views" },
         "totalArticles": { "type": "integer", "description": "Total articles count" },
-        "dailyReads": { "type": "integer", "description": "Reads today" },
+        "dailyReads": { "type": "integer", "description": "Reads counter" },
+        "totalComments": { "type": "integer", "description": "Total comments count across articles" },
+        "categoryId": { "type": "string", "description": "Optional category identifier for cat_* docs" },
+        "bookmarksCount": { "type": "integer", "description": "Bookmarks interaction counter" },
+        "sharesCount": { "type": "integer", "description": "Shares interaction counter" },
+        "commentsCount": { "type": "integer", "description": "Comments interaction counter" },
+        "linkCopiesCount": { "type": "integer", "description": "Link copy interaction counter" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["totalViews", "totalArticles", "dailyReads", "updatedAt"]

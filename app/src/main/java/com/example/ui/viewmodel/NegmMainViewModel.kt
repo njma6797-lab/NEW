@@ -17,6 +17,7 @@ import com.example.data.local.UserPreferences
 import com.example.data.model.AppNotification
 import com.example.data.model.AppSettings
 import com.example.data.model.hasNewerUpdate
+import com.example.data.model.AnalyticsSummary
 import com.example.data.model.ArticleComment
 import com.example.data.model.ArticleStatus
 import com.example.data.model.AuthUserSession
@@ -354,31 +355,60 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val cloudAnalyticsSummary: StateFlow<AnalyticsSummary?> = _session
+        .flatMapLatest { s ->
+            if (s?.isAdminVerified == true) newsRepository.observeCloudAnalyticsSummary()
+            else flowOf(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
+    val cloudCategoryAnalytics: StateFlow<List<AnalyticsSummary>> = _session
+        .flatMapLatest { s ->
+            if (s?.isAdminVerified == true) newsRepository.observeCloudCategoryAnalytics()
+            else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    private val _cloudHealthStatus = MutableStateFlow("")
+    val cloudHealthStatus: StateFlow<String> = _cloudHealthStatus.asStateFlow()
+
+    private val _isCheckingCloudHealth = MutableStateFlow(false)
+    val isCheckingCloudHealth: StateFlow<Boolean> = _isCheckingCloudHealth.asStateFlow()
+
     val categoryAnalytics: StateFlow<List<CategoryAnalyticsPoint>> = combine(
         categories,
         adminAllNews,
         publishedNews,
         bookmarks,
-        newsRepository.observeCategoryEngagements()
-    ) { cats, adminArticles, pubArticles, userBookmarks, engagements ->
+        combine(
+            newsRepository.observeCategoryEngagements(),
+            cloudCategoryAnalytics,
+            adminAllComments
+        ) { local, cloud, comments -> Triple(local, cloud, comments) }
+    ) { cats, adminArticles, pubArticles, userBookmarks, analyticsBundle ->
+        val (engagements, cloudCats, allComments) = analyticsBundle
         val mergedArticles = (adminArticles + pubArticles).distinctBy { it.id }
         val engagementByCat = engagements.associateBy { it.categoryId }
+        val cloudByCat = cloudCats.associateBy { it.categoryId.ifBlank { it.id.removePrefix("cat_") } }
 
         cats.map { cat ->
             val catArticles = mergedArticles.filter {
                 it.categoryId == cat.id || (cat.id == "breaking" && it.breaking)
             }
-            val reads = catArticles.sumOf { it.viewsCount }
+            val cloudCat = cloudByCat[cat.id]
+            val articleReads = catArticles.sumOf { it.viewsCount }
+            val reads = maxOf(articleReads, cloudCat?.totalViews ?: 0L)
             val engagement = engagementByCat[cat.id]
             val activeBookmarksCount = userBookmarks.count { it.categoryId == cat.id }.toLong()
-            val bookmarksTotal = maxOf(engagement?.bookmarksCount ?: 0L, activeBookmarksCount)
-            val sharesTotal = engagement?.sharesCount ?: 0L
-            val commentsTotal = engagement?.commentsCount ?: 0L
-            val linkCopiesTotal = engagement?.linkCopiesCount ?: 0L
+            val liveCommentsCount = allComments.count { it.categoryId == cat.id }.toLong()
+            val bookmarksTotal = maxOf(engagement?.bookmarksCount ?: 0L, activeBookmarksCount, cloudCat?.bookmarksCount ?: 0L)
+            val sharesTotal = maxOf(engagement?.sharesCount ?: 0L, cloudCat?.sharesCount ?: 0L)
+            val commentsTotal = maxOf(engagement?.commentsCount ?: 0L, liveCommentsCount, cloudCat?.commentsCount ?: 0L)
+            val linkCopiesTotal = maxOf(engagement?.linkCopiesCount ?: 0L, cloudCat?.linkCopiesCount ?: 0L)
             CategoryAnalyticsPoint(
                 categoryId = cat.id,
                 categoryName = cat.localizedName(preferences.value.appLanguage),
-                articleCount = catArticles.size,
+                articleCount = maxOf(catArticles.size, cloudCat?.totalArticles?.toInt() ?: 0),
                 readsCount = reads,
                 interactionsCount = bookmarksTotal + sharesTotal + commentsTotal + linkCopiesTotal,
                 bookmarksCount = bookmarksTotal,
@@ -802,7 +832,9 @@ class NegmMainViewModel @JvmOverloads constructor(
 
     fun recordArticleView(newsId: String) {
         viewModelScope.launch {
-            newsRepository.incrementArticleView(newsId)
+            val catId = (publishedNews.value + adminAllNews.value)
+                .firstOrNull { it.id == newsId }?.categoryId.orEmpty()
+            newsRepository.incrementArticleView(newsId, catId)
         }
     }
 
@@ -1532,18 +1564,42 @@ class NegmMainViewModel @JvmOverloads constructor(
     private val _isSyncingFbMetadata = MutableStateFlow(false)
     val isSyncingFbMetadata: StateFlow<Boolean> = _isSyncingFbMetadata.asStateFlow()
 
+    private var fbForegroundLoopJob: kotlinx.coroutines.Job? = null
+
+    private fun ensureFbForegroundLoop(enabled: Boolean, intervalMinutes: Int) {
+        fbForegroundLoopJob?.cancel()
+        fbForegroundLoopJob = null
+        if (!enabled) return
+        val intervalMs = (intervalMinutes.coerceIn(5, 180) * 60_000L)
+        fbForegroundLoopJob = viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(intervalMs)
+                val latest = preferencesStore.preferences.first()
+                if (!latest.fbAutoPublishEnabled) break
+                if (latest.fbAutoPublishPageId.isNotBlank() && latest.fbAutoPublishPageToken.isNotBlank()) {
+                    val elapsed = System.currentTimeMillis() - latest.fbAutoPublishLastRunMs
+                    if (elapsed >= (intervalMs - 30_000L)) {
+                        FacebookAutoPublishScheduler.triggerImmediate(getApplication())
+                    }
+                }
+            }
+        }
+    }
+
     fun setFbAutoPublishEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesStore.setFbAutoPublishEnabled(enabled)
             val prefs = preferencesStore.preferences.first()
             if (enabled) {
                 FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), prefs.fbAutoPublishIntervalMinutes)
+                ensureFbForegroundLoop(true, prefs.fbAutoPublishIntervalMinutes)
                 _statusMessage.value = if (prefs.fbAutoPublishPageId.isNotBlank() && prefs.fbAutoPublishPageToken.isNotBlank()) {
-                    "تم تفعيل النشر التلقائي: خبرين كاملين كل ${prefs.fbAutoPublishIntervalMinutes} دقيقة (الإشعارات كل 15 دقيقة)."
+                    "تم تفعيل النشر التلقائي: خبرين ببنر نجم نيوز كل ${prefs.fbAutoPublishIntervalMinutes} دقيقة (الإشعارات كل 15 دقيقة)."
                 } else {
                     "تم تفعيل الجدولة — يرجى تحديد الصفحة وإدخال Page Access Token لبدء النشر الفعلي."
                 }
             } else {
+                ensureFbForegroundLoop(false, prefs.fbAutoPublishIntervalMinutes)
                 FacebookAutoPublishScheduler.cancel(getApplication())
                 _statusMessage.value = "تم إيقاف النشر التلقائي على فيسبوك."
             }
@@ -1556,6 +1612,7 @@ class NegmMainViewModel @JvmOverloads constructor(
             val prefs = preferencesStore.preferences.first()
             if (prefs.fbAutoPublishEnabled) {
                 FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), prefs.fbAutoPublishIntervalMinutes)
+                ensureFbForegroundLoop(true, prefs.fbAutoPublishIntervalMinutes)
             }
             _statusMessage.value = "تم حفظ إعدادات الصفحة (${pageName.ifBlank { pageId }}) محلياً بنجاح."
         }
@@ -1567,8 +1624,9 @@ class NegmMainViewModel @JvmOverloads constructor(
             val prefs = preferencesStore.preferences.first()
             if (prefs.fbAutoPublishEnabled) {
                 FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), minutes)
+                ensureFbForegroundLoop(true, minutes)
             }
-            _statusMessage.value = "تم ضبط وتيرة النشر على فيسبوك: خبرين كاملين كل $minutes دقيقة."
+            _statusMessage.value = "تم ضبط وتيرة النشر على فيسبوك: خبرين ببنر نجم نيوز كل $minutes دقيقة."
         }
     }
 
@@ -1866,15 +1924,55 @@ class NegmMainViewModel @JvmOverloads constructor(
             _isSyncingToCloud.value = true
             val res = newsRepository.syncWireArticlesToFirestore(adminAllNews.value)
             res.onSuccess { count ->
+                val localEng = newsRepository.observeCategoryEngagements().first()
+                newsRepository.syncAnalyticsToCloud(
+                    articles = adminAllNews.value,
+                    categories = categories.value,
+                    comments = adminAllComments.value,
+                    localEngagements = localEng
+                )
                 _statusMessage.value = if (count > 0) {
-                    "تمت مزامنة ونشر $count خبرًا رسميًا في قاعدة بيانات Firebase"
+                    "تمت مزامنة ونشر $count خبرًا رسميًا وتحديث التحليلات في Firebase"
                 } else {
-                    "قاعدة البيانات محدثة بالفعل بآخر أخبار المصادر الرسمية"
+                    "قاعدة البيانات والتحليلات محدثة بالفعل بآخر أخبار المصادر الرسمية"
                 }
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "تعذر المزامنة مع السحابة"
             }
             _isSyncingToCloud.value = false
+        }
+    }
+
+    fun syncAnalyticsAndVerifyFirebase() {
+        if (_isCheckingCloudHealth.value) return
+        viewModelScope.launch {
+            _isCheckingCloudHealth.value = true
+            val health = newsRepository.verifyCloudConnectionHealth()
+            if (_session.value.canPublishAsOwner()) {
+                val localEng = newsRepository.observeCategoryEngagements().first()
+                newsRepository.syncAnalyticsToCloud(
+                    articles = adminAllNews.value,
+                    categories = categories.value,
+                    comments = adminAllComments.value,
+                    localEngagements = localEng
+                ).onSuccess { summary ->
+                    val healthLine = health.getOrDefault("اتصال Firebase نشط ✓")
+                    _cloudHealthStatus.value = "$healthLine • إجمالي القراءات: ${summary.totalViews} • التعليقات: ${summary.totalComments}"
+                    _statusMessage.value = "تم فحص اتصال Firebase ومزامنة التحليلات والأخبار والتعليقات لحظياً!"
+                }.onFailure { err ->
+                    _cloudHealthStatus.value = "تعذر تحديث التحليلات: ${err.localizedMessage ?: "خطأ في الصلاحيات"}"
+                    _statusMessage.value = _cloudHealthStatus.value
+                }
+            } else {
+                health.onSuccess { msg ->
+                    _cloudHealthStatus.value = msg
+                    _statusMessage.value = msg
+                }.onFailure { err ->
+                    _cloudHealthStatus.value = "خطأ اتصال Firebase: ${err.localizedMessage ?: "غير متصل"}"
+                    _statusMessage.value = _cloudHealthStatus.value
+                }
+            }
+            _isCheckingCloudHealth.value = false
         }
     }
 

@@ -150,7 +150,7 @@ fun FacebookAutoPublishControlCard(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "نشر صور الأخبار الكاملة عبر Meta Graph API • الإشعارات تبقى كل 15 د",
+                            text = "نشر بانر نجم نيوز المخصص + الخبر الكامل • إحصائيات المشاهدات • الإشعارات كل 15 د",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

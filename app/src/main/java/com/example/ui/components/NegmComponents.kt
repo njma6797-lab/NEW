@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -14,6 +15,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import android.speech.tts.TextToSpeech
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -855,16 +865,74 @@ fun NegmTopAppBar(
 fun BreakingNewsTicker(
     items: List<BreakingNewsItem>,
     enabled: Boolean,
+    techItems: List<BreakingNewsItem> = emptyList(),
+    economyItems: List<BreakingNewsItem> = emptyList(),
     onItemClick: (BreakingNewsItem) -> Unit
 ) {
+    val context = LocalContext.current
+    val strings = LocalNegmStrings.current
+    val isEn = strings.isEnglish
+    var selectedFilter by remember { mutableStateOf("all") }
+    var audioUnmuted by remember { mutableStateOf(false) }
+    var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    val displayedItems = remember(selectedFilter, items, techItems, economyItems) {
+        when (selectedFilter) {
+            "tech" -> techItems.ifEmpty { items }
+            "economy" -> economyItems.ifEmpty { items }
+            else -> items
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching {
+                ttsEngine?.stop()
+                ttsEngine?.shutdown()
+            }
+            ttsEngine = null
+        }
+    }
+
+    LaunchedEffect(audioUnmuted, selectedFilter, displayedItems.firstOrNull()?.title) {
+        if (!audioUnmuted) {
+            runCatching { ttsEngine?.stop() }
+            return@LaunchedEffect
+        }
+        val speechText = displayedItems.take(3).joinToString(" . ") { it.title }
+        if (speechText.isBlank()) return@LaunchedEffect
+        val locale = if (isEn) Locale.US else Locale("ar", "EG")
+        val speakNow: (TextToSpeech) -> Unit = { engine ->
+            runCatching {
+                engine.language = locale
+                engine.setSpeechRate(0.95f)
+                engine.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "negm_ticker_tts")
+            }
+        }
+        val existing = ttsEngine
+        if (existing != null) {
+            speakNow(existing)
+        } else {
+            var created: TextToSpeech? = null
+            created = TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    created?.let(speakNow)
+                }
+            }
+            ttsEngine = created
+        }
+    }
+
     AnimatedVisibility(
-        visible = enabled && items.isNotEmpty(),
+        visible = enabled && (items.isNotEmpty() || techItems.isNotEmpty() || economyItems.isNotEmpty()),
         enter = fadeIn(animationSpec = tween(360)),
         exit = fadeOut(animationSpec = tween(240))
     ) {
+        val hoverInteraction = remember { MutableInteractionSource() }
+        val isHovered by hoverInteraction.collectIsHoveredAsState()
         val pulseTransition = rememberInfiniteTransition(label = "pulse")
         val dotAlpha by pulseTransition.animateFloat(
-            initialValue = 0.35f,
+            initialValue = 0.45f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(750, easing = LinearEasing),
@@ -872,71 +940,182 @@ fun BreakingNewsTicker(
             ),
             label = "dotAlpha"
         )
+        val neonGlowAlpha by pulseTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "neonGlowAlpha"
+        )
+        val borderColor by animateColorAsState(
+            targetValue = when {
+                isHovered -> Color(0xFF00E5FF)
+                selectedFilter == "tech" -> Color(0xFF00E5FF)
+                selectedFilter == "economy" -> Color(0xFFF59E0B)
+                else -> Color(0xFFFF2252)
+            },
+            animationSpec = tween(280),
+            label = "tickerBorderColor"
+        )
+
+        val bannerBrush = Brush.horizontalGradient(
+            colors = listOf(
+                Color(0xFF23040A),
+                NegmCrimson,
+                if (isHovered || selectedFilter == "tech") Color(0xFF0A2E4D) else Color(0xFF8F0824),
+                Color(0xFF23040A)
+            )
+        )
 
         Surface(
-            color = NegmCrimson,
+            color = Color.Transparent,
             contentColor = NegmWhite,
+            border = BorderStroke(
+                width = if (isHovered) 2.dp else 1.2.dp,
+                color = borderColor.copy(alpha = if (isHovered) 1f else neonGlowAlpha)
+            ),
             modifier = Modifier
                 .fillMaxWidth()
+                .hoverable(hoverInteraction)
+                .background(bannerBrush)
                 .testTag("breaking_news_ticker")
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = NegmWhite,
-                    shape = RoundedCornerShape(3.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(start = 10.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = LocalNegmStrings.current.breakingLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = NegmCrimson,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                val tickerSignature = remember(items) { items.take(5).joinToString("|") { it.title } }
-                AnimatedContent(
-                    targetState = tickerSignature,
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(320)) togetherWith fadeOut(animationSpec = tween(180))
-                    },
-                    label = "ticker_fade",
-                    modifier = Modifier.weight(1f)
-                ) { _ ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                velocity = 48.dp
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        color = Color(0xFF060911),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, borderColor)
                     ) {
-                        items.forEachIndexed { index, item ->
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = NegmWhite,
-                                maxLines = 1,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .clickable { onItemClick(item) }
-                                    .padding(vertical = 6.dp, horizontal = 4.dp)
-                                    .testTag("breaking_ticker_item_$index")
+                                    .size(7.dp)
+                                    .background(Color(0xFFFF2252).copy(alpha = dotAlpha), CircleShape)
                             )
-                            if (index < items.lastIndex) {
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = strings.breakingLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NegmWhite
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    val tickerSignature = remember(displayedItems, selectedFilter) {
+                        "$selectedFilter|" + displayedItems.take(5).joinToString("|") { it.title }
+                    }
+                    AnimatedContent(
+                        targetState = tickerSignature,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(320)) togetherWith fadeOut(animationSpec = tween(180))
+                        },
+                        label = "ticker_fade",
+                        modifier = Modifier.weight(1f)
+                    ) { _ ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    velocity = if (isHovered) 26.dp else 48.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            displayedItems.forEachIndexed { index, item ->
                                 Text(
-                                    text = "  •  ",
+                                    text = item.title,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = NegmWhite.copy(alpha = 0.75f)
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmWhite,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clickable { onItemClick(item) }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                                        .testTag("breaking_ticker_item_$index")
                                 )
+                                if (index < displayedItems.lastIndex) {
+                                    Text(
+                                        text = "  •  ",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = borderColor.copy(alpha = 0.9f)
+                                    )
+                                }
                             }
+                        }
+                    }
+                    // Audio Mute/Unmute Toggle directly inside the breaking news ticker bar
+                    IconButton(
+                        onClick = { audioUnmuted = !audioUnmuted },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("breaking_ticker_audio_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (audioUnmuted) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                            contentDescription = if (audioUnmuted) {
+                                if (isEn) "Mute breaking news audio" else "كتم صوت الأخبار العاجلة"
+                            } else {
+                                if (isEn) "Unmute breaking news audio" else "تشغيل صوت الأخبار العاجلة"
+                            },
+                            tint = if (audioUnmuted) Color(0xFF00E5FF) else NegmWhite.copy(alpha = 0.85f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                // Compact inline category filter row: Breaking / Technology / Economy
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val filters = listOf(
+                        "all" to (if (isEn) "All Breaking" else "الكل • عاجل"),
+                        "tech" to (if (isEn) "Technology" else "تكنولوجيا"),
+                        "economy" to (if (isEn) "Economy" else "اقتصاد")
+                    )
+                    filters.forEach { (id, label) ->
+                        val active = selectedFilter == id
+                        val chipAccent = when (id) {
+                            "tech" -> Color(0xFF00E5FF)
+                            "economy" -> Color(0xFFF59E0B)
+                            else -> Color(0xFFFF2252)
+                        }
+                        Surface(
+                            color = if (active) chipAccent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (active) chipAccent else Color.White.copy(alpha = 0.24f)
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { selectedFilter = id }
+                                .testTag("breaking_ticker_filter_$id")
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) NegmWhite else NegmWhite.copy(alpha = 0.82f),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }

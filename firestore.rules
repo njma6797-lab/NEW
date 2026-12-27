@@ -200,7 +200,20 @@ service cloud.firestore {
       return data.totalViews is int && data.totalViews >= 0 &&
              data.totalArticles is int && data.totalArticles >= 0 &&
              data.dailyReads is int && data.dailyReads >= 0 &&
+             (!('totalComments' in data) || (data.totalComments is int && data.totalComments >= 0)) &&
+             (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64)) &&
+             (!('bookmarksCount' in data) || (data.bookmarksCount is int && data.bookmarksCount >= 0)) &&
+             (!('sharesCount' in data) || (data.sharesCount is int && data.sharesCount >= 0)) &&
+             (!('commentsCount' in data) || (data.commentsCount is int && data.commentsCount >= 0)) &&
+             (!('linkCopiesCount' in data) || (data.linkCopiesCount is int && data.linkCopiesCount >= 0)) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isSingleCounterIncrement(field) {
+      return (field in incoming()) &&
+             incoming()[field] is int &&
+             ((!(field in existing()) && incoming()[field] == 1) ||
+              ((field in existing()) && incoming()[field] == existing()[field] + 1));
     }
 
     function isValidAdminRole(data) {
@@ -492,7 +505,38 @@ service cloud.firestore {
 
     match /analytics/{metricId} {
       allow get, list: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(metricId) && isValidAnalytics(incoming());
+      allow create: if isAdmin() &&
+                       isValidId(metricId) &&
+                       incoming().keys().hasAll(['totalViews', 'totalArticles', 'dailyReads', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'totalViews', 'totalArticles', 'dailyReads', 'totalComments',
+                         'categoryId', 'bookmarksCount', 'sharesCount', 'commentsCount', 'linkCopiesCount', 'updatedAt'
+                       ]) &&
+                       isValidAnalytics(incoming());
+      allow update: if isValidId(metricId) &&
+                       isValidAnalytics(incoming()) && (
+        (isAdmin() &&
+         incoming().keys().hasOnly([
+           'totalViews', 'totalArticles', 'dailyReads', 'totalComments',
+           'categoryId', 'bookmarksCount', 'sharesCount', 'commentsCount', 'linkCopiesCount', 'updatedAt'
+         ])) ||
+        (isSignedIn() && metricId == 'summary' &&
+         ((incoming().diff(existing()).affectedKeys().hasOnly(['totalViews', 'dailyReads', 'updatedAt']) &&
+           isSingleCounterIncrement('totalViews') && isSingleCounterIncrement('dailyReads')) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['totalComments', 'updatedAt']) &&
+           isSingleCounterIncrement('totalComments')))) ||
+        (isSignedIn() && metricId.matches('^cat_[a-zA-Z0-9_\\-]+$') &&
+         ((incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount', 'updatedAt']) &&
+           isSingleCounterIncrement('sharesCount')) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['bookmarksCount', 'updatedAt']) &&
+           isSingleCounterIncrement('bookmarksCount')) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+           isSingleCounterIncrement('commentsCount')) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['linkCopiesCount', 'updatedAt']) &&
+           isSingleCounterIncrement('linkCopiesCount')) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['totalViews', 'dailyReads', 'updatedAt']) &&
+           isSingleCounterIncrement('totalViews') && isSingleCounterIncrement('dailyReads'))))
+      );
       allow delete: if isAdmin() && isValidId(metricId);
     }
 

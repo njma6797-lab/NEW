@@ -13,18 +13,23 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
+import com.example.data.local.AppLanguage
 import com.example.data.local.PreferencesStore
 import com.example.data.model.DEEP_LINK_HOST
 import com.example.data.model.NewsArticle
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import com.example.data.remote.RssWireClient
 import com.example.data.repository.NewsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -117,30 +122,33 @@ object FacebookGraphPublisher {
         val timestamp = sdf.format(Date())
         val isBreaking = article.breaking || article.categoryId == "breaking"
         val safePage = pageName.ifBlank { "NEGM NEWS" }
-        val header = when {
-            isBreaking -> "🚨 عاجل ومؤكد | نشرة نجم نيوز #$num"
-            article.categoryId == "economy" -> "📊 ملف الاقتصاد | نشرة #$num — $safePage"
-            article.categoryId == "sports" -> "⚽ رياضة | نشرة #$num — $safePage"
-            article.categoryId == "world" -> "🌍 تطورات العالم | نشرة #$num — $safePage"
-            else -> "⚡ تغطية خاصة #$num | $safePage"
+        val leadTag = when {
+            isBreaking -> "🚨 عاجل ومؤكد"
+            article.categoryId == "economy" -> "📊 اقتصاد وأسواق"
+            article.categoryId == "tech" -> "💻 تكنولوجيا"
+            article.categoryId == "sports" -> "⚽ رياضة"
+            article.categoryId == "politics" -> "🏛️ سياسة"
+            article.categoryId == "world" -> "🌍 أخبار العالم"
+            article.categoryId == "local" -> "📍 أخبار محلية"
+            else -> "📰 تغطية خاصة"
         }
         val categoryTag = article.categoryName.ifBlank { "أخبار" }
         val rawTitle = article.title.trim()
         val rawSummary = article.summary.trim()
         val rawContent = article.content.trim()
-        val fullBody = (if (rawContent.length > rawSummary.length) rawContent else rawSummary.ifBlank { rawContent }).take(1800)
+        val fullBody = (if (rawContent.length > rawSummary.length) rawContent else rawSummary.ifBlank { rawContent }).take(2600)
         val paragraphs = fullBody
             .split(Regex("\\n+"))
             .map { it.trim() }
-            .filter { it.length > 8 && it != rawTitle }
-            .take(8)
+            .filter { it.length > 10 && it != rawTitle }
+            .take(10)
         val source = article.sourceName.ifBlank { "نجم نيوز" }
         val articleUrl = "$DEEP_LINK_HOST/?news=${URLEncoder.encode(article.id, "UTF-8")}"
+        val hashCat = categoryTag.replace(Regex("[^\\p{L}\\p{N}]+"), "_").ifBlank { "أخبار" }
 
+        // Headline FIRST on line 1 so Facebook feed never hides the news behind "...المزيد"
         return buildString {
-            appendLine(header)
-            appendLine("━━━━━━━━━━━━━━━━━━")
-            appendLine("📌 $rawTitle")
+            appendLine("$leadTag | $rawTitle")
             appendLine()
             if (rawSummary.isNotBlank() && rawSummary != rawTitle &&
                 (paragraphs.isEmpty() || !paragraphs.first().startsWith(rawSummary.take(40)))
@@ -151,7 +159,8 @@ object FacebookGraphPublisher {
             when {
                 paragraphs.size > 1 -> {
                     paragraphs.forEachIndexed { idx, line ->
-                        appendLine("${idx + 1}️⃣ $line")
+                        appendLine("▪️ $line")
+                        if (idx < paragraphs.lastIndex) appendLine()
                     }
                     appendLine()
                 }
@@ -164,12 +173,11 @@ object FacebookGraphPublisher {
                     appendLine()
                 }
             }
-            appendLine("🗂 القسم: $categoryTag • المصدر: $source")
-            appendLine("✍️ متابعة: $VERIFIED_JOURNALIST_NAME ✓")
-            appendLine("🕒 توقيت القاهرة: $timestamp")
-            appendLine("🔗 التفاصيل الكاملة على الموقع: $articleUrl")
             appendLine("━━━━━━━━━━━━━━━━━━")
-            val hashCat = categoryTag.replace(Regex("[^\\p{L}\\p{N}]+"), "_").ifBlank { "أخبار" }
+            appendLine("📺 $safePage | نشرة #$num • القسم: $categoryTag • المصدر: $source")
+            appendLine("✍️ متابعة وتحرير: $VERIFIED_JOURNALIST_NAME ✓")
+            appendLine("🕒 توقيت القاهرة: $timestamp")
+            appendLine("🔗 اقرأ التفاصيل الكاملة: $articleUrl")
             append("#نجم_نيوز #NEGM_NEWS #عاجل #$hashCat #أخبار_مباشرة")
         }
     }
@@ -309,7 +317,7 @@ object FacebookGraphPublisher {
                     obj
                 }
                 val summaries = mutableListOf<String>()
-                val postsUrl = "$GRAPH_BASE/$pid/posts?fields=message,shares,reactions.summary(total_count),comments.summary(total_count)&limit=3&access_token=$encTok"
+                val postsUrl = "$GRAPH_BASE/$pid/posts?fields=id,message,shares,reactions.summary(total_count),comments.summary(total_count)&limit=5&access_token=$encTok"
                 runCatching {
                     client.newCall(Request.Builder().url(postsUrl).get().build()).execute().use { resp ->
                         if (resp.isSuccessful) {
@@ -317,11 +325,31 @@ object FacebookGraphPublisher {
                             if (arr != null) {
                                 for (i in 0 until arr.length()) {
                                     val p = arr.optJSONObject(i) ?: continue
+                                    val postId = p.optString("id")
                                     val rx = p.optJSONObject("reactions")?.optJSONObject("summary")?.optInt("total_count", 0) ?: 0
                                     val cm = p.optJSONObject("comments")?.optJSONObject("summary")?.optInt("total_count", 0) ?: 0
                                     val sh = p.optJSONObject("shares")?.optInt("count", 0) ?: 0
+                                    var views = -1L
+                                    if (postId.isNotBlank()) {
+                                        runCatching {
+                                            val insUrl = "$GRAPH_BASE/$postId/insights?metric=post_impressions_unique,post_impressions&access_token=$encTok"
+                                            client.newCall(Request.Builder().url(insUrl).get().build()).execute().use { insResp ->
+                                                if (insResp.isSuccessful) {
+                                                    val insArr = JSONObject(insResp.body?.string().orEmpty()).optJSONArray("data")
+                                                    if (insArr != null) {
+                                                        for (j in 0 until insArr.length()) {
+                                                            val m = insArr.optJSONObject(j) ?: continue
+                                                            val v = m.optJSONArray("values")?.optJSONObject(0)?.optLong("value", -1L) ?: -1L
+                                                            if (v > views) views = v
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    val viewLabel = if (views >= 0L) " • 👁 $views" else ""
                                     val snip = p.optString("message", "منشور").replace(Regex("\\s+"), " ").take(46)
-                                    summaries.add("${i + 1}) $snip… (👍 $rx • 💬 $cm • ↗ $sh)")
+                                    summaries.add("${i + 1}) $snip… (👍 $rx • 💬 $cm • ↗ $sh$viewLabel)")
                                 }
                             }
                         }
@@ -384,7 +412,8 @@ object FacebookGraphPublisher {
         pageAccessToken: String,
         article: NewsArticle,
         editionNumber: Int,
-        pageName: String = "NEGM NEWS"
+        pageName: String = "NEGM NEWS",
+        appContext: Context? = null
     ): Result<FacebookPublishReceipt> = withContext(Dispatchers.IO) {
         val cleanPageId = pageId.trim()
         val cleanToken = pageAccessToken.trim()
@@ -394,12 +423,71 @@ object FacebookGraphPublisher {
             )
         }
         try {
-            val fullStory = buildFormattedPost(article, editionNumber, pageName)
+            // Hydrate full multi-paragraph story from source HTML when RSS snippet is short
+            var enrichedArticle = article
+            if (article.content.trim().length < 350 && article.sourceUrl.startsWith("http")) {
+                runCatching {
+                    val extracted = RssWireClient().fetchFullArticleContent(
+                        articleUrl = article.sourceUrl,
+                        fallbackSummary = article.summary,
+                        sourceName = article.sourceName,
+                        language = AppLanguage.AR
+                    )
+                    val bestText = extracted?.fullContent?.trim().orEmpty()
+                    if (bestText.length > enrichedArticle.content.trim().length) {
+                        enrichedArticle = enrichedArticle.copy(
+                            content = bestText,
+                            summary = enrichedArticle.summary.ifBlank { bestText.take(260) }
+                        )
+                    }
+                }
+            }
 
-            // 1) Try /{pageId}/photos with real article photo + full caption
-            if (isUsableNewsPhotoUrl(article.imageUrl)) {
+            val fullStory = buildFormattedPost(enrichedArticle, editionNumber, pageName)
+
+            // 1) PRIMARY: Render & upload 1080x1080 branded NEGM NEWS broadcast banner JPEG directly
+            if (appContext != null) {
+                val bannerBytes = FacebookBannerGenerator.generateBannerJpeg(
+                    context = appContext,
+                    article = enrichedArticle,
+                    editionNumber = editionNumber,
+                    pageName = pageName
+                )
+                if (bannerBytes != null && bannerBytes.isNotEmpty()) {
+                    val multipart = MultipartBody.Builder()
+                        .setType(MultipartBody.FORM)
+                        .addFormDataPart("caption", fullStory)
+                        .addFormDataPart("published", "true")
+                        .addFormDataPart("access_token", cleanToken)
+                        .addFormDataPart(
+                            "source",
+                            "negm_news_banner_$editionNumber.jpg",
+                            bannerBytes.toRequestBody("image/jpeg".toMediaType())
+                        )
+                        .build()
+                    val bannerReq = Request.Builder()
+                        .url("$GRAPH_BASE/$cleanPageId/photos")
+                        .post(multipart)
+                        .build()
+                    runCatching {
+                        client.newCall(bannerReq).execute().use { resp ->
+                            val raw = resp.body?.string().orEmpty()
+                            val json = runCatching { JSONObject(raw) }.getOrNull()
+                            if (resp.isSuccessful) {
+                                val pid = json?.optString("post_id").orEmpty()
+                                    .ifBlank { json?.optString("id").orEmpty() }
+                                    .ifBlank { "published" }
+                                return@withContext Result.success(FacebookPublishReceipt(pid, "banner"))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2) Fallback: /{pageId}/photos with real article photo URL + full caption
+            if (isUsableNewsPhotoUrl(enrichedArticle.imageUrl)) {
                 val photoForm = FormBody.Builder()
-                    .add("url", article.imageUrl.trim())
+                    .add("url", enrichedArticle.imageUrl.trim())
                     .add("caption", fullStory)
                     .add("published", "true")
                     .add("access_token", cleanToken)
@@ -422,7 +510,7 @@ object FacebookGraphPublisher {
                 }
             }
 
-            // 2) Fallback: /{pageId}/feed with full story text ONLY (no `link=` param to prevent generic site preview)
+            // 3) Final fallback: /{pageId}/feed with full story text ONLY (no `link=` param to prevent generic site preview)
             val feedForm = FormBody.Builder()
                 .add("message", fullStory)
                 .add("access_token", cleanToken)
@@ -511,12 +599,17 @@ class FacebookAutoPublishWorker(
                     pageAccessToken = prefs.fbAutoPublishPageToken,
                     article = art,
                     editionNumber = currentEdition,
-                    pageName = pageName
+                    pageName = pageName,
+                    appContext = applicationContext
                 )
                 res.fold(
                     onSuccess = { r ->
                         val numStr = currentEdition.toString().padStart(3, '0')
-                        val modeLabel = if (r.mode == "photo") "صورة+خبر كامل" else "خبر كامل"
+                        val modeLabel = when (r.mode) {
+                            "banner" -> "بانر نجم نيوز+خبر كامل"
+                            "photo" -> "صورة+خبر كامل"
+                            else -> "خبر كامل"
+                        }
                         val fp = FacebookGraphPublisher.normalizeTitleFingerprint(art.title)
                         store.recordFbAutoPublishSuccess(
                             articleId = art.id,

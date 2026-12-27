@@ -676,6 +676,105 @@ test("App settings commercialBannerVideoUrl, owner-only invoices, and sponsor_re
   );
 });
 
+test("Cloud analytics summary and per-category +1 real-time sync rules", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const ownerDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 4000);
+  const summaryDoc = {
+    totalViews: 100,
+    totalArticles: 12,
+    dailyReads: 20,
+    totalComments: 5,
+    updatedAt: ts,
+  };
+  const catDoc = {
+    categoryId: "breaking",
+    totalViews: 40,
+    totalArticles: 4,
+    dailyReads: 10,
+    bookmarksCount: 2,
+    sharesCount: 3,
+    commentsCount: 1,
+    linkCopiesCount: 4,
+    updatedAt: ts,
+  };
+
+  // Unauthenticated and non-admin cannot create or read analytics
+  await assertFails(unauthDb.collection("analytics").doc("summary").set(summaryDoc));
+  await assertFails(aliceDb.collection("analytics").doc("summary").set(summaryDoc));
+  await assertFails(unauthDb.collection("analytics").doc("summary").get());
+  await assertFails(aliceDb.collection("analytics").doc("summary").get());
+
+  // Primary owner creates and reads summary + cat_breaking
+  await assertSucceeds(ownerDb.collection("analytics").doc("summary").set(summaryDoc));
+  await assertSucceeds(ownerDb.collection("analytics").doc("cat_breaking").set(catDoc));
+  await assertSucceeds(ownerDb.collection("analytics").doc("summary").get());
+  await assertSucceeds(ownerDb.collection("analytics").get());
+
+  // Reject extra untrusted fields on create
+  await assertFails(
+    ownerDb.collection("analytics").doc("cat_bad").set({
+      ...catDoc,
+      injectedField: true,
+    })
+  );
+
+  // Signed-in reader can safely increment +1 on views/reads and comments
+  await assertSucceeds(
+    aliceDb.collection("analytics").doc("summary").update({
+      totalViews: 101,
+      dailyReads: 21,
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("analytics").doc("summary").update({
+      totalComments: 6,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("analytics").doc("cat_breaking").update({
+      sharesCount: 4,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("analytics").doc("cat_breaking").update({
+      bookmarksCount: 3,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Signed-in reader CANNOT jump counters by +50 or modify totalArticles
+  await assertFails(
+    aliceDb.collection("analytics").doc("summary").update({
+      totalViews: 151,
+      dailyReads: 22,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("analytics").doc("cat_breaking").update({
+      totalArticles: 99,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(unauthDb.collection("analytics").doc("cat_breaking").update({
+    sharesCount: 5,
+    updatedAt: new Date(Date.now() - 500),
+  }));
+});
+
+
 
 
 

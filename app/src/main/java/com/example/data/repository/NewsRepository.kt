@@ -8,6 +8,7 @@ import com.example.data.local.CachedArticleEntity
 import com.example.data.local.CategoryEngagementEntity
 import com.example.data.local.InteractionType
 import com.example.data.local.NegmDatabase
+import com.example.data.model.AnalyticsSummary
 import com.example.data.model.AppNotification
 import com.example.data.model.AppSettings
 import com.example.data.model.ArticleComment
@@ -75,6 +76,12 @@ class NewsRepository(
 
     val isFirebaseConfigured: Boolean
         get() = FirebaseSafe.isAvailable(appContext)
+
+    /** Matches Web `safeDocId()` identically so cross-platform comments and bookmarks always share the same key. */
+    fun normalizeSafeDocId(raw: String): String {
+        val cleaned = raw.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").take(120)
+        return cleaned.ifBlank { "item_${System.currentTimeMillis()}" }
+    }
 
     fun observePublishedNews(
         limitCount: Long = 100L,
@@ -249,8 +256,9 @@ class NewsRepository(
         if (db == null || newsId.isBlank()) {
             return flowOf(emptyList())
         }
+        val normalizedId = normalizeSafeDocId(newsId)
         return db.collection("article_comments")
-            .whereEqualTo("newsId", newsId)
+            .whereEqualTo("newsId", normalizedId)
             .whereEqualTo("status", "approved")
             .snapshots()
             .map { snapshot ->
@@ -262,7 +270,7 @@ class NewsRepository(
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
                 if (fsErr == null && error is CancellationException) throw error
-                handleFirestoreError(fsErr ?: error, OperationType.LIST, "article_comments/$newsId")
+                handleFirestoreError(fsErr ?: error, OperationType.LIST, "article_comments/$normalizedId")
                 emit(emptyList())
             }
     }
@@ -419,6 +427,142 @@ class NewsRepository(
     fun observeCategoryEngagements(): Flow<List<CategoryEngagementEntity>> =
         dbRoom.categoryEngagementDao().observeAll()
 
+    fun observeCloudAnalyticsSummary(): Flow<AnalyticsSummary?> {
+        val db = firestore ?: return flowOf(null)
+        if (auth?.currentUser == null) return flowOf(null)
+        return db.collection("analytics")
+            .document("summary")
+            .snapshots()
+            .map { snap ->
+                if (!snap.exists()) null
+                else snap.toObject(AnalyticsSummary::class.java, ServerTimestampBehavior.ESTIMATE)
+            }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                emit(null)
+            }
+    }
+
+    fun observeCloudCategoryAnalytics(): Flow<List<AnalyticsSummary>> {
+        val db = firestore ?: return flowOf(emptyList())
+        if (auth?.currentUser == null) return flowOf(emptyList())
+        return db.collection("analytics")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(AnalyticsSummary::class.java, ServerTimestampBehavior.ESTIMATE)
+                    .filter { it.id.startsWith("cat_") }
+            }
+            .catch { error ->
+                val fsErr = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (fsErr == null && error is CancellationException) throw error
+                emit(emptyList())
+            }
+    }
+
+    suspend fun syncAnalyticsToCloud(
+        articles: List<NewsArticle>,
+        categories: List<NewsCategory>,
+        comments: List<ArticleComment>,
+        localEngagements: List<CategoryEngagementEntity> = emptyList()
+    ): Result<AnalyticsSummary> = withContext(Dispatchers.IO) {
+        val db = firestore ?: return@withContext Result.failure(IllegalStateException("Firebase غير متاح."))
+        if (auth?.currentUser == null) {
+            return@withContext Result.failure(IllegalStateException("يرجى تسجيل الدخول بحساب المالك أولاً."))
+        }
+        return@withContext try {
+            val totalViews = articles.sumOf { it.viewsCount.coerceAtLeast(0L) }
+            val totalArticles = articles.count { it.status == ArticleStatus.PUBLISHED.wireValue }.toLong()
+            val totalComments = comments.size.toLong()
+            val summaryRef = db.collection("analytics").document("summary")
+            val existingSummary = runCatching { summaryRef.get().await() }.getOrNull()
+            val dailyReads = maxOf(
+                existingSummary?.getLong("dailyReads") ?: 0L,
+                totalViews.coerceAtLeast(0L)
+            )
+            val summaryPayload = mapOf(
+                "totalViews" to totalViews,
+                "totalArticles" to totalArticles,
+                "dailyReads" to dailyReads,
+                "totalComments" to totalComments,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            summaryRef.set(summaryPayload).await()
+
+            val engByCat = localEngagements.associateBy { it.categoryId }
+            val batch = db.batch()
+            categories.forEach { cat ->
+                val safeCatId = normalizeSafeDocId(cat.id)
+                val catDocRef = db.collection("analytics").document("cat_$safeCatId")
+                val catArticles = articles.filter {
+                    it.categoryId == cat.id || (cat.id == "breaking" && it.breaking)
+                }
+                val catViews = catArticles.sumOf { it.viewsCount.coerceAtLeast(0L) }
+                val catComments = comments.count { it.categoryId == cat.id }.toLong()
+                val local = engByCat[cat.id]
+                batch.set(
+                    catDocRef,
+                    mapOf(
+                        "categoryId" to cat.id.take(64),
+                        "totalViews" to catViews,
+                        "totalArticles" to catArticles.size.toLong(),
+                        "dailyReads" to catViews,
+                        "bookmarksCount" to (local?.bookmarksCount ?: 0L),
+                        "sharesCount" to (local?.sharesCount ?: 0L),
+                        "commentsCount" to maxOf(local?.commentsCount ?: 0L, catComments),
+                        "linkCopiesCount" to (local?.linkCopiesCount ?: 0L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ),
+                    SetOptions.merge()
+                )
+            }
+            batch.commit().await()
+
+            Result.success(
+                AnalyticsSummary(
+                    id = "summary",
+                    totalViews = totalViews,
+                    totalArticles = totalArticles,
+                    dailyReads = dailyReads,
+                    totalComments = totalComments
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "analytics/summary")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun verifyCloudConnectionHealth(): Result<String> = withContext(Dispatchers.IO) {
+        val db = firestore ?: return@withContext Result.failure(
+            IllegalStateException(FirebaseSafe.lastInitError ?: "Firebase غير مهيأ.")
+        )
+        return@withContext try {
+            val settingsSnap = db.collection("app_settings").document("public").get().await()
+            val newsSnap = db.collection("news")
+                .whereEqualTo("status", ArticleStatus.PUBLISHED.wireValue)
+                .limit(50L)
+                .get()
+                .await()
+            val dbId = FirebaseSafe.getFirestoreDatabaseId(appContext)
+            val signedInEmail = auth?.currentUser?.email.orEmpty().ifBlank { "زائر" }
+            Result.success(
+                "متصل بـ Firebase بنجاح ✓ • القاعدة: ${dbId.take(28)}… • الأخبار المتزامنة: ${newsSnap.size()} • الإعدادات: ${if (settingsSnap.exists()) "نشطة" else "قيد الإنشاء"} • الحساب: $signedInEmail"
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, "app_settings/public")
+            Result.failure(e)
+        }
+    }
+
     suspend fun recordCategoryInteraction(categoryId: String, type: InteractionType) {
         val cleanCat = categoryId.trim().ifBlank { return }
         withContext(Dispatchers.IO) {
@@ -435,10 +579,29 @@ class NewsRepository(
             } catch (e: Exception) {
                 Log.d("NewsRepository", "Category engagement update note: ${e.message}")
             }
+
+            // Mirror +1 interaction counter to cloud analytics doc when signed in
+            val db = firestore ?: return@withContext
+            if (auth?.currentUser == null) return@withContext
+            val fieldName = when (type) {
+                InteractionType.SHARE -> "sharesCount"
+                InteractionType.COMMENT -> "commentsCount"
+                InteractionType.BOOKMARK -> "bookmarksCount"
+                InteractionType.LINK_COPY -> "linkCopiesCount"
+            }
+            val safeCatId = normalizeSafeDocId(cleanCat)
+            runCatching {
+                db.collection("analytics").document("cat_$safeCatId").update(
+                    mapOf(
+                        fieldName to FieldValue.increment(1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
         }
     }
 
-    suspend fun incrementArticleView(newsId: String) {
+    suspend fun incrementArticleView(newsId: String, categoryId: String = "") {
         try {
             dbRoom.articleDao().incrementViews(newsId)
             val db = firestore ?: return
@@ -446,6 +609,28 @@ class NewsRepository(
             db.collection("news").document(newsId)
                 .update("viewsCount", FieldValue.increment(1L))
                 .await()
+            // Mirror +1 read to cloud summary and category analytics (safe rule-checked update)
+            runCatching {
+                db.collection("analytics").document("summary").update(
+                    mapOf(
+                        "totalViews" to FieldValue.increment(1L),
+                        "dailyReads" to FieldValue.increment(1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            if (categoryId.isNotBlank()) {
+                val safeCatId = normalizeSafeDocId(categoryId)
+                runCatching {
+                    db.collection("analytics").document("cat_$safeCatId").update(
+                        mapOf(
+                            "totalViews" to FieldValue.increment(1L),
+                            "dailyReads" to FieldValue.increment(1L),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -466,9 +651,10 @@ class NewsRepository(
         if (cleanText.isEmpty() || cleanText.length > 1000) {
             return Result.failure(IllegalArgumentException("يجب أن يكون التعليق بين 1 و 1000 حرف."))
         }
+        val normalizedNewsId = normalizeSafeDocId(newsId)
         return try {
             val payload = mapOf(
-                "newsId" to newsId.trim().take(128),
+                "newsId" to normalizedNewsId,
                 "newsTitle" to newsTitle.trim().take(280),
                 "categoryId" to categoryId.trim().take(64),
                 "userId" to user.uid,
@@ -483,11 +669,19 @@ class NewsRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("article_comments").document().set(payload).await()
+            runCatching {
+                db.collection("analytics").document("summary").update(
+                    mapOf(
+                        "totalComments" to FieldValue.increment(1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, "article_comments/$newsId")
+            handleFirestoreError(e, OperationType.CREATE, "article_comments/$normalizedNewsId")
             Result.failure(e)
         }
     }

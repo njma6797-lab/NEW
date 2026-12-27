@@ -725,14 +725,28 @@ class RssWireClient {
         fallback: RssFeedSource,
         language: AppLanguage
     ): Pair<String, String> {
+        val titleLower = title.lowercase(Locale.ROOT)
         val text = "$title $desc".lowercase(Locale.ROOT)
+        val isSecurityOrConflict = listOf(
+            "تصعيد", "كتائب", "حزب الله", "استعداد قتالي", "إنذار", "عسكري", "الجيش", "غارة", "صاروخ", "قصف",
+            "حرب", "اشتباك", "سفارة", "مسلح", "هجوم", "اعتقال", "استهداف", "ميليشيا", "أمن", "عملية عسكرية",
+            "military", "missile", "airstrike", "strike", "war ", "conflict", "troops", "embassy", "attack", "militia", "pentagon"
+        ).any { text.contains(it) }
+        val isStrongEconomy = listOf(
+            "اقتصاد", "نفط", "أسهم", "دولار", "بنك", "بورصة", "تضخم", "فائدة", "ذهب", "عملات", "استثمار", "ميزانية",
+            "economy", "market", "inflation", "oil", "trade", "bank", "stock", "currency", "fed ", "gdp"
+        ).any { titleLower.contains(it) } ||
+            (!isSecurityOrConflict && listOf(
+                "بورصة", "تضخم", "أسهم", "سعر الصرف", "الدولار", "البنك المركزي", "أسعار النفط",
+                "stock market", "inflation", "central bank", "oil prices", "gdp"
+            ).any { text.contains(it) })
         val catId = when {
+            isSecurityOrConflict -> "world"
             text.contains("رياض") || text.contains("كرة") || text.contains("دوري") || text.contains("مباراة") || text.contains("مونديال") ||
                 text.contains("football") || text.contains("soccer") || text.contains("olympic") || text.contains("championship") || text.contains("premier league") -> "sports"
             text.contains("تكنولوج") || text.contains("ذكاء اصطناعي") || text.contains("هاتف") || text.contains("رقمي") || text.contains("برمج") ||
                 text.contains("ai ") || text.contains("artificial intelligence") || text.contains("tech") || text.contains("cyber") || text.contains("apple") || text.contains("google") -> "tech"
-            text.contains("اقتصاد") || text.contains("نفط") || text.contains("أسهم") || text.contains("دولار") || text.contains("بنك") || text.contains("بورصة") ||
-                text.contains("economy") || text.contains("market") || text.contains("inflation") || text.contains("oil") || text.contains("trade") || text.contains("bank") -> "economy"
+            isStrongEconomy -> "economy"
             text.contains("فن") || text.contains("سينما") || text.contains("مهرجان") || text.contains("موسيق") || text.contains("ثقاف") ||
                 text.contains("cinema") || text.contains("film") || text.contains("music") || text.contains("festival") || text.contains("culture") -> "art"
             text.contains("حادث") || text.contains("زلزال") || text.contains("حريق") || text.contains("شرطة") || text.contains("فيضان") ||
@@ -743,7 +757,7 @@ class RssWireClient {
                 text.contains("food") || text.contains("recipe") || text.contains("cooking") || text.contains("kitchen") || text.contains("cuisine") || text.contains("nutrition") || text.contains("restaurant") -> "food"
             text.contains("رئيس") || text.contains("حكوم") || text.contains("برلمان") || text.contains("وزير") || text.contains("انتخاب") ||
                 text.contains("president") || text.contains("minister") || text.contains("parliament") || text.contains("election") || text.contains("diplom") -> "politics"
-            else -> fallback.categoryId
+            else -> if (fallback.categoryId == "economy") "world" else fallback.categoryId
         }
         val catName = if (language == AppLanguage.EN) {
             when (catId) {

@@ -289,6 +289,9 @@ fun NegmNewsAppRoot(
     val isFetchingFbPages by viewModel.isFetchingFbPages.collectAsStateWithLifecycle()
     val isLoadingFbInsights by viewModel.isLoadingFbInsights.collectAsStateWithLifecycle()
     val isSyncingFbMetadata by viewModel.isSyncingFbMetadata.collectAsStateWithLifecycle()
+    val cloudAnalyticsSummary by viewModel.cloudAnalyticsSummary.collectAsStateWithLifecycle()
+    val cloudHealthStatus by viewModel.cloudHealthStatus.collectAsStateWithLifecycle()
+    val isCheckingCloudHealth by viewModel.isCheckingCloudHealth.collectAsStateWithLifecycle()
     val isSplittingVideo by viewModel.isSplittingVideo.collectAsStateWithLifecycle()
     val videoSplitProgress by viewModel.videoSplitProgress.collectAsStateWithLifecycle()
     val splitVideoClips by viewModel.splitVideoClips.collectAsStateWithLifecycle()
@@ -667,6 +670,7 @@ fun NegmNewsAppRoot(
                         followedTopics = preferences.followedTopics,
                         followedJournalists = preferences.followedJournalists,
                         breakingTickerItems = effectiveBreakingTicker,
+                        liveVideos = liveVideos,
                         onOpenReels = { navigateSingleTop(NegmRoutes.REELS) },
                         appSettings = publicSettings,
                         currentVersionCode = BuildConfig.VERSION_CODE,
@@ -1189,7 +1193,11 @@ fun NegmNewsAppRoot(
                     onPublishNextFbAutoPostNow = viewModel::publishNextFacebookAutoPostNow,
                     onResetFbAutoPublishQueue = viewModel::resetFbAutoPublishQueue,
                     onFetchFbInsights = viewModel::fetchFacebookPageEngagement,
-                    onSyncFbWebsiteMetadata = viewModel::syncFacebookPageWebsiteMetadata
+                    onSyncFbWebsiteMetadata = viewModel::syncFacebookPageWebsiteMetadata,
+                    cloudAnalyticsSummary = cloudAnalyticsSummary,
+                    cloudHealthStatus = cloudHealthStatus,
+                    isCheckingCloudHealth = isCheckingCloudHealth,
+                    onVerifyAndSyncFirebase = viewModel::syncAnalyticsAndVerifyFirebase
                 )
             }
 

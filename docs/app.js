@@ -11,13 +11,18 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
   addDoc,
+  runTransaction,
   query,
   where,
   limit,
@@ -194,7 +199,17 @@ async function copyTextWithFeedback(text, msgAr, msgEn) {
 
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
-const db = getFirestore(app, FIRESTORE_DB_ID);
+const db = (() => {
+  try {
+    return initializeFirestore(
+      app,
+      { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) },
+      FIRESTORE_DB_ID
+    );
+  } catch (_) {
+    return getFirestore(app, FIRESTORE_DB_ID);
+  }
+})();
 const storage = getStorage(app);
 let aiService = null;
 function ensureWebAiService() {
@@ -242,7 +257,7 @@ const RSS_FEEDS = {
     { name: "BBC الشرق الأوسط", url: "https://feeds.bbci.co.uk/arabic/middleeast/rss.xml", catId: "local", catName: "الأخبار المحلية" },
     { name: "الجزيرة نت", url: "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9", catId: "world", catName: "الأخبار العالمية" },
     { name: "فرانس 24", url: "https://www.france24.com/ar/top-stories/rss", catId: "politics", catName: "السياسة" },
-    { name: "DW عربية", url: "https://rss.dw.com/rdf/rss-ar-all", catId: "economy", catName: "الاقتصاد" },
+    { name: "DW عربية", url: "https://rss.dw.com/rdf/rss-ar-all", catId: "world", catName: "الأخبار العالمية" },
     { name: "سكاي نيوز عربية", url: "https://www.skynewsarabia.com/rss.xml", catId: "world", catName: "الأخبار العالمية" }
   ],
   en: [
@@ -322,6 +337,9 @@ const state = {
   isPrimaryOwner: false,
   cloudArticles: [],
   adminAllArticles: [],
+  ownerAllComments: [],
+  cloudAnalyticsSummary: null,
+  cloudCategoryAnalytics: [],
   wireArticles: [],
   videoBulletins: [],
   breakingItems: [],
@@ -1355,27 +1373,126 @@ function renderArticleCardHtml(art) {
   `;
 }
 
-// --- BREAKING TICKER ---
-function renderBreakingTicker() {
-  const bar = $("breakingTickerBar");
-  const track = $("breakingTickerTrack");
-  if (!state.appSettings.breakingTickerEnabled) {
-    bar.classList.add("hidden");
+// --- BREAKING TICKER (AUDIO TOGGLE + TECH / ECONOMY FILTERS) ---
+let tickerAudioEnabled = false;
+let tickerFilterMode = "all";
+let tickerControlsWired = false;
+
+function stopTickerSpeech() {
+  try {
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  } catch (_) {}
+}
+
+function playTickerSoftChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.26);
+  } catch (_) {}
+}
+
+function speakTickerHeadlines(headlines) {
+  if (!tickerAudioEnabled || !headlines.length) {
+    stopTickerSpeech();
     return;
   }
-  const headlines = [];
-  for (const b of state.breakingItems) {
-    if (b.active && b.title) headlines.push({ title: b.title, newsId: b.newsId || "" });
+  try {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const text = headlines.slice(0, 3).map((h) => h.title).join(" . ");
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = state.lang === "en" ? "en-US" : "ar-EG";
+    utter.rate = 0.96;
+    window.speechSynthesis.speak(utter);
+  } catch (_) {}
+}
+
+function wireTickerControlsOnce() {
+  if (tickerControlsWired) return;
+  tickerControlsWired = true;
+  document.querySelectorAll("[data-ticker-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      tickerFilterMode = btn.getAttribute("data-ticker-filter") || "all";
+      document.querySelectorAll("[data-ticker-filter]").forEach((b) => {
+        const isAct = (b.getAttribute("data-ticker-filter") || "all") === tickerFilterMode;
+        b.classList.toggle("active", isAct);
+        b.setAttribute("aria-pressed", isAct ? "true" : "false");
+      });
+      renderBreakingTicker();
+    });
+  });
+  const audioBtn = $("tickerAudioToggleBtn");
+  if (audioBtn) {
+    audioBtn.addEventListener("click", () => {
+      tickerAudioEnabled = !tickerAudioEnabled;
+      audioBtn.classList.toggle("is-active", tickerAudioEnabled);
+      audioBtn.setAttribute("aria-pressed", tickerAudioEnabled ? "true" : "false");
+      audioBtn.setAttribute(
+        "aria-label",
+        tickerAudioEnabled
+          ? (state.lang === "en" ? "Mute breaking news audio" : "كتم صوت الأخبار العاجلة")
+          : (state.lang === "en" ? "Unmute breaking news audio" : "تشغيل صوت الأخبار العاجلة")
+      );
+      $("tickerAudioIconOff")?.classList.toggle("hidden", tickerAudioEnabled);
+      $("tickerAudioIconOn")?.classList.toggle("hidden", !tickerAudioEnabled);
+      if (tickerAudioEnabled) {
+        playTickerSoftChime();
+        renderBreakingTicker();
+      } else {
+        stopTickerSpeech();
+      }
+    });
   }
-  for (const a of state.cloudArticles) {
-    if (a.breaking && a.title) headlines.push({ title: a.title, newsId: a.id });
+}
+
+function renderBreakingTicker() {
+  wireTickerControlsOnce();
+  const bar = $("breakingTickerBar");
+  const track = $("breakingTickerTrack");
+  if (!bar || !track) return;
+  if (!state.appSettings.breakingTickerEnabled) {
+    bar.classList.add("hidden");
+    stopTickerSpeech();
+    return;
   }
-  for (const w of state.wireArticles) {
-    if (w.breaking && w.title) headlines.push({ title: w.title, newsId: w.id });
+
+  const allPool = [...state.cloudArticles, ...state.wireArticles];
+  let headlines = [];
+  if (tickerFilterMode === "tech") {
+    headlines = allPool.filter((a) => a.categoryId === "tech" && a.title).slice(0, 12).map((a) => ({ title: a.title, newsId: a.id }));
+  } else if (tickerFilterMode === "economy") {
+    headlines = allPool.filter((a) => a.categoryId === "economy" && a.title).slice(0, 12).map((a) => ({ title: a.title, newsId: a.id }));
+  }
+  if (!headlines.length) {
+    for (const b of state.breakingItems) {
+      if (b.active && b.title) headlines.push({ title: b.title, newsId: b.newsId || "" });
+    }
+    for (const a of state.cloudArticles) {
+      if (a.breaking && a.title) headlines.push({ title: a.title, newsId: a.id });
+    }
+    for (const w of state.wireArticles) {
+      if (w.breaking && w.title) headlines.push({ title: w.title, newsId: w.id });
+    }
+    if (!headlines.length && allPool.length) {
+      headlines = allPool.slice(0, 8).map((a) => ({ title: a.title, newsId: a.id }));
+    }
   }
   if (!headlines.length) {
     bar.classList.add("hidden");
     track.innerHTML = "";
+    stopTickerSpeech();
     return;
   }
   bar.classList.remove("hidden");
@@ -1383,11 +1500,12 @@ function renderBreakingTicker() {
   const doubled = [...headlines, ...headlines];
   track.innerHTML = doubled
     .map((h) => {
-      const href = h.newsId ? buildArticleUrl(h.newsId) : buildCategoryUrl("breaking");
+      const href = h.newsId ? buildArticleUrl(h.newsId) : buildCategoryUrl(tickerFilterMode === "all" ? "breaking" : tickerFilterMode);
       const attr = h.newsId ? `data-open-id="${escapeHtml(h.newsId)}"` : `data-cat="breaking"`;
       return `<a class="ticker-item" href="${escapeHtml(href)}" ${attr}>${escapeHtml(h.title)}</a>`;
     })
     .join("");
+  if (tickerAudioEnabled) speakTickerHeadlines(headlines);
 }
 
 // --- MULTI-PROXY RSS XML FETCHER (HIGH-RES IMAGES GUARANTEED) ---
@@ -1433,6 +1551,26 @@ function extractBestImageFromXmlItem(itemEl, rawDesc) {
   return best;
 }
 
+function classifyArticleCategorySmart(title, desc, fallbackId, fallbackName, lang = "ar") {
+  const tLow = String(title || "").toLowerCase();
+  const full = `${title || ""} ${desc || ""}`.toLowerCase();
+  const isSecurityOrConflict = /تصعيد|كتائب|حزب الله|استعداد قتالي|إنذار|عسكري|الجيش|غارة|صاروخ|قصف|حرب|اشتباك|سفارة|مسلح|هجوم|اعتقال|استهداف|ميليشيا|أمن|عملية عسكرية|military|missile|airstrike|war |conflict|troops|embassy|attack|militia|pentagon/.test(full);
+  const isStrongEconomy = /اقتصاد|نفط|أسهم|دولار|بنك|بورصة|تضخم|فائدة|ذهب|عملات|استثمار|ميزانية|economy|market|inflation|oil|trade|bank|stock|currency|gdp/.test(tLow)
+    || (!isSecurityOrConflict && /بورصة|تضخم|أسهم|سعر الصرف|الدولار|البنك المركزي|أسعار النفط|stock market|inflation|central bank|oil prices|gdp/.test(full));
+  const isBreaking = /عاجل|breaking|أقصى مستويات/.test(tLow) || (isSecurityOrConflict && /عاجل|أقصى مستويات/.test(full));
+  let catId = fallbackId === "economy" ? "world" : (fallbackId || "world");
+  if (isSecurityOrConflict) catId = "world";
+  else if (/رياض|كرة|دوري|مباراة|مونديال|football|soccer|olympic|championship|premier league/.test(full)) catId = "sports";
+  else if (/تكنولوج|ذكاء اصطناعي|هاتف|رقمي|برمج|artificial intelligence|cyber|apple|google|tech /.test(full)) catId = "tech";
+  else if (isStrongEconomy) catId = "economy";
+  else if (/فن|سينما|مهرجان|موسيق|ثقاف|cinema|film|music|festival|culture/.test(full)) catId = "art";
+  else if (/حادث|زلزال|حريق|شرطة|فيضان|earthquake|crash|flood|fire|police/.test(full)) catId = "accidents";
+  else if (/رئيس|حكوم|برلمان|وزير|انتخاب|president|minister|parliament|election|diplom/.test(full)) catId = "politics";
+  const matched = DEFAULT_CATEGORIES.find((c) => c.id === catId);
+  const catName = matched ? (lang === "en" ? matched.en : matched.ar) : (fallbackName || "الأخبار العالمية");
+  return { catId, catName, isBreaking };
+}
+
 async function fetchLiveWireFeeds() {
   const feeds = state.lang === "en" ? RSS_FEEDS.en : RSS_FEEDS.ar;
   const parser = new DOMParser();
@@ -1456,19 +1594,20 @@ async function fetchLiveWireFeeds() {
             const link = node.querySelector("link")?.textContent?.trim() || node.querySelector("link")?.getAttribute("href") || "";
             const pub = node.querySelector("pubDate, published, updated")?.textContent || "";
             const imageUrl = extractBestImageFromXmlItem(node, rawDesc);
+            const cls = classifyArticleCategorySmart(title, cleanDesc, f.catId, f.catName, wireLang);
             return {
               id: `wire_${wireLang}_${sha1Short(link || title)}`,
               title,
               summary: cleanDesc.slice(0, 650),
               content: cleanDesc,
-              categoryId: f.catId,
-              categoryName: f.catName,
+              categoryId: cls.catId,
+              categoryName: cls.catName,
               imageUrl,
               authorName: VERIFIED_JOURNALIST,
               sourceName: f.name,
               sourceUrl: link,
-              tags: [f.catName, f.name],
-              breaking: false,
+              tags: [cls.catName, f.name],
+              breaking: Boolean(cls.isBreaking),
               pinned: false,
               publishedMs: parseWireDateMs(pub, idx)
             };
@@ -1490,19 +1629,20 @@ async function fetchLiveWireFeeds() {
             .trim();
           const img = item.enclosure?.link || item.thumbnail || "";
           const itemLink = item.link || item.guid || "";
+          const cls = classifyArticleCategorySmart(item.title || "", cleanDesc, f.catId, f.catName, wireLang);
           return {
             id: `wire_${wireLang}_${sha1Short(itemLink || item.title)}`,
             title: item.title || "",
             summary: cleanDesc.slice(0, 650),
             content: cleanDesc,
-            categoryId: f.catId,
-            categoryName: f.catName,
+            categoryId: cls.catId,
+            categoryName: cls.catName,
             imageUrl: img,
             authorName: VERIFIED_JOURNALIST,
             sourceName: f.name,
             sourceUrl: itemLink,
-            tags: [f.catName, f.name],
-            breaking: false,
+            tags: [cls.catName, f.name],
+            breaking: Boolean(cls.isBreaking),
             pinned: false,
             publishedMs: parseWireDateMs(item.pubDate, idx)
           };
@@ -1593,11 +1733,37 @@ async function fetchVideoBulletins() {
     .filter((v) => v.videoId && !seenVid.has(v.videoId) && seenVid.add(v.videoId))
     .sort((a, b) => b.publishedMs - a.publishedMs);
   renderVideoBulletins();
+  renderHomeLiveVideosStrip();
   if (state.pendingDeepVideoId) {
     const vid = state.pendingDeepVideoId;
     state.pendingDeepVideoId = "";
     playVideoBulletin(vid);
   }
+}
+
+function renderHomeLiveVideosStrip() {
+  const strip = $("homeLiveVideosStrip");
+  if (!strip) return;
+  const items = (state.videoBulletins || []).slice(0, 8);
+  if (!items.length) {
+    strip.innerHTML = `<div class="muted-note">${state.lang === "en" ? "Loading live YouTube news bulletins..." : "جاري تحميل أحدث لايفات وتقارير اليوتيوب الإخبارية..."}</div>`;
+    return;
+  }
+  strip.innerHTML = items.map((v) => {
+    const href = buildVideoUrl(v.videoId);
+    return `
+      <a class="home-yt-card" href="${escapeHtml(href)}" data-play-video="${escapeHtml(v.videoId)}" data-video-title="${escapeHtml(v.title)}">
+        <div class="home-yt-thumb">
+          <img loading="lazy" src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" />
+          <span class="home-yt-badge">▶ ${v.isPromo ? "لايف / برومو" : "فيديو يوتيوب"}</span>
+        </div>
+        <div class="home-yt-meta">
+          <small>${escapeHtml(v.channelName)} • ${formatTimeAgo(v.publishedMs)}</small>
+          <strong>${escapeHtml(v.title)}</strong>
+        </div>
+      </a>
+    `;
+  }).join("");
 }
 
 function playVideoBulletin(videoId, titleOverride) {
@@ -1794,6 +1960,18 @@ async function openArticleModal(id) {
 
   if (!art.isWire && state.user && !art.id.startsWith("wire_")) {
     updateDoc(doc(db, "news", art.id), { viewsCount: increment(1) }).catch(() => {});
+    updateDoc(doc(db, "analytics", "summary"), {
+      totalViews: increment(1),
+      dailyReads: increment(1),
+      updatedAt: serverTimestamp()
+    }).catch(() => {});
+    if (art.categoryId) {
+      updateDoc(doc(db, "analytics", `cat_${safeDocId(art.categoryId)}`), {
+        totalViews: increment(1),
+        dailyReads: increment(1),
+        updatedAt: serverTimestamp()
+      }).catch(() => {});
+    }
   }
 
   if (state.pendingNotifAction) {
@@ -1985,9 +2163,10 @@ function subscribeArticleComments(newsId) {
   }
   sec.classList.remove("hidden");
 
+  const normalizedNewsId = safeDocId(newsId);
   const q = query(
     collection(db, "article_comments"),
-    where("newsId", "==", newsId),
+    where("newsId", "==", normalizedNewsId),
     where("status", "==", "approved")
   );
   state.unsubComments = onSnapshot(
@@ -1999,16 +2178,23 @@ function subscribeArticleComments(newsId) {
       $("commentsCountLabel").textContent = String(items.length);
       $("commentsList").innerHTML = items.length
         ? items
-            .map(
-              (c) => `
+            .map((c) => {
+              const likedArr = Array.isArray(c.likedByUids) ? c.likedByUids : [];
+              const likedByMe = state.user && likedArr.includes(state.user.uid);
+              const canDelete = state.user && (state.isPrimaryOwner || c.userId === state.user.uid);
+              return `
           <div class="comment-item">
             <div class="comment-head">
               <span>${escapeHtml(c.authorName || "قارئ نجم نيوز")}</span>
               <span>${formatTimeAgo(toEpochMs(c.createdAt))}</span>
             </div>
             <div>${escapeHtml(c.text)}</div>
-          </div>`
-            )
+            <div class="comment-actions" style="display:flex;gap:8px;margin-top:6px;">
+              <button class="btn-outline-sm" data-like-comment="${escapeHtml(c.id)}" type="button">${likedByMe ? "❤️" : "🤍"} ${Number(c.likesCount || 0)}</button>
+              ${canDelete ? `<button class="btn-outline-sm" data-del-comment="${escapeHtml(c.id)}" type="button">حذف</button>` : ""}
+            </div>
+          </div>`;
+            })
             .join("")
         : `<p class="muted-note">لا توجد تعليقات بعد. كن أول من يشارك برأيه.</p>`;
     },
@@ -2080,6 +2266,12 @@ async function toggleBookmark(artId) {
         listName: "المفضلة",
         savedAt: serverTimestamp()
       }).catch(() => {});
+      if (payload.categoryId) {
+        updateDoc(doc(db, "analytics", `cat_${safeDocId(payload.categoryId)}`), {
+          bookmarksCount: increment(1),
+          updatedAt: serverTimestamp()
+        }).catch(() => {});
+      }
     }
     showToast("تم حفظ الخبر ومزامنته.");
   }
@@ -2898,9 +3090,129 @@ function startPublicListeners() {
         renderLiveChannels();
         evaluateAppUpdate(true);
       }
+      setCloudSyncBadge(true, "متصل • مزامنة فورية");
+    },
+    () => {
+      setCloudSyncBadge(false, "وضع عدم الاتصال / إعادة المحاولة");
+    }
+  );
+
+  // Real-time cloud categories sync between App & Website
+  onSnapshot(
+    query(collection(db, "categories"), where("active", "==", true)),
+    (snap) => {
+      if (!snap.empty) {
+        const remote = snap.docs
+          .map((d) => {
+            const data = d.data() || {};
+            const base = DEFAULT_CATEGORIES.find((c) => c.id === d.id);
+            return {
+              id: d.id,
+              ar: data.name || base?.ar || d.id,
+              en: base?.en || data.name || d.id,
+              order: Number(data.order ?? base?.order ?? 99)
+            };
+          })
+          .sort((a, b) => a.order - b.order);
+        state.categories = remote;
+        renderCategories();
+      }
     },
     () => {}
   );
+}
+
+function setCloudSyncBadge(online, text) {
+  const badge = $("cloudSyncStateBadge");
+  if (!badge) return;
+  badge.textContent = text;
+  badge.style.background = online ? "rgba(0, 230, 157, 0.16)" : "rgba(255, 34, 82, 0.16)";
+  badge.style.color = online ? "#00e69d" : "#ff5f7d";
+}
+
+function renderCloudAnalyticsUI() {
+  const summary = state.cloudAnalyticsSummary;
+  const totalArticles = state.adminAllArticles.filter((a) => a.status === "published").length || Number(summary?.totalArticles || 0);
+  const articleViews = state.adminAllArticles.reduce((acc, a) => acc + Number(a.viewsCount || 0), 0);
+  const totalViews = Math.max(articleViews, Number(summary?.totalViews || 0));
+  const totalComments = Math.max(state.ownerAllComments.length, Number(summary?.totalComments || 0));
+  const totalInteractions = state.cloudCategoryAnalytics.reduce(
+    (acc, c) => acc + Number(c.bookmarksCount || 0) + Number(c.sharesCount || 0) + Number(c.commentsCount || 0) + Number(c.linkCopiesCount || 0),
+    0
+  );
+  if ($("cloudStatArticles")) $("cloudStatArticles").textContent = String(totalArticles);
+  if ($("cloudStatViews")) $("cloudStatViews").textContent = String(totalViews);
+  if ($("cloudStatComments")) $("cloudStatComments").textContent = String(totalComments);
+  if ($("cloudStatInteractions")) $("cloudStatInteractions").textContent = String(totalInteractions);
+
+  const listBox = $("ownerCategoryAnalyticsList");
+  if (listBox) {
+    const cloudByCat = new Map(
+      state.cloudCategoryAnalytics.map((c) => [c.categoryId || String(c.id || "").replace(/^cat_/, ""), c])
+    );
+    const rows = state.categories.slice(0, 8).map((cat) => {
+      const catArticles = state.adminAllArticles.filter((a) => a.categoryId === cat.id || (cat.id === "breaking" && a.breaking));
+      const c = cloudByCat.get(cat.id);
+      const reads = Math.max(catArticles.reduce((s, a) => s + Number(a.viewsCount || 0), 0), Number(c?.totalViews || 0));
+      const cmts = Math.max(state.ownerAllComments.filter((m) => m.categoryId === cat.id).length, Number(c?.commentsCount || 0));
+      const inter = Number(c?.bookmarksCount || 0) + Number(c?.sharesCount || 0) + cmts + Number(c?.linkCopiesCount || 0);
+      return `<div class="mini-row"><span><strong>${escapeHtml(cat.ar)}</strong> (${Math.max(catArticles.length, Number(c?.totalArticles || 0))} خبر)</span><span class="muted-note">👁 ${reads} • 💬 ${cmts} • ⚡ ${inter}</span></div>`;
+    });
+    listBox.innerHTML = rows.join("");
+  }
+}
+
+async function syncWebAnalyticsToCloud() {
+  const healthEl = $("cloudSyncHealthText");
+  if (!state.user || !state.isPrimaryOwner) {
+    showToast("مزامنة التحليلات متاحة للمالك الموثق فقط.");
+    return;
+  }
+  try {
+    if (healthEl) healthEl.textContent = "جاري فحص اتصال Firebase ومزامنة الأخبار والتعليقات والتحليلات...";
+    const pubSnap = await getDocs(query(collection(db, "news"), where("status", "==", "published"), limit(100)));
+    const allArt = state.adminAllArticles.length ? state.adminAllArticles : pubSnap.docs.map((d) => normalizeFirestoreArticle(d.id, d.data()));
+    const totalViews = allArt.reduce((acc, a) => acc + Number(a.viewsCount || 0), 0);
+    const totalArticles = allArt.filter((a) => a.status === "published").length;
+    const totalComments = state.ownerAllComments.length;
+    const prevDaily = Number(state.cloudAnalyticsSummary?.dailyReads || 0);
+    await setDoc(doc(db, "analytics", "summary"), {
+      totalViews,
+      totalArticles,
+      dailyReads: Math.max(prevDaily, totalViews),
+      totalComments,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+
+    for (const cat of state.categories) {
+      const catId = safeDocId(cat.id);
+      const catArticles = allArt.filter((a) => a.categoryId === cat.id || (cat.id === "breaking" && a.breaking));
+      const catViews = catArticles.reduce((s, a) => s + Number(a.viewsCount || 0), 0);
+      const catComments = state.ownerAllComments.filter((m) => m.categoryId === cat.id).length;
+      const existing = state.cloudCategoryAnalytics.find((c) => (c.categoryId || String(c.id || "").replace(/^cat_/, "")) === cat.id);
+      await setDoc(doc(db, "analytics", `cat_${catId}`), {
+        categoryId: cat.id,
+        totalViews: catViews,
+        totalArticles: catArticles.length,
+        dailyReads: Math.max(Number(existing?.dailyReads || 0), catViews),
+        bookmarksCount: Number(existing?.bookmarksCount || 0),
+        sharesCount: Number(existing?.sharesCount || 0),
+        commentsCount: Math.max(Number(existing?.commentsCount || 0), catComments),
+        linkCopiesCount: Number(existing?.linkCopiesCount || 0),
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+    }
+    setCloudSyncBadge(true, "متزامن سحابياً ✓");
+    if (healthEl) {
+      healthEl.textContent = `متصل بقاعدة ${FIRESTORE_DB_ID.slice(0, 26)}… • المقالات: ${totalArticles} • القراءات: ${totalViews} • التعليقات: ${totalComments}`;
+    }
+    showToast("تم فحص Firebase ومزامنة التحليلات سحابياً بنجاح!");
+  } catch (err) {
+    console.error("Cloud analytics sync failed:", err);
+    setCloudSyncBadge(false, "خطأ في المزامنة");
+    if (healthEl) healthEl.textContent = `تعذر إتمام المزامنة السحابية: ${err?.message || "تحقق من قواعد الصلاحيات والاتصال"}`;
+    showToast("تعذر مزامنة التحليلات السحابية.");
+  }
 }
 
 // --- AUTH STATE & OWNER-ONLY PUBLISHING GATE ---
@@ -3124,7 +3436,54 @@ function startAdminListeners() {
         .sort((a, b) => (b.publishedMs || 0) - (a.publishedMs || 0));
       $("ownerArticlesCount").textContent = String(state.adminAllArticles.length);
       renderOwnerArticlesList();
+      renderCloudAnalyticsUI();
     })
+  );
+
+  // Real-time cloud comments moderation (synced with Android app)
+  state.unsubAdmin.push(
+    onSnapshot(query(collection(db, "article_comments"), limit(120)), (snap) => {
+      state.ownerAllComments = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
+      if ($("ownerCommentsCount")) $("ownerCommentsCount").textContent = String(state.ownerAllComments.length);
+      const box = $("ownerCommentsList");
+      if (box) {
+        box.innerHTML = state.ownerAllComments.length
+          ? state.ownerAllComments.slice(0, 20).map((c) => `
+              <div class="mini-row">
+                <div>
+                  <strong>${escapeHtml(c.authorName || "قارئ")} • ${c.status === "hidden" ? "مخفي" : "ظاهر"}</strong>
+                  <div class="muted-note">${escapeHtml((c.newsTitle || c.newsId || "").slice(0, 60))}</div>
+                  <div>${escapeHtml((c.text || "").slice(0, 140))}</div>
+                </div>
+                <div style="display:flex;gap:4px;flex-direction:column;">
+                  <button class="btn-outline-sm" data-mod-comment="${escapeHtml(c.id)}" data-next-status="${c.status === "hidden" ? "approved" : "hidden"}" type="button">${c.status === "hidden" ? "إظهار" : "إخفاء"}</button>
+                  <button class="btn-outline-sm" data-del-comment="${escapeHtml(c.id)}" type="button">حذف</button>
+                </div>
+              </div>`).join("")
+          : `<p class="muted-note">لا توجد تعليقات سحابية بعد.</p>`;
+      }
+      renderCloudAnalyticsUI();
+    })
+  );
+
+  // Real-time cloud analytics summary & per-category docs
+  state.unsubAdmin.push(
+    onSnapshot(collection(db, "analytics"), (snap) => {
+      state.cloudCategoryAnalytics = [];
+      state.cloudAnalyticsSummary = null;
+      for (const d of snap.docs) {
+        const data = { id: d.id, ...d.data() };
+        if (d.id === "summary") state.cloudAnalyticsSummary = data;
+        else if (d.id.startsWith("cat_")) state.cloudCategoryAnalytics.push(data);
+      }
+      setCloudSyncBadge(true, "متصل • مزامنة فورية");
+      if ($("cloudSyncHealthText") && state.cloudAnalyticsSummary) {
+        $("cloudSyncHealthText").textContent = `مزامنة فورية نشطة مع قاعدة ${FIRESTORE_DB_ID.slice(0, 26)}… • آخر تحديث: ${formatTimeAgo(toEpochMs(state.cloudAnalyticsSummary.updatedAt))}`;
+      }
+      renderCloudAnalyticsUI();
+    }, () => {})
   );
 
   state.unsubAdmin.push(
@@ -5024,6 +5383,60 @@ function initEvents() {
       return;
     }
 
+    const likeCommentBtn = e.target.closest("[data-like-comment]");
+    if (likeCommentBtn) {
+      if (!state.user) {
+        $("authModal").classList.remove("hidden");
+        showToast("سجّل الدخول للإعجاب بالتعليق.");
+        return;
+      }
+      const cid = likeCommentBtn.getAttribute("data-like-comment");
+      const ref = doc(db, "article_comments", cid);
+      runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+        const list = Array.isArray(data.likedByUids) ? [...data.likedByUids] : [];
+        const idx = list.indexOf(state.user.uid);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(state.user.uid);
+        tx.update(ref, {
+          likedByUids: list,
+          likesCount: list.length,
+          updatedAt: serverTimestamp()
+        });
+      }).catch((err) => {
+        console.error(err);
+        showToast("تعذر تحديث الإعجاب.");
+      });
+      return;
+    }
+
+    const modCommentBtn = e.target.closest("[data-mod-comment]");
+    if (modCommentBtn && state.isPrimaryOwner) {
+      const cid = modCommentBtn.getAttribute("data-mod-comment");
+      const nextStatus = modCommentBtn.getAttribute("data-next-status") || "hidden";
+      updateDoc(doc(db, "article_comments", cid), {
+        status: nextStatus,
+        updatedAt: serverTimestamp()
+      }).then(() => showToast(nextStatus === "hidden" ? "تم إخفاء التعليق." : "تم إظهار التعليق.")).catch(console.error);
+      return;
+    }
+
+    const delCommentBtn = e.target.closest("[data-del-comment]");
+    if (delCommentBtn && state.user) {
+      const cid = delCommentBtn.getAttribute("data-del-comment");
+      if (confirm("حذف هذا التعليق؟")) {
+        deleteDoc(doc(db, "article_comments", cid))
+          .then(() => showToast("تم حذف التعليق."))
+          .catch((err) => {
+            console.error(err);
+            showToast("تعذر حذف التعليق.");
+          });
+      }
+      return;
+    }
+
     const approveUpgBtn = e.target.closest("[data-approve-upgrade]");
     if (approveUpgBtn && state.isPrimaryOwner && state.user) {
       const uid = approveUpgBtn.getAttribute("data-approve-upgrade");
@@ -5163,13 +5576,25 @@ function initEvents() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
+      updateDoc(doc(db, "analytics", "summary"), {
+        totalComments: increment(1),
+        updatedAt: serverTimestamp()
+      }).catch(() => {});
+      if (state.openArticle.categoryId) {
+        updateDoc(doc(db, "analytics", `cat_${safeDocId(state.openArticle.categoryId)}`), {
+          commentsCount: increment(1),
+          updatedAt: serverTimestamp()
+        }).catch(() => {});
+      }
       $("commentInput").value = "";
-      showToast("تم نشر تعليقك.");
+      showToast("تم نشر تعليقك ومزامنته سحابياً.");
     } catch (err) {
       console.error(err);
       showToast("تعذر نشر التعليق.");
     }
   });
+
+  $("syncCloudAnalyticsBtn")?.addEventListener("click", syncWebAnalyticsToCloud);
 
   $("closeFbModalBtn").addEventListener("click", () => $("fbModal").classList.add("hidden"));
   $("copyFbCaptionBtn").addEventListener("click", async () => {
@@ -5673,6 +6098,8 @@ function isUsableNewsPhotoUrl(url) {
   return true;
 }
 
+let fbAutoCountdownHandle = null;
+
 function loadFbAutoCfg() {
   try {
     const raw = localStorage.getItem(FB_AUTO_STORAGE_KEY);
@@ -5686,7 +6113,8 @@ function loadFbAutoCfg() {
       edition: Math.max(1, Number(parsed.edition) || 1),
       publishedIds: Array.isArray(parsed.publishedIds) ? parsed.publishedIds : [],
       publishedTitles: Array.isArray(parsed.publishedTitles) ? parsed.publishedTitles : [],
-      lastStatus: String(parsed.lastStatus || "")
+      lastStatus: String(parsed.lastStatus || ""),
+      nextRunAt: Number(parsed.nextRunAt) || 0
     };
   } catch (_) {
     return {
@@ -5698,7 +6126,8 @@ function loadFbAutoCfg() {
       edition: 1,
       publishedIds: [],
       publishedTitles: [],
-      lastStatus: ""
+      lastStatus: "",
+      nextRunAt: 0
     };
   }
 }
@@ -5741,6 +6170,27 @@ function pickDistinctArticlesForFb(allArticles, cfg, count = FB_AUTO_BATCH_SIZE)
   return picked;
 }
 
+async function fetchFullArticleBodyForFb(art) {
+  const curContent = String(art.content || "").trim();
+  if (curContent.length >= 360 || !art.sourceUrl || !art.sourceUrl.startsWith("http")) return art;
+  try {
+    const html = await fetchTextViaCorsProxies(art.sourceUrl);
+    if (!html) return art;
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const paras = Array.from(doc.querySelectorAll("article p, main p, .article-body p, p"))
+      .map((p) => (p.textContent || "").replace(/\s+/g, " ").trim())
+      .filter((t) => t.length >= 55 && !/حقوق النشر|اشترك|جميع الحقوق|cookies|BBC/i.test(t))
+      .slice(0, 8);
+    if (paras.length >= 2) {
+      const joined = paras.join("\n\n");
+      if (joined.length > curContent.length) {
+        return { ...art, content: joined, summary: art.summary || paras[0].slice(0, 260) };
+      }
+    }
+  } catch (_) {}
+  return art;
+}
+
 function buildNumberedFbPost(art, editionNumber, pageName) {
   const num = String(Math.max(1, editionNumber || 1)).padStart(3, "0");
   const stamp = new Date().toLocaleString("en-GB", {
@@ -5753,55 +6203,122 @@ function buildNumberedFbPost(art, editionNumber, pageName) {
   });
   const isBreaking = Boolean(art.breaking || art.categoryId === "breaking");
   const catName = String(art.categoryName || "أخبار").trim();
-  const header = isBreaking
-    ? `🚨 عاجل ومؤكد | نشرة نجم نيوز #${num}`
+  const leadTag = isBreaking
+    ? "🚨 عاجل ومؤكد"
     : art.categoryId === "economy"
-      ? `📊 ملف الاقتصاد | نشرة #${num} — ${pageName || "NEGM NEWS"}`
-      : art.categoryId === "sports"
-        ? `⚽ رياضة | نشرة #${num} — ${pageName || "NEGM NEWS"}`
-        : art.categoryId === "world"
-          ? `🌍 تطورات العالم | نشرة #${num} — ${pageName || "NEGM NEWS"}`
-          : `⚡ تغطية خاصة #${num} | ${pageName || "NEGM NEWS"}`;
+      ? "📊 اقتصاد وأسواق"
+      : art.categoryId === "tech"
+        ? "💻 تكنولوجيا"
+        : art.categoryId === "sports"
+          ? "⚽ رياضة"
+          : art.categoryId === "politics"
+            ? "🏛️ سياسة"
+            : art.categoryId === "world"
+              ? "🌍 أخبار العالم"
+              : "📰 تغطية خاصة";
 
   const rawTitle = String(art.title || "").trim();
   const rawSummary = String(art.summary || "").trim();
   const rawContent = String(art.content || "").trim();
-  const fullBody = (rawContent.length > rawSummary.length ? rawContent : rawSummary || rawContent).slice(0, 1800);
+  const fullBody = (rawContent.length > rawSummary.length ? rawContent : rawSummary || rawContent).slice(0, 2600);
   const paragraphs = fullBody
     .split(/\n+/)
     .map((p) => p.trim())
-    .filter((p) => p.length > 8 && p !== rawTitle)
-    .slice(0, 8);
+    .filter((p) => p.length > 10 && p !== rawTitle)
+    .slice(0, 10);
 
   const source = String(art.sourceName || "نجم نيوز").trim();
   const url = buildArticleUrl(art.id || "home");
-  const lines = [
-    header,
-    "━━━━━━━━━━━━━━━━━━",
-    `📌 ${rawTitle}`,
-    ""
-  ];
+  const hashCat = catName.replace(/[^\p{L}\p{N}]+/gu, "_") || "أخبار";
+
+  // Headline FIRST on line 1 so Facebook Feed preview never hides the story behind "...المزيد"
+  const lines = [`${leadTag} | ${rawTitle}`, ""];
   if (rawSummary && rawSummary !== rawTitle && (!paragraphs.length || !paragraphs[0].startsWith(rawSummary.slice(0, 40)))) {
     lines.push(rawSummary, "");
   }
   if (paragraphs.length > 1) {
-    paragraphs.forEach((p, idx) => lines.push(`${idx + 1}️⃣ ${p}`));
+    paragraphs.forEach((p, idx) => {
+      lines.push(`▪️ ${p}`);
+      if (idx < paragraphs.length - 1) lines.push("");
+    });
     lines.push("");
   } else if (paragraphs.length === 1) {
     lines.push(paragraphs[0], "");
   } else if (fullBody && fullBody !== rawTitle) {
     lines.push(fullBody, "");
   }
-  const hashCat = catName.replace(/[^\p{L}\p{N}]+/gu, "_") || "أخبار";
   lines.push(
-    `🗂 القسم: ${catName} • المصدر: ${source}`,
-    `✍️ متابعة: ${VERIFIED_JOURNALIST} ✓`,
-    `🕒 توقيت القاهرة: ${stamp}`,
-    `🔗 التفاصيل الكاملة على الموقع: ${url}`,
     "━━━━━━━━━━━━━━━━━━",
+    `📺 ${pageName || "NEGM NEWS"} | نشرة #${num} • القسم: ${catName} • المصدر: ${source}`,
+    `✍️ متابعة وتحرير: ${VERIFIED_JOURNALIST} ✓`,
+    `🕒 توقيت القاهرة: ${stamp}`,
+    `🔗 اقرأ التفاصيل الكاملة: ${url}`,
     `#نجم_نيوز #NEGM_NEWS #عاجل #${hashCat} #أخبار_مباشرة`
   );
   return lines.join("\n");
+}
+
+async function loadImageViaCorsProxyForCanvas(url) {
+  if (!url) return null;
+  const direct = await loadImageSafe(url);
+  if (direct) return direct;
+  const proxyUrls = [
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+    `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`
+  ];
+  for (const pu of proxyUrls) {
+    try {
+      const resp = await fetch(pu, { signal: AbortSignal.timeout(7000) });
+      if (!resp.ok) continue;
+      const blob = await resp.blob();
+      if (!blob.type.startsWith("image/")) continue;
+      const objUrl = URL.createObjectURL(blob);
+      const img = await loadImageSafe(objUrl);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+      if (img) return img;
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function buildBrandedFbBannerBlob(art, editionNumber, targetCanvas = null) {
+  const canvas = targetCanvas || document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1080;
+  const coverImg = (await loadImageViaCorsProxyForCanvas(art.imageUrl)) || (await loadImageSafe("./assets/studio.jpg"));
+  const logoImg = await loadImageSafe("./assets/logo.png");
+  const preset = (art.breaking || art.categoryId === "breaking")
+    ? "crimson"
+    : art.categoryId === "economy"
+      ? "gold"
+      : art.categoryId === "tech"
+        ? "neon"
+        : art.categoryId === "sports"
+          ? "emerald"
+          : "masthead3d";
+  await drawBrandedFacebookPoster(canvas, art, "square", preset, { coverImg, logoImg });
+  if (targetCanvas) return null;
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.92);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+function updateFbCountdownDisplay() {
+  const cdEl = $("fbAutoCountdown");
+  if (!cdEl) return;
+  const cfg = loadFbAutoCfg();
+  if (!cfg.enabled || !cfg.pageId || !cfg.token || !cfg.nextRunAt) {
+    cdEl.textContent = "متوقف";
+    return;
+  }
+  const remSec = Math.max(0, Math.round((cfg.nextRunAt - Date.now()) / 1000));
+  const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
+  const ss = String(remSec % 60).padStart(2, "0");
+  cdEl.textContent = `${mm}:${ss}`;
 }
 
 function renderFbAutoUI(cfg) {
@@ -5823,6 +6340,7 @@ function renderFbAutoUI(cfg) {
   document.querySelectorAll("[data-fb-interval]").forEach((btn) => {
     btn.classList.toggle("active", Number(btn.getAttribute("data-fb-interval")) === cfg.intervalMin);
   });
+  updateFbCountdownDisplay();
   if (statusEl) {
     if (cfg.lastStatus) {
       statusEl.textContent = cfg.lastStatus;
@@ -5833,11 +6351,32 @@ function renderFbAutoUI(cfg) {
   }
 }
 
-async function publishSingleArticleToFb(art, editionNumber, cfg) {
+async function publishSingleArticleToFb(rawArt, editionNumber, cfg) {
+  const art = await fetchFullArticleBodyForFb(rawArt);
   const caption = buildNumberedFbPost(art, editionNumber, cfg.pageName);
   const pageId = encodeURIComponent(cfg.pageId);
 
-  // 1) Publish as REAL HD NEWS PHOTO + FULL STORY CAPTION (no generic homepage link card!)
+  // 1) PRIMARY: Upload branded 1080x1080 NEGM NEWS broadcast banner JPEG directly
+  try {
+    const bannerBlob = await buildBrandedFbBannerBlob(art, editionNumber);
+    if (bannerBlob && bannerBlob.size > 1000) {
+      const fd = new FormData();
+      fd.append("source", bannerBlob, `negm_news_banner_${editionNumber}.jpg`);
+      fd.append("caption", caption);
+      fd.append("published", "true");
+      fd.append("access_token", cfg.token);
+      const bResp = await fetch(`${FB_GRAPH_BASE}/${pageId}/photos`, {
+        method: "POST",
+        body: fd
+      });
+      const bData = await bResp.json().catch(() => ({}));
+      if (bResp.ok && (bData.post_id || bData.id)) {
+        return { id: bData.post_id || bData.id, mode: "banner" };
+      }
+    }
+  } catch (_) {}
+
+  // 2) Fallback: Real article photo URL + full story caption
   if (isUsableNewsPhotoUrl(art.imageUrl)) {
     try {
       const photoBody = new URLSearchParams({
@@ -5854,12 +6393,10 @@ async function publishSingleArticleToFb(art, editionNumber, cfg) {
       if (pResp.ok && (pData.post_id || pData.id)) {
         return { id: pData.post_id || pData.id, mode: "photo" };
       }
-    } catch (_) {
-      // Fall through to full text /feed post without hijacked link preview
-    }
+    } catch (_) {}
   }
 
-  // 2) Fallback: Full text story on /{pageId}/feed WITHOUT passing `link=` so Meta won't attach the generic site banner
+  // 3) Final fallback: Full text story on /{pageId}/feed (no generic homepage link card)
   const feedBody = new URLSearchParams({
     message: caption,
     access_token: cfg.token
@@ -5875,6 +6412,48 @@ async function publishSingleArticleToFb(art, editionNumber, cfg) {
   return { id: fData.id || "published", mode: "feed" };
 }
 
+async function publishLatestYouTubeVideoToFb() {
+  const cfg = loadFbAutoCfg();
+  if (!cfg.pageId || !cfg.token) {
+    showToast("أدخل Page ID و Access Token أولاً لنشر الفيديو.");
+    return;
+  }
+  const videos = state.videoBulletins || [];
+  if (!videos.length) {
+    showToast("جاري تحميل فيديوهات اليوتيوب — حاول بعد لحظات.");
+    return;
+  }
+  const video = videos.find((v) => !cfg.publishedIds.includes(`yt_${v.videoId}`)) || videos[0];
+  const ytUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
+  const art = {
+    id: `yt_${video.videoId}`,
+    title: video.title,
+    summary: video.description || `تغطية فيديو حصرية من ${video.channelName} عبر نجم نيوز.`,
+    content: `${video.description || ""}\n\n📺 شاهد الفيديو مباشرة على يوتيوب:\n${ytUrl}`,
+    categoryId: "breaking",
+    categoryName: "فيديو ولايف",
+    imageUrl: video.thumb,
+    sourceName: video.channelName,
+    sourceUrl: ytUrl,
+    breaking: true
+  };
+  try {
+    const res = await publishSingleArticleToFb(art, cfg.edition, cfg);
+    cfg.publishedIds.push(art.id);
+    if (cfg.publishedIds.length > 250) cfg.publishedIds = cfg.publishedIds.slice(-250);
+    cfg.edition += 1;
+    cfg.lastStatus = `✓ تم نشر فيديو يوتيوب «${video.title.slice(0, 42)}…» (${res.mode === "banner" ? "بنر نجم نيوز" : res.mode})`;
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    showToast(cfg.lastStatus);
+  } catch (err) {
+    cfg.lastStatus = `تعذر نشر الفيديو: ${err.message}`;
+    saveFbAutoCfg(cfg);
+    renderFbAutoUI(cfg);
+    showToast(cfg.lastStatus);
+  }
+}
+
 async function runFbAutoPublishOnce(manual = false) {
   const cfg = loadFbAutoCfg();
   if (!cfg.enabled && !manual) return;
@@ -5888,6 +6467,7 @@ async function runFbAutoPublishOnce(manual = false) {
   const batch = pickDistinctArticlesForFb(all, cfg, FB_AUTO_BATCH_SIZE);
   if (!batch.length) {
     cfg.lastStatus = "لا توجد أخبار جديدة غير منشورة حالياً (كل الأخبار المتاحة نُشرت بالفعل دون تكرار).";
+    cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
     saveFbAutoCfg(cfg);
     renderFbAutoUI(cfg);
     return;
@@ -5907,7 +6487,8 @@ async function runFbAutoPublishOnce(manual = false) {
       if (cfg.publishedIds.length > 250) cfg.publishedIds = cfg.publishedIds.slice(-250);
       if (cfg.publishedTitles.length > 250) cfg.publishedTitles = cfg.publishedTitles.slice(-250);
       cfg.edition += 1;
-      publishedResults.push(`#${numStr} (${res.mode === "photo" ? "صورة+خبر كامل" : "خبر كامل"})`);
+      const modeLbl = res.mode === "banner" ? "بنر نجم نيوز+خبر كامل" : (res.mode === "photo" ? "صورة+خبر كامل" : "خبر كامل");
+      publishedResults.push(`#${numStr} (${modeLbl})`);
       saveFbAutoCfg(cfg);
       if (i < batch.length - 1) {
         await new Promise((r) => setTimeout(r, 1400));
@@ -5917,6 +6498,7 @@ async function runFbAutoPublishOnce(manual = false) {
     }
   }
 
+  cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
   if (publishedResults.length) {
     cfg.lastStatus = `✓ تم نشر ${publishedResults.length} خبر منفصل: ${publishedResults.join(" • ")}` + (errors.length ? ` | تعذر: ${errors[0]}` : "");
   } else {
@@ -5932,10 +6514,20 @@ function scheduleFbAutoTimer() {
     clearInterval(fbAutoTimerHandle);
     fbAutoTimerHandle = null;
   }
+  if (fbAutoCountdownHandle) {
+    clearInterval(fbAutoCountdownHandle);
+    fbAutoCountdownHandle = null;
+  }
   const cfg = loadFbAutoCfg();
   if (cfg.enabled && cfg.pageId && cfg.token) {
+    if (!cfg.nextRunAt || cfg.nextRunAt < Date.now() - 60000) {
+      cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
+      saveFbAutoCfg(cfg);
+    }
     fbAutoTimerHandle = setInterval(() => runFbAutoPublishOnce(false), cfg.intervalMin * 60 * 1000);
+    fbAutoCountdownHandle = setInterval(updateFbCountdownDisplay, 1000);
   }
+  updateFbCountdownDisplay();
 }
 
 function initOwnerFbAutoPublisher() {
@@ -5947,8 +6539,9 @@ function initOwnerFbAutoPublisher() {
   $("fbAutoEnabledCheck")?.addEventListener("change", (e) => {
     cfg = loadFbAutoCfg();
     cfg.enabled = Boolean(e.target.checked);
+    cfg.nextRunAt = cfg.enabled ? Date.now() + cfg.intervalMin * 60 * 1000 : 0;
     cfg.lastStatus = cfg.enabled
-      ? `تم تفعيل النشر التلقائي: خبرين كاملين كل ${cfg.intervalMin} دقيقة (الإشعارات كل 15 دقيقة).`
+      ? `تم تفعيل النشر التلقائي: خبرين ببنر نجم نيوز كل ${cfg.intervalMin} دقيقة (الإشعارات كل 15 دقيقة).`
       : "تم إيقاف النشر التلقائي مؤقتاً.";
     saveFbAutoCfg(cfg);
     renderFbAutoUI(cfg);
@@ -5959,6 +6552,7 @@ function initOwnerFbAutoPublisher() {
     btn.addEventListener("click", () => {
       cfg = loadFbAutoCfg();
       cfg.intervalMin = Number(btn.getAttribute("data-fb-interval")) || 5;
+      if (cfg.enabled) cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
       saveFbAutoCfg(cfg);
       renderFbAutoUI(cfg);
       scheduleFbAutoTimer();
@@ -6004,7 +6598,6 @@ function initOwnerFbAutoPublisher() {
         accountErrMsg = e.message || "";
       }
 
-      // business_management permission: inspect Business Manager accounts if available
       try {
         const bResp = await fetch(
           `${FB_GRAPH_BASE}/me/businesses?fields=id,name,verification_status&access_token=${encodeURIComponent(token)}`
@@ -6013,7 +6606,6 @@ function initOwnerFbAutoPublisher() {
         if (bResp.ok && Array.isArray(bData.data)) bizInfo = bData.data;
       } catch (_) {}
 
-      // Direct Page Access Token fallback: /me?fields=id,name,followers_count,fan_count
       if (!pages.length) {
         const meResp = await fetch(
           `${FB_GRAPH_BASE}/me?fields=id,name,category,followers_count,fan_count&access_token=${encodeURIComponent(token)}`
@@ -6046,7 +6638,7 @@ function initOwnerFbAutoPublisher() {
             cfg.pageName = b.getAttribute("data-pname") || "NEGM NEWS";
             const ptok = b.getAttribute("data-ptok") || "";
             if (ptok) cfg.token = ptok;
-            cfg.lastStatus = `✓ تم اختيار صفحة «${cfg.pageName}» (${cfg.pageId}) — جاهزة لنشر خبرين كل ${cfg.intervalMin} د.`;
+            cfg.lastStatus = `✓ تم اختيار صفحة «${cfg.pageName}» (${cfg.pageId}) — جاهزة لنشر خبرين ببنر نجم نيوز كل ${cfg.intervalMin} د.`;
             saveFbAutoCfg(cfg);
             renderFbAutoUI(cfg);
             scheduleFbAutoTimer();
@@ -6074,7 +6666,7 @@ function initOwnerFbAutoPublisher() {
     }
   });
 
-  // pages_read_engagement: Live Page fans/followers & recent posts reactions/comments/shares
+  // pages_read_engagement: Live Page followers, recent posts reactions/comments/shares + post views/impressions
   $("fbAutoInsightsBtn")?.addEventListener("click", async () => {
     const box = $("fbAutoInsightsBox");
     cfg = loadFbAutoCfg();
@@ -6086,28 +6678,43 @@ function initOwnerFbAutoPublisher() {
     }
     if (box) {
       box.classList.remove("hidden");
-      box.textContent = "جاري جلب إحصائيات الصفحة الحقيقية من Meta...";
+      box.textContent = "جاري جلب المشاهدات وإحصائيات الصفحة الحقيقية من Meta...";
     }
     try {
       const [metaR, postsR] = await Promise.all([
         fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(pid)}?fields=name,fan_count,followers_count,talking_about_count,website&access_token=${encodeURIComponent(tok)}`),
-        fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(pid)}/posts?fields=message,created_time,shares,reactions.summary(total_count),comments.summary(total_count)&limit=3&access_token=${encodeURIComponent(tok)}`)
+        fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(pid)}/posts?fields=id,message,created_time,shares,reactions.summary(total_count),comments.summary(total_count)&limit=5&access_token=${encodeURIComponent(tok)}`)
       ]);
       const meta = await metaR.json().catch(() => ({}));
       const posts = await postsR.json().catch(() => ({}));
       if (!metaR.ok) throw new Error(meta?.error?.message || `HTTP ${metaR.status}`);
-      const postLines = (Array.isArray(posts.data) ? posts.data : []).map((p, i) => {
+      const list = Array.isArray(posts.data) ? posts.data : [];
+      const postLines = await Promise.all(list.map(async (p, i) => {
         const rx = p.reactions?.summary?.total_count ?? 0;
         const cm = p.comments?.summary?.total_count ?? 0;
         const sh = p.shares?.count ?? 0;
+        let views = -1;
+        if (p.id) {
+          try {
+            const insR = await fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(p.id)}/insights?metric=post_impressions_unique,post_impressions&access_token=${encodeURIComponent(tok)}`);
+            if (insR.ok) {
+              const insJ = await insR.json().catch(() => ({}));
+              for (const m of (Array.isArray(insJ.data) ? insJ.data : [])) {
+                const v = Number(m?.values?.[0]?.value ?? -1);
+                if (v > views) views = v;
+              }
+            }
+          } catch (_) {}
+        }
+        const viewTxt = views >= 0 ? ` • 👁 ${views.toLocaleString()}` : "";
         const snip = String(p.message || "منشور").replace(/\s+/g, " ").slice(0, 48);
-        return `${i + 1}) ${snip}… (👍 ${rx} • 💬 ${cm} • ↗ ${sh})`;
-      });
+        return `${i + 1}) ${snip}… (👍 ${rx} • 💬 ${cm} • ↗ ${sh}${viewTxt})`;
+      }));
       const summary = [
         `📊 ${meta.name || pid}`,
         `المتابعون: ${Number(meta.followers_count || 0).toLocaleString()} • الإعجابات: ${Number(meta.fan_count || 0).toLocaleString()} • المتحدثون عنها: ${Number(meta.talking_about_count || 0).toLocaleString()}`,
         `الرابط المسجّل بالصفحة: ${meta.website || "غير محدد"}`,
-        postLines.length ? `آخر المنشورات:\n${postLines.join("\n")}` : ""
+        postLines.length ? `آخر المنشورات والمشاهدات:\n${postLines.join("\n")}` : ""
       ].filter(Boolean).join("\n");
       if (box) box.textContent = summary;
     } catch (err) {
@@ -6115,7 +6722,6 @@ function initOwnerFbAutoPublisher() {
     }
   });
 
-  // pages_manage_metadata: Sync official https://negmnews.web.app website URL on the Facebook Page
   $("fbAutoSyncMetaBtn")?.addEventListener("click", async () => {
     cfg = loadFbAutoCfg();
     const pid = ($("fbAutoPageIdInput")?.value || cfg.pageId || "").trim();
@@ -6149,25 +6755,33 @@ function initOwnerFbAutoPublisher() {
   });
 
   $("fbAutoPublishNowBtn")?.addEventListener("click", () => runFbAutoPublishOnce(true));
+  $("fbAutoPublishVideoBtn")?.addEventListener("click", () => publishLatestYouTubeVideoToFb());
 
-  $("fbAutoPreviewBtn")?.addEventListener("click", () => {
+  $("fbAutoPreviewBtn")?.addEventListener("click", async () => {
     const box = $("fbAutoPreviewBox");
+    const wrap = $("fbAutoBannerPreviewWrap");
+    const canvas = $("fbAutoBannerPreviewCanvas");
     if (!box) return;
     if (!box.classList.contains("hidden")) {
       box.classList.add("hidden");
+      wrap?.classList.add("hidden");
       return;
     }
     cfg = loadFbAutoCfg();
     const sample = (typeof getAllDisplayArticles === "function" ? getAllDisplayArticles()[0] : null) || {
       id: "preview",
-      title: "خبر عاجل لعرض قالب النشر الكامل المرقّم",
+      title: "خبر عاجل لعرض بنر نجم نيوز الرسمي وقالب النشر الكامل",
       summary: "تغطية إخبارية لحظية من غرفة أخبار نجم نيوز مع كافة التفاصيل والمعلومات الموثقة أولاً بأول.",
-      content: "تغطية إخبارية لحظية من غرفة أخبار نجم نيوز.\nتفاصيل إضافية كاملة ومرتبة تظهر مع صورة الخبر الحقيقية مباشرةً على فيسبوك بدون تكرار.",
+      content: "تغطية إخبارية لحظية من غرفة أخبار نجم نيوز.\nتفاصيل إضافية كاملة ومرتبة تظهر مع بنر نجم نيوز الرسمي مباشرةً على فيسبوك بدون تكرار.",
       categoryName: "الأخبار العاجلة",
       breaking: true
     };
     box.textContent = buildNumberedFbPost(sample, cfg.edition, cfg.pageName);
     box.classList.remove("hidden");
+    if (wrap && canvas) {
+      wrap.classList.remove("hidden");
+      await buildBrandedFbBannerBlob(sample, cfg.edition, canvas);
+    }
   });
 
   $("fbAutoResetQueueBtn")?.addEventListener("click", () => {

@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,6 +70,7 @@ import com.example.data.model.AppSettings
 import com.example.data.model.BreakingNewsItem
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
+import com.example.data.model.NewsVideoItem
 import com.example.data.model.localizedName
 import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.EmptyNewsState
@@ -81,6 +83,7 @@ import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.LocalShowReadingTime
 import com.example.ui.theme.LocalShowSummariesInFeed
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.SUPPORTED_WEATHER_CITIES
 import com.example.ui.viewmodel.WeatherState
 import com.example.util.DateFormatters
@@ -125,6 +128,7 @@ fun HomeScreen(
     followedTopics: Set<String> = emptySet(),
     followedJournalists: Set<String> = emptySet(),
     breakingTickerItems: List<BreakingNewsItem> = emptyList(),
+    liveVideos: List<NewsVideoItem> = emptyList(),
     onOpenReels: () -> Unit = {},
     homeLayoutMode: String = "BROADSHEET",
     hiddenHomeBlocks: Set<String> = emptySet(),
@@ -359,12 +363,24 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. Solid red "عاجل" breaking bar — visible ONLY when breaking news exists
+                // 4. Solid red "عاجل" breaking bar with inline Audio toggle & Tech/Economy filters
                 if (appSettings.breakingTickerEnabled && breakingOnlyItems.isNotEmpty()) {
                     item(key = "home_breaking_ticker") {
+                        val techTickerItems = remember(publishedNews) {
+                            publishedNews.filter { it.categoryId == "tech" }.take(10).map {
+                                BreakingNewsItem(id = "t_${it.id}", title = it.title, newsId = it.id, active = true)
+                            }
+                        }
+                        val economyTickerItems = remember(publishedNews) {
+                            publishedNews.filter { it.categoryId == "economy" }.take(10).map {
+                                BreakingNewsItem(id = "e_${it.id}", title = it.title, newsId = it.id, active = true)
+                            }
+                        }
                         BreakingNewsTicker(
                             items = breakingOnlyItems,
                             enabled = true,
+                            techItems = techTickerItems,
+                            economyItems = economyTickerItems,
                             onItemClick = { item ->
                                 if (item.newsId.isNotBlank()) {
                                     onNavigate(NegmRoutes.newsDetail(item.newsId))
@@ -717,42 +733,98 @@ fun HomeScreen(
                         }
                     }
 
-                    // 9b. Video Reports (hidden if empty)
+                    // 9b. Dedicated YouTube Live & Video Bulletins Strip
                     val videoStories = publishedNews.filter { it.videoUrl.isNotBlank() }.take(4)
-                    if (selectedCategoryId == "all" && "videos" !in hiddenHomeBlocks && videoStories.isNotEmpty()) {
+                    if (selectedCategoryId == "all" && "videos" !in hiddenHomeBlocks && (liveVideos.isNotEmpty() || videoStories.isNotEmpty())) {
                         item(key = "block_videos") {
                             BroadsheetSectionHeader(
-                                title = if (isEn) "Video" else "فيديو",
+                                title = if (isEn) "YouTube Live & Video Reports" else "لايفات اليوتيوب وتقارير الفيديو",
                                 onMoreClick = { onNavigate(NegmRoutes.LIVE) },
                                 isEn = isEn
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.testTag("home_youtube_videos_strip")
                             ) {
-                                items(videoStories, key = { "vid_${it.id}" }) { v ->
-                                    Column(
-                                        modifier = Modifier
-                                            .width(220.dp)
-                                            .clickable { onOpenArticle(v) },
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        NegmNewsImage(
-                                            imageUrl = v.imageUrl,
-                                            contentDescription = v.title,
-                                            showWatermarkChip = false,
+                                if (liveVideos.isNotEmpty()) {
+                                    items(liveVideos.take(8), key = { "yt_${it.videoId}" }) { yt ->
+                                        Column(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(16f / 9f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                        )
-                                        Text(
-                                            text = v.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                                .width(235.dp)
+                                                .clickable { onNavigate(NegmRoutes.LIVE) },
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(16f / 9f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            ) {
+                                                NegmNewsImage(
+                                                    imageUrl = yt.thumbnailUrl,
+                                                    contentDescription = yt.title,
+                                                    showWatermarkChip = false,
+                                                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                                )
+                                                Surface(
+                                                    color = NegmCrimson.copy(alpha = 0.92f),
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (isEn) "▶ YouTube" else "▶ يوتيوب",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = NegmWhite,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = yt.channelName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = NegmCrimson,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = yt.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    items(videoStories, key = { "vid_${it.id}" }) { v ->
+                                        Column(
+                                            modifier = Modifier
+                                                .width(220.dp)
+                                                .clickable { onOpenArticle(v) },
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            NegmNewsImage(
+                                                imageUrl = v.imageUrl,
+                                                contentDescription = v.title,
+                                                showWatermarkChip = false,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(16f / 9f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                            )
+                                            Text(
+                                                text = v.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }

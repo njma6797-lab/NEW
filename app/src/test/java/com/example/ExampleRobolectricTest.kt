@@ -810,11 +810,15 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_firebase_sync_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("admin_verify_firebase_sync_btn").assertIsDisplayed()
         composeTestRule.onNodeWithText("التعليقات (1)")
             .performScrollTo()
             .performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("تعليق تجريبي للإدارة").assertIsDisplayed()
+        composeTestRule.onNodeWithText("تعليق تجريبي للإدارة")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
@@ -2942,9 +2946,10 @@ class ExampleRobolectricTest {
             breaking = true
         )
         val formatted = FacebookGraphPublisher.buildFormattedPost(sample, editionNumber = 7, pageName = "نجم نيوز")
+        assertTrue(formatted.lineSequence().first().contains("انطلاق القمة العربية للتكنولوجيا"))
         assertTrue(formatted.contains("#007"))
         assertTrue(formatted.contains("عاجل"))
-        assertTrue(formatted.contains("1️⃣ جلسات موسعة"))
+        assertTrue(formatted.contains("▪️ جلسات موسعة"))
         assertTrue(formatted.contains("Mohamed negm"))
         assertTrue(formatted.contains("fb_auto_42"))
         assertTrue(formatted.contains("https://negmnews.web.app/?news=fb_auto_42"))

@@ -95,6 +95,7 @@ import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
+import com.example.data.model.AnalyticsSummary
 import com.example.worker.FacebookBusinessAccount
 import com.example.worker.FacebookPageEngagement
 import com.example.worker.ManagedFacebookPage
@@ -152,7 +153,11 @@ fun AdminDashboardScreen(
     onPublishNextFbAutoPostNow: () -> Unit = {},
     onResetFbAutoPublishQueue: () -> Unit = {},
     onFetchFbInsights: (String, String) -> Unit = { _, _ -> },
-    onSyncFbWebsiteMetadata: (String, String) -> Unit = { _, _ -> }
+    onSyncFbWebsiteMetadata: (String, String) -> Unit = { _, _ -> },
+    cloudAnalyticsSummary: AnalyticsSummary? = null,
+    cloudHealthStatus: String = "",
+    isCheckingCloudHealth: Boolean = false,
+    onVerifyAndSyncFirebase: () -> Unit = {}
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -334,6 +339,73 @@ fun AdminDashboardScreen(
                                 text = if (fbActive) "إدارة" else "إعداد",
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+                }
+            }
+
+            // Live Firebase Real-Time Sync Status (News, Comments & Analytics)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, NegmLiveEmerald.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_firebase_sync_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "اتصال Firebase والمزامنة السحابية الفورية",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NegmLiveEmerald
+                                )
+                                Text(
+                                    text = if (cloudAnalyticsSummary != null) {
+                                        "متزامن الآن • المقالات: ${cloudAnalyticsSummary.totalArticles} • القراءات: ${cloudAnalyticsSummary.totalViews} • التعليقات: ${cloudAnalyticsSummary.totalComments}"
+                                    } else {
+                                        "الأخبار والتعليقات والتحليلات مربوطة بالقاعدة السحابية بين التطبيق والموقع"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (cloudHealthStatus.isNotBlank()) {
+                            Text(
+                                text = cloudHealthStatus,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onVerifyAndSyncFirebase,
+                            enabled = !isCheckingCloudHealth,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, NegmLiveEmerald),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_verify_firebase_sync_btn")
+                        ) {
+                            if (isCheckingCloudHealth) {
+                                CircularProgressIndicator(Modifier.size(16.dp), color = NegmLiveEmerald, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("جاري فحص الاتصال ومزامنة التحليلات...", color = NegmLiveEmerald)
+                            } else {
+                                Icon(Icons.Default.CloudSync, contentDescription = null, tint = NegmLiveEmerald, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("فحص Firebase ومزامنة التحليلات سحابياً الآن", color = NegmLiveEmerald, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

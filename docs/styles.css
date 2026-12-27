@@ -829,9 +829,103 @@ html[data-reduce-motion="1"] .breaking-neon-banner::before {
   100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
 }
 
+.ticker-filter-pills {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  flex-shrink: 0;
+}
+
+.ticker-filter-chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(6, 9, 17, 0.56);
+  color: #f8fafc;
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.2s ease, border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.ticker-filter-chip:hover {
+  transform: translateY(-1px);
+  border-color: #00e5ff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
+}
+
+.ticker-filter-chip.active {
+  background: rgba(255, 34, 82, 0.92);
+  border-color: #fff;
+  box-shadow: 0 0 14px rgba(255, 34, 82, 0.65);
+}
+
+.ticker-filter-chip[data-ticker-filter="tech"].active {
+  background: #0284c7;
+  border-color: #00e5ff;
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.7);
+}
+
+.ticker-filter-chip[data-ticker-filter="economy"].active {
+  background: #d97706;
+  border-color: #fde68a;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.7);
+}
+
+.ticker-audio-btn {
+  position: relative;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  margin-inline-start: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(6, 9, 17, 0.72);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease, color 0.25s ease;
+}
+
+.ticker-audio-btn:hover {
+  transform: scale(1.06);
+  border-color: #00e5ff;
+  color: #00e5ff;
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.6);
+}
+
+.ticker-audio-btn.is-active {
+  background: rgba(0, 229, 255, 0.2);
+  border-color: #00e5ff;
+  color: #00e5ff;
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.75);
+}
+
+.breaking-neon-banner {
+  transition: box-shadow 0.38s ease, border-color 0.38s ease, filter 0.38s ease;
+}
+
+.breaking-neon-banner:hover {
+  border-top-color: #00e5ff;
+  border-bottom-color: #00e5ff;
+  box-shadow:
+    0 0 32px rgba(0, 229, 255, 0.52),
+    0 0 18px rgba(255, 34, 82, 0.65),
+    inset 0 0 18px rgba(0, 229, 255, 0.2);
+}
+
 .ticker-viewport {
   flex: 1;
   overflow: hidden;
+  min-width: 0;
 }
 
 .ticker-track {
@@ -840,22 +934,178 @@ html[data-reduce-motion="1"] .breaking-neon-banner::before {
   white-space: nowrap;
   padding-inline: 20px;
   animation: tickerFadeIn 0.45s ease-out both, tickerScroll 42s linear infinite;
+  transition: filter 0.3s ease;
 }
 
+.breaking-neon-banner:hover .ticker-track,
 .ticker-track:hover {
   animation-play-state: paused;
 }
 
 .ticker-item {
+  position: relative;
   font-size: 0.86rem;
   font-weight: 700;
   cursor: pointer;
   animation: tickerFadeIn 0.42s ease-out both;
+  padding-block: 4px;
+  transition: color 0.25s ease, text-shadow 0.25s ease, transform 0.22s ease;
 }
 
 .ticker-item::before {
   content: "■ ";
   color: var(--gold);
+  transition: color 0.25s ease, text-shadow 0.25s ease;
+}
+
+.ticker-item:hover {
+  color: #e8fbff;
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.85), 0 0 22px rgba(255, 34, 82, 0.5);
+  transform: translateY(-1px);
+}
+
+.ticker-item:hover::before {
+  color: #00e5ff;
+  text-shadow: 0 0 10px #00e5ff;
+}
+
+/* Homepage YouTube Live & Video Reports Showcase */
+.home-yt-showcase {
+  margin: 18px 0 20px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 34, 82, 0.36);
+  background: linear-gradient(145deg, rgba(11, 18, 34, 0.94), rgba(20, 10, 20, 0.94));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+}
+
+html[data-theme="light"] .home-yt-showcase {
+  background: linear-gradient(145deg, #fff5f7, #f4f7fc);
+  border-color: rgba(200, 16, 46, 0.28);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+
+.home-yt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.home-yt-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-yt-title-wrap h2 {
+  font-size: 1.05rem;
+  font-weight: 900;
+  margin: 0;
+}
+
+.home-yt-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.home-yt-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(245px, 280px);
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+}
+
+.home-yt-card {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.home-yt-card:hover {
+  transform: translateY(-2px);
+  border-color: #ff2252;
+  box-shadow: 0 0 18px rgba(255, 34, 82, 0.28);
+}
+
+.home-yt-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #020617;
+}
+
+.home-yt-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.home-yt-badge {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(200, 16, 46, 0.92);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.home-yt-meta {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-yt-meta small {
+  color: #ff4769;
+  font-weight: 800;
+  font-size: 0.72rem;
+}
+
+.home-yt-meta strong {
+  font-size: 0.84rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.fb-banner-preview-wrap {
+  margin-top: 8px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid rgba(0, 229, 255, 0.55);
+  background: #060911;
+}
+
+.fb-banner-preview-wrap canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .ticker-filter-pills {
+    display: none;
+  }
+  .breaking-neon-banner.show-mobile-filters .ticker-filter-pills {
+    display: inline-flex;
+  }
 }
 
 @keyframes tickerFadeIn {
