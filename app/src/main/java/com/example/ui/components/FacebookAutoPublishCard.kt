@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
@@ -59,7 +62,9 @@ import com.example.ui.theme.NegmNeonEmerald
 import com.example.ui.theme.NegmNeonGold
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
+import com.example.worker.FacebookBusinessAccount
 import com.example.worker.FacebookGraphPublisher
+import com.example.worker.FacebookPageEngagement
 import com.example.worker.ManagedFacebookPage
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,14 +73,20 @@ fun FacebookAutoPublishControlCard(
     preferences: UserPreferences,
     sampleArticle: NewsArticle?,
     managedPages: List<ManagedFacebookPage> = emptyList(),
+    businessAccounts: List<FacebookBusinessAccount> = emptyList(),
+    pageEngagement: FacebookPageEngagement? = null,
     isFetchingPages: Boolean = false,
+    isLoadingInsights: Boolean = false,
+    isSyncingMetadata: Boolean = false,
     onToggleEnabled: (Boolean) -> Unit,
     onSaveTarget: (pageId: String, pageName: String, pageToken: String) -> Unit,
     onSelectIntervalMinutes: (Int) -> Unit,
     onFetchPages: (userAccessToken: String) -> Unit,
     onSelectManagedPage: (ManagedFacebookPage) -> Unit,
     onPublishNextNow: () -> Unit,
-    onResetQueue: () -> Unit
+    onResetQueue: () -> Unit,
+    onFetchInsights: (pageId: String, pageToken: String) -> Unit = { _, _ -> },
+    onSyncWebsiteMetadata: (pageId: String, pageToken: String) -> Unit = { _, _ -> }
 ) {
     var pageIdInput by remember(preferences.fbAutoPublishPageId) {
         mutableStateOf(preferences.fbAutoPublishPageId)
@@ -134,12 +145,12 @@ fun FacebookAutoPublishControlCard(
                     }
                     Column {
                         Text(
-                            text = "النشر التلقائي على فيسبوك (كل 15 دقيقة)",
+                            text = "النشر التلقائي على فيسبوك (خبرين كل ${preferences.fbAutoPublishIntervalMinutes} د)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "نشر مرقّم ومنسّق تلقائياً عبر Meta Graph API v21.0",
+                            text = "نشر صور الأخبار الكاملة عبر Meta Graph API • الإشعارات تبقى كل 15 د",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -179,9 +190,9 @@ fun FacebookAutoPublishControlCard(
                         )
                         Text(
                             text = if (isLiveReady) {
-                                "نشط الآن • ينشر على «${pageNameInput.ifBlank { "NEGM NEWS" }}» كل ${preferences.fbAutoPublishIntervalMinutes} دقيقة"
+                                "نشط الآن • خبران كاملان منفصلان على «${pageNameInput.ifBlank { "NEGM NEWS" }}» كل ${preferences.fbAutoPublishIntervalMinutes} دقيقة"
                             } else if (configured) {
-                                "الصفحة جاهزة — فعّل المفتاح لبدء النشر التلقائي كل ${preferences.fbAutoPublishIntervalMinutes} دقيقة"
+                                "الصفحة جاهزة — فعّل المفتاح لنشر خبرين كاملين بصور الأخبار كل ${preferences.fbAutoPublishIntervalMinutes} دقيقة"
                             } else {
                                 "خطوات التفعيل: 1) أدخل Token ← 2) اختر الصفحة ← 3) فعّل المفتاح"
                             },
@@ -194,11 +205,17 @@ fun FacebookAutoPublishControlCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf("pages_show_list", "pages_manage_posts", "ترقيم #001 تلقائي").forEach { tag ->
+                        listOf(
+                            "pages_show_list",
+                            "pages_manage_posts",
+                            "pages_read_engagement",
+                            "pages_manage_metadata",
+                            "business_management"
+                        ).forEach { tag ->
                             Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                                 shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outline)
+                                border = BorderStroke(0.7.dp, NegmFacebookBlue.copy(alpha = 0.55f))
                             ) {
                                 Text(
                                     text = tag,
@@ -243,22 +260,27 @@ fun FacebookAutoPublishControlCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("الفاصل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${preferences.fbAutoPublishIntervalMinutes} د", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = NegmNeonEmerald)
+                        Text("الفاصل / الدفعة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${preferences.fbAutoPublishIntervalMinutes} د • خبرين", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = NegmNeonEmerald)
                     }
                 }
             }
 
-            // Interval selector
+            // Interval selector (5 min default -> 2 distinct full articles; push notifications stay 15 min)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(15, 30, 60, 120).forEach { min ->
+                listOf(5, 15, 30, 60, 120).forEach { min ->
                     FilterChip(
                         selected = preferences.fbAutoPublishIntervalMinutes == min,
                         onClick = { onSelectIntervalMinutes(min) },
-                        label = { Text("كل $min دقيقة", fontWeight = FontWeight.Bold) },
+                        label = {
+                            Text(
+                                text = if (min == 5) "كل 5 د (خبرين)" else "كل $min دقيقة",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
                         modifier = Modifier.testTag("fb_auto_interval_$min")
                     )
                 }
@@ -302,7 +324,35 @@ fun FacebookAutoPublishControlCard(
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Text("جلب صفحاتي من Facebook واختيار الصفحة", fontWeight = FontWeight.Bold)
+                Text("جلب صفحاتي وحسابات الأعمال من Facebook", fontWeight = FontWeight.Bold)
+            }
+
+            if (businessAccounts.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    businessAccounts.forEach { biz ->
+                        Surface(
+                            color = NegmNeonGold.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.8.dp, NegmNeonGold.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Default.Business, contentDescription = null, tint = NegmNeonGold, modifier = Modifier.size(13.dp))
+                                Text(
+                                    text = "${biz.name} (${biz.id})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if (managedPages.isNotEmpty()) {
@@ -334,7 +384,16 @@ fun FacebookAutoPublishControlCard(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(page.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(page.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val meta = listOfNotNull(
+                                        page.category.takeIf { it.isNotBlank() },
+                                        page.followersCount.takeIf { it > 0L }?.let { "$it متابع" }
+                                    ).joinToString(" • ")
+                                    if (meta.isNotBlank()) {
+                                        Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                                 Text("ID: ${page.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -349,7 +408,7 @@ fun FacebookAutoPublishControlCard(
                 OutlinedTextField(
                     value = pageIdInput,
                     onValueChange = { pageIdInput = it },
-                    label = { Text("Page ID") },
+                    label = { Text("Page ID (مثال: 1420098624529385)") },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -389,7 +448,85 @@ fun FacebookAutoPublishControlCard(
                         .weight(1f)
                         .testTag("fb_auto_publish_now_btn")
                 ) {
-                    Text("نشر التالي الآن", color = Color(0xFF05070D), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text("نشر خبرين كاملين الآن", color = Color(0xFF05070D), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onFetchInsights(pageIdInput, tokenInput) },
+                    enabled = !isLoadingInsights && pageIdInput.isNotBlank() && tokenInput.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("fb_auto_insights_btn")
+                ) {
+                    if (isLoadingInsights) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("إحصائيات وتفاعل الصفحة", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = { onSyncWebsiteMetadata(pageIdInput, tokenInput) },
+                    enabled = !isSyncingMetadata && pageIdInput.isNotBlank() && tokenInput.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("fb_auto_sync_metadata_btn")
+                ) {
+                    if (isSyncingMetadata) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("تحديث رابط الموقع", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            if (pageEngagement != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, NegmNeonEmerald.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("fb_auto_insights_box")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "تفاعل «${pageEngagement.pageName}»",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = NegmNeonEmerald
+                        )
+                        Text(
+                            text = "المتابعون: ${pageEngagement.followersCount} • المعجبون: ${pageEngagement.fanCount} • يتحدثون عنها: ${pageEngagement.talkingAboutCount}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        if (pageEngagement.website.isNotBlank()) {
+                            Text(
+                                text = "الموقع المسجل: ${pageEngagement.website}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NegmNeonCyan
+                            )
+                        }
+                        if (pageEngagement.recentPostSummaries.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                            pageEngagement.recentPostSummaries.forEach { summary ->
+                                Text(summary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -406,7 +543,7 @@ fun FacebookAutoPublishControlCard(
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (showPreview) "إخفاء المعاينة" else "معاينة القالب المرقّم", maxLines = 1)
+                    Text(if (showPreview) "إخفاء المعاينة" else "معاينة القالب الكامل", maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onResetQueue,

@@ -97,9 +97,10 @@ data class UserPreferences(
     val fbAutoPublishPageToken: String = "",
     val fbAutoPublishEditionNumber: Int = 1,
     val fbAutoPublishPublishedIdsCsv: String = "",
+    val fbAutoPublishPublishedTitlesCsv: String = "",
     val fbAutoPublishLastRunMs: Long = 0L,
     val fbAutoPublishLastStatus: String = "",
-    val fbAutoPublishIntervalMinutes: Int = 15,
+    val fbAutoPublishIntervalMinutes: Int = 5,
     val themeMode: String = "LIGHT",
     val hiddenCategories: Set<String> = emptySet(),
     val categoryOrderCsv: String = "",
@@ -139,9 +140,14 @@ data class UserPreferences(
     val biometricLockEnabled: Boolean = false,
     val lastReadNotificationsMs: Long = 0L
 ) {
-    fun hasFbAutoPublished(articleId: String): Boolean {
-        if (articleId.isBlank() || fbAutoPublishPublishedIdsCsv.isBlank()) return false
-        return fbAutoPublishPublishedIdsCsv.split("|").any { it == articleId }
+    fun hasFbAutoPublished(articleId: String, titleFingerprint: String = ""): Boolean {
+        if (articleId.isNotBlank() && fbAutoPublishPublishedIdsCsv.isNotBlank()) {
+            if (fbAutoPublishPublishedIdsCsv.split("|").any { it == articleId }) return true
+        }
+        if (titleFingerprint.isNotBlank() && fbAutoPublishPublishedTitlesCsv.isNotBlank()) {
+            if (fbAutoPublishPublishedTitlesCsv.split("|").any { it == titleFingerprint }) return true
+        }
+        return false
     }
     fun isInQuietHours(hourOfDay: Int): Boolean {
         if (!quietHoursEnabled) return false
@@ -224,6 +230,7 @@ class PreferencesStore(private val context: Context) {
         val FB_AUTO_PUBLISH_PAGE_TOKEN = stringPreferencesKey("fb_auto_publish_page_token")
         val FB_AUTO_PUBLISH_EDITION_NUM = intPreferencesKey("fb_auto_publish_edition_num")
         val FB_AUTO_PUBLISH_PUBLISHED_IDS = stringPreferencesKey("fb_auto_publish_published_ids")
+        val FB_AUTO_PUBLISH_PUBLISHED_TITLES = stringPreferencesKey("fb_auto_publish_published_titles")
         val FB_AUTO_PUBLISH_LAST_RUN_MS = longPreferencesKey("fb_auto_publish_last_run_ms")
         val FB_AUTO_PUBLISH_LAST_STATUS = stringPreferencesKey("fb_auto_publish_last_status")
         val FB_AUTO_PUBLISH_INTERVAL_MIN = intPreferencesKey("fb_auto_publish_interval_min")
@@ -314,9 +321,10 @@ class PreferencesStore(private val context: Context) {
             fbAutoPublishPageToken = prefs[Keys.FB_AUTO_PUBLISH_PAGE_TOKEN] ?: "",
             fbAutoPublishEditionNumber = (prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] ?: 1).coerceAtLeast(1),
             fbAutoPublishPublishedIdsCsv = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS] ?: "",
+            fbAutoPublishPublishedTitlesCsv = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_TITLES] ?: "",
             fbAutoPublishLastRunMs = prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] ?: 0L,
             fbAutoPublishLastStatus = prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] ?: "",
-            fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 15).coerceIn(15, 180),
+            fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 5).coerceIn(5, 180),
             themeMode = prefs[Keys.THEME_MODE]?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
                 ?: if (prefs[Keys.DARK_THEME] == true) "DARK" else "LIGHT",
             hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet(),
@@ -778,16 +786,27 @@ class PreferencesStore(private val context: Context) {
     }
 
     suspend fun setFbAutoPublishIntervalMinutes(minutes: Int) {
-        context.negmDataStore.edit { it[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] = minutes.coerceIn(15, 180) }
+        context.negmDataStore.edit { it[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] = minutes.coerceIn(5, 180) }
     }
 
-    suspend fun recordFbAutoPublishSuccess(articleId: String, editionNumber: Int, statusMessage: String) {
+    suspend fun recordFbAutoPublishSuccess(
+        articleId: String,
+        editionNumber: Int,
+        statusMessage: String,
+        titleFingerprint: String = ""
+    ) {
         context.negmDataStore.edit { prefs ->
             val existing = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS].orEmpty()
                 .split("|")
                 .filter { it.isNotBlank() && it != articleId }
-            val updated = (listOf(articleId) + existing).take(120).joinToString("|")
+            val updated = (listOf(articleId) + existing).take(200).joinToString("|")
             prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS] = updated
+            if (titleFingerprint.isNotBlank()) {
+                val existingTitles = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_TITLES].orEmpty()
+                    .split("|")
+                    .filter { it.isNotBlank() && it != titleFingerprint }
+                prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_TITLES] = (listOf(titleFingerprint) + existingTitles).take(200).joinToString("|")
+            }
             prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] = (editionNumber + 1).coerceAtLeast(1)
             prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] = System.currentTimeMillis()
             prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] = statusMessage
@@ -804,6 +823,7 @@ class PreferencesStore(private val context: Context) {
     suspend fun resetFbAutoPublishQueue() {
         context.negmDataStore.edit { prefs ->
             prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_IDS] = ""
+            prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_TITLES] = ""
             prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] = 1
             prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] = "تم تصفير سجل النشر وإعادة الترقيم إلى #001"
         }

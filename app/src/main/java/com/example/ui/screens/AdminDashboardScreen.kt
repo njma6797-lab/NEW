@@ -95,6 +95,8 @@ import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
+import com.example.worker.FacebookBusinessAccount
+import com.example.worker.FacebookPageEngagement
 import com.example.worker.ManagedFacebookPage
 
 @Composable
@@ -137,14 +139,20 @@ fun AdminDashboardScreen(
     onReviewUpgradeRequest: (UpgradeRequest, Boolean, String) -> Unit = { _, _, _ -> },
     preferences: UserPreferences = UserPreferences(),
     managedFacebookPages: List<ManagedFacebookPage> = emptyList(),
+    fbBusinessAccounts: List<FacebookBusinessAccount> = emptyList(),
+    fbPageEngagement: FacebookPageEngagement? = null,
     isFetchingFbPages: Boolean = false,
+    isLoadingFbInsights: Boolean = false,
+    isSyncingFbMetadata: Boolean = false,
     onToggleFbAutoPublish: (Boolean) -> Unit = {},
     onSaveFbAutoPublishTarget: (String, String, String) -> Unit = { _, _, _ -> },
     onSelectFbAutoPublishInterval: (Int) -> Unit = {},
     onFetchManagedFbPages: (String) -> Unit = {},
     onSelectManagedFbPage: (ManagedFacebookPage) -> Unit = {},
     onPublishNextFbAutoPostNow: () -> Unit = {},
-    onResetFbAutoPublishQueue: () -> Unit = {}
+    onResetFbAutoPublishQueue: () -> Unit = {},
+    onFetchFbInsights: (String, String) -> Unit = { _, _ -> },
+    onSyncFbWebsiteMetadata: (String, String) -> Unit = { _, _ -> }
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -294,7 +302,7 @@ fun AdminDashboardScreen(
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "النشر التلقائي على فيسبوك • كل ${preferences.fbAutoPublishIntervalMinutes} د",
+                                    text = "فيسبوك تلقائي • خبرين كل ${preferences.fbAutoPublishIntervalMinutes} د",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
@@ -641,14 +649,20 @@ fun AdminDashboardScreen(
                             preferences = preferences,
                             sampleArticle = allNews.firstOrNull { it.status == ArticleStatus.PUBLISHED.wireValue } ?: allNews.firstOrNull(),
                             managedPages = managedFacebookPages,
+                            businessAccounts = fbBusinessAccounts,
+                            pageEngagement = fbPageEngagement,
                             isFetchingPages = isFetchingFbPages,
+                            isLoadingInsights = isLoadingFbInsights,
+                            isSyncingMetadata = isSyncingFbMetadata,
                             onToggleEnabled = onToggleFbAutoPublish,
                             onSaveTarget = onSaveFbAutoPublishTarget,
                             onSelectIntervalMinutes = onSelectFbAutoPublishInterval,
                             onFetchPages = onFetchManagedFbPages,
                             onSelectManagedPage = onSelectManagedFbPage,
                             onPublishNextNow = onPublishNextFbAutoPostNow,
-                            onResetQueue = onResetFbAutoPublishQueue
+                            onResetQueue = onResetFbAutoPublishQueue,
+                            onFetchInsights = onFetchFbInsights,
+                            onSyncWebsiteMetadata = onSyncFbWebsiteMetadata
                         )
                     }
                     item {
@@ -668,14 +682,20 @@ fun AdminDashboardScreen(
                             preferences = preferences,
                             sampleArticle = allNews.firstOrNull { it.status == ArticleStatus.PUBLISHED.wireValue } ?: allNews.firstOrNull(),
                             managedPages = managedFacebookPages,
+                            businessAccounts = fbBusinessAccounts,
+                            pageEngagement = fbPageEngagement,
                             isFetchingPages = isFetchingFbPages,
+                            isLoadingInsights = isLoadingFbInsights,
+                            isSyncingMetadata = isSyncingFbMetadata,
                             onToggleEnabled = onToggleFbAutoPublish,
                             onSaveTarget = onSaveFbAutoPublishTarget,
                             onSelectIntervalMinutes = onSelectFbAutoPublishInterval,
                             onFetchPages = onFetchManagedFbPages,
                             onSelectManagedPage = onSelectManagedFbPage,
                             onPublishNextNow = onPublishNextFbAutoPostNow,
-                            onResetQueue = onResetFbAutoPublishQueue
+                            onResetQueue = onResetFbAutoPublishQueue,
+                            onFetchInsights = onFetchFbInsights,
+                            onSyncWebsiteMetadata = onSyncFbWebsiteMetadata
                         )
                     }
                 }

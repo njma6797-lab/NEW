@@ -698,29 +698,111 @@ html[data-theme="light"] .app-update-banner {
   font-size: 0.72rem;
 }
 
-/* Breaking News Ticker */
-.ticker-bar {
-  background: linear-gradient(90deg, #640717, var(--crimson), #640717);
+/* High-Priority Breaking News Banner with Custom Neon Glow */
+.ticker-bar,
+.breaking-neon-banner {
+  position: relative;
+  background: linear-gradient(90deg, #2b040c 0%, #8f0824 22%, #c8102e 50%, #8f0824 78%, #2b040c 100%);
   color: #fff;
   display: flex;
   align-items: center;
-  height: 36px;
+  min-height: 44px;
   overflow: hidden;
-  border-bottom: 1px solid rgba(198, 147, 58, 0.35);
+  border-top: 1.5px solid #ff2252;
+  border-bottom: 1.5px solid #ff2252;
+  box-shadow: 0 0 24px rgba(255, 34, 82, 0.42), 0 0 10px rgba(0, 229, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-.ticker-badge {
-  background: #0a0c10;
+.breaking-neon-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.16) 48%, rgba(0, 229, 255, 0.20) 52%, transparent 78%);
+  transform: translateX(-120%);
+  animation: neonBreakingSweep 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes neonBreakingSweep {
+  0% { transform: translateX(-120%); }
+  55%, 100% { transform: translateX(130%); }
+}
+
+.ticker-badge,
+.breaking-neon-badge {
+  position: relative;
+  z-index: 2;
+  background: #060911;
   color: #fff;
   font-weight: 900;
-  font-size: 0.8rem;
-  padding: 0 14px;
-  height: 100%;
+  font-size: 0.82rem;
+  padding: 0 13px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 7px;
   flex-shrink: 0;
-  border-inline-end: 2px solid var(--gold);
+  border-inline-end: 2px solid #00e5ff;
+  box-shadow: 0 0 16px rgba(255, 34, 82, 0.55);
+}
+
+.breaking-priority-tag {
+  background: rgba(255, 34, 82, 0.24);
+  border: 1px solid rgba(255, 34, 82, 0.8);
+  color: #ffe4e8;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.breaking-banner-cta {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  margin-inline: 10px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(6, 9, 17, 0.82);
+  border: 1px solid rgba(0, 229, 255, 0.72);
+  color: #e8fbff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.28);
+  transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.breaking-banner-cta:hover {
+  transform: translateY(-1px);
+  background: #00e5ff;
+  color: #03060c;
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.6);
+}
+
+html[data-neon="0"] .breaking-neon-banner,
+html[data-neon="0"] .breaking-neon-badge,
+html[data-neon="0"] .breaking-banner-cta {
+  box-shadow: none !important;
+}
+
+html[data-neon="0"] .breaking-neon-banner::before,
+html[data-reduce-motion="1"] .breaking-neon-banner::before {
+  display: none !important;
+  animation: none !important;
+}
+
+@media (max-width: 560px) {
+  .breaking-priority-tag {
+    display: none;
+  }
+  .breaking-banner-cta {
+    padding: 0 9px;
+    font-size: 0.68rem;
+  }
 }
 
 .pulse-dot {

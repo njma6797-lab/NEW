@@ -57,8 +57,11 @@ import com.example.util.ShareHelper
 import com.example.util.SplitVideoClip
 import com.example.util.VideoSplitterHelper
 import com.example.widget.NegmLiveNewsWidgetProvider
+import com.example.data.model.DEEP_LINK_HOST
 import com.example.worker.FacebookAutoPublishScheduler
+import com.example.worker.FacebookBusinessAccount
 import com.example.worker.FacebookGraphPublisher
+import com.example.worker.FacebookPageEngagement
 import com.example.worker.ManagedFacebookPage
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
@@ -1510,12 +1513,24 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    // --- OWNER FACEBOOK 15-MIN AUTO-PUBLISHER ---
+    // --- OWNER FACEBOOK AUTO-PUBLISHER (2 FULL POSTS / 5 MIN • ALL 5 META PERMISSIONS) ---
     private val _managedFacebookPages = MutableStateFlow<List<ManagedFacebookPage>>(emptyList())
     val managedFacebookPages: StateFlow<List<ManagedFacebookPage>> = _managedFacebookPages.asStateFlow()
 
+    private val _fbBusinessAccounts = MutableStateFlow<List<FacebookBusinessAccount>>(emptyList())
+    val fbBusinessAccounts: StateFlow<List<FacebookBusinessAccount>> = _fbBusinessAccounts.asStateFlow()
+
+    private val _fbPageEngagement = MutableStateFlow<FacebookPageEngagement?>(null)
+    val fbPageEngagement: StateFlow<FacebookPageEngagement?> = _fbPageEngagement.asStateFlow()
+
     private val _isFetchingFbPages = MutableStateFlow(false)
     val isFetchingFbPages: StateFlow<Boolean> = _isFetchingFbPages.asStateFlow()
+
+    private val _isLoadingFbInsights = MutableStateFlow(false)
+    val isLoadingFbInsights: StateFlow<Boolean> = _isLoadingFbInsights.asStateFlow()
+
+    private val _isSyncingFbMetadata = MutableStateFlow(false)
+    val isSyncingFbMetadata: StateFlow<Boolean> = _isSyncingFbMetadata.asStateFlow()
 
     fun setFbAutoPublishEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -1524,7 +1539,7 @@ class NegmMainViewModel @JvmOverloads constructor(
             if (enabled) {
                 FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), prefs.fbAutoPublishIntervalMinutes)
                 _statusMessage.value = if (prefs.fbAutoPublishPageId.isNotBlank() && prefs.fbAutoPublishPageToken.isNotBlank()) {
-                    "تم تفعيل النشر التلقائي على فيسبوك كل ${prefs.fbAutoPublishIntervalMinutes} دقيقة."
+                    "تم تفعيل النشر التلقائي: خبرين كاملين كل ${prefs.fbAutoPublishIntervalMinutes} دقيقة (الإشعارات كل 15 دقيقة)."
                 } else {
                     "تم تفعيل الجدولة — يرجى تحديد الصفحة وإدخال Page Access Token لبدء النشر الفعلي."
                 }
@@ -1553,6 +1568,7 @@ class NegmMainViewModel @JvmOverloads constructor(
             if (prefs.fbAutoPublishEnabled) {
                 FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), minutes)
             }
+            _statusMessage.value = "تم ضبط وتيرة النشر على فيسبوك: خبرين كاملين كل $minutes دقيقة."
         }
     }
 
@@ -1560,11 +1576,14 @@ class NegmMainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             _isFetchingFbPages.value = true
             val result = FacebookGraphPublisher.fetchManagedPages(userAccessToken)
+            val bizResult = FacebookGraphPublisher.fetchBusinessAccounts(userAccessToken)
             _isFetchingFbPages.value = false
+            bizResult.onSuccess { _fbBusinessAccounts.value = it }
             result.fold(
                 onSuccess = { pages ->
                     _managedFacebookPages.value = pages
-                    _statusMessage.value = "تم جلب ${pages.size} صفحة بنجاح — اختر الصفحة المطلوبة."
+                    val bizNote = _fbBusinessAccounts.value.size.takeIf { it > 0 }?.let { " و $it حساب أعمال" }.orEmpty()
+                    _statusMessage.value = "تم جلب ${pages.size} صفحة$bizNote بنجاح — اختر الصفحة المطلوبة."
                 },
                 onFailure = { err ->
                     _statusMessage.value = err.message ?: "تعذر جلب الصفحات من Facebook."
@@ -1577,6 +1596,39 @@ class NegmMainViewModel @JvmOverloads constructor(
         saveFbAutoPublishTarget(page.id, page.name, page.accessToken)
     }
 
+    fun fetchFacebookPageEngagement(pageId: String, pageToken: String) {
+        viewModelScope.launch {
+            _isLoadingFbInsights.value = true
+            val result = FacebookGraphPublisher.fetchPageEngagement(pageId, pageToken)
+            _isLoadingFbInsights.value = false
+            result.fold(
+                onSuccess = { data ->
+                    _fbPageEngagement.value = data
+                    _statusMessage.value = "تم تحديث إحصائيات الصفحة «${data.pageName}» (${data.followersCount} متابع)."
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "تعذر جلب إحصائيات الصفحة."
+                }
+            )
+        }
+    }
+
+    fun syncFacebookPageWebsiteMetadata(pageId: String, pageToken: String) {
+        viewModelScope.launch {
+            _isSyncingFbMetadata.value = true
+            val result = FacebookGraphPublisher.updatePageWebsiteMetadata(pageId, pageToken, DEEP_LINK_HOST)
+            _isSyncingFbMetadata.value = false
+            result.fold(
+                onSuccess = { url ->
+                    _statusMessage.value = "تم تحديث رابط الموقع في بيانات الصفحة إلى $url بنجاح."
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "تعذر تحديث رابط الموقع في الصفحة."
+                }
+            )
+        }
+    }
+
     fun publishNextFacebookAutoPostNow() {
         viewModelScope.launch {
             val prefs = preferencesStore.preferences.first()
@@ -1585,14 +1637,14 @@ class NegmMainViewModel @JvmOverloads constructor(
                 return@launch
             }
             FacebookAutoPublishScheduler.triggerImmediate(getApplication())
-            _statusMessage.value = "تم إرسال مهمة نشر الخبر التالي المرقّم إلى Facebook..."
+            _statusMessage.value = "تم إرسال مهمة نشر خبرين كاملين بصور الأخبار إلى Facebook..."
         }
     }
 
     fun resetFbAutoPublishQueue() {
         viewModelScope.launch {
             preferencesStore.resetFbAutoPublishQueue()
-            _statusMessage.value = "تم تصفير سجل النشر وإعادة الترقيم إلى #001."
+            _statusMessage.value = "تم تصفير سجل النشر وبصمات العناوين وإعادة الترقيم إلى #001."
         }
     }
 

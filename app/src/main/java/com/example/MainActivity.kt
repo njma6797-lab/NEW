@@ -284,7 +284,11 @@ fun NegmNewsAppRoot(
     val isCloudSyncingInvoices by viewModel.isCloudSyncingInvoices.collectAsStateWithLifecycle()
     val sponsorRequests by viewModel.sponsorRequests.collectAsStateWithLifecycle()
     val managedFacebookPages by viewModel.managedFacebookPages.collectAsStateWithLifecycle()
+    val fbBusinessAccounts by viewModel.fbBusinessAccounts.collectAsStateWithLifecycle()
+    val fbPageEngagement by viewModel.fbPageEngagement.collectAsStateWithLifecycle()
     val isFetchingFbPages by viewModel.isFetchingFbPages.collectAsStateWithLifecycle()
+    val isLoadingFbInsights by viewModel.isLoadingFbInsights.collectAsStateWithLifecycle()
+    val isSyncingFbMetadata by viewModel.isSyncingFbMetadata.collectAsStateWithLifecycle()
     val isSplittingVideo by viewModel.isSplittingVideo.collectAsStateWithLifecycle()
     val videoSplitProgress by viewModel.videoSplitProgress.collectAsStateWithLifecycle()
     val splitVideoClips by viewModel.splitVideoClips.collectAsStateWithLifecycle()
@@ -1172,14 +1176,20 @@ fun NegmNewsAppRoot(
                     onReviewUpgradeRequest = viewModel::reviewUpgradeRequest,
                     preferences = preferences,
                     managedFacebookPages = managedFacebookPages,
+                    fbBusinessAccounts = fbBusinessAccounts,
+                    fbPageEngagement = fbPageEngagement,
                     isFetchingFbPages = isFetchingFbPages,
+                    isLoadingFbInsights = isLoadingFbInsights,
+                    isSyncingFbMetadata = isSyncingFbMetadata,
                     onToggleFbAutoPublish = viewModel::setFbAutoPublishEnabled,
                     onSaveFbAutoPublishTarget = viewModel::saveFbAutoPublishTarget,
                     onSelectFbAutoPublishInterval = viewModel::setFbAutoPublishIntervalMinutes,
                     onFetchManagedFbPages = viewModel::fetchManagedFacebookPages,
                     onSelectManagedFbPage = viewModel::selectManagedFacebookPage,
                     onPublishNextFbAutoPostNow = viewModel::publishNextFacebookAutoPostNow,
-                    onResetFbAutoPublishQueue = viewModel::resetFbAutoPublishQueue
+                    onResetFbAutoPublishQueue = viewModel::resetFbAutoPublishQueue,
+                    onFetchFbInsights = viewModel::fetchFacebookPageEngagement,
+                    onSyncFbWebsiteMetadata = viewModel::syncFacebookPageWebsiteMetadata
                 )
             }
 

@@ -363,17 +363,19 @@
     </div>
   </aside>
 
-  <!-- Breaking News Broadcast Ticker -->
-  <div id="breakingTickerBar" class="ticker-bar" aria-live="polite">
-    <div class="ticker-badge">
+  <!-- High-Priority Breaking News Neon Broadcast Banner -->
+  <div id="breakingTickerBar" class="ticker-bar breaking-ticker-bar breaking-neon-banner" role="region" aria-label="شريط الأخبار العاجلة" aria-live="polite">
+    <div class="ticker-badge breaking-neon-badge">
       <span class="pulse-dot white"></span>
       <span data-i18n="breaking_label">عاجل</span>
+      <span class="breaking-priority-tag">بث فوري</span>
     </div>
     <div class="ticker-viewport">
       <div id="breakingTickerTrack" class="ticker-track">
         <span class="ticker-item">مرحباً بكم في شبكة نجم نيوز الإخبارية — تغطية متواصلة للأحداث العربية والعالمية</span>
       </div>
     </div>
+    <a href="#breaking" class="breaking-banner-cta" data-cat="breaking" aria-label="عرض كل الأخبار العاجلة">كل العاجل ←</a>
   </div>
 
   <!-- HTTPS / Security Notice Banner (Shown ONLY if page opened via insecure http://) -->
@@ -704,12 +706,12 @@
         </div>
 
         <div class="owner-side-col">
-          <!-- Owner-Only Facebook 15-Minute Numbered Auto-Publisher (Meta Graph API v21.0) -->
+          <!-- Owner-Only Facebook 5-Minute / 2-Posts Numbered Auto-Publisher (All 5 Meta Graph API v21.0 Features) -->
           <div id="ownerFbAutoCard" class="owner-card fb-auto-card">
             <div class="fb-auto-head">
               <div>
-                <h3>النشر التلقائي على فيسبوك (كل 15 دقيقة)</h3>
-                <p class="muted-note" style="margin:2px 0 0;">نشر مرقّم ومنسّق تلقائياً عبر Meta Graph API v21.0 — يُحفظ الرمز محلياً فقط في متصفحك.</p>
+                <h3>النشر التلقائي القوي على فيسبوك (خبرين كل 5 دقائق)</h3>
+                <p class="muted-note" style="margin:2px 0 0;">ينشر كل خبر كاملاً بصورته الحقيقية منفصلاً بدون تكرار عبر Meta Graph API v21.0 (الإشعارات تبقى كل 15 دقيقة). يُحفظ الرمز محلياً فقط.</p>
               </div>
               <label class="chk fb-auto-toggle">
                 <input id="fbAutoEnabledCheck" type="checkbox" />
@@ -727,28 +729,29 @@
                 <strong id="fbAutoPublishedCount">0</strong>
               </div>
               <div class="fb-kpi-box">
-                <small>الفاصل الزمني</small>
-                <strong id="fbAutoIntervalDisplay">15 د</strong>
+                <small>الفاصل / الدفعة</small>
+                <strong id="fbAutoIntervalDisplay">5 د • 2 خبر</strong>
               </div>
             </div>
 
             <div class="fb-auto-intervals" role="group" aria-label="الفاصل الزمني للنشر">
-              <button type="button" class="filter-chip active" data-fb-interval="15">كل 15 دقيقة</button>
+              <button type="button" class="filter-chip active" data-fb-interval="5">كل 5 دقائق (خبرين)</button>
+              <button type="button" class="filter-chip" data-fb-interval="15">كل 15 دقيقة</button>
               <button type="button" class="filter-chip" data-fb-interval="30">كل 30 دقيقة</button>
               <button type="button" class="filter-chip" data-fb-interval="60">كل ساعة</button>
               <button type="button" class="filter-chip" data-fb-interval="120">كل ساعتين</button>
             </div>
 
             <div class="stack-form" style="margin-top:8px;">
-              <label class="field-label">Page / User Access Token (محلي فقط)</label>
+              <label class="field-label">Page / User Access Token (محلي فقط — لا تضعه في الكود)</label>
               <input id="fbAutoTokenInput" type="password" placeholder="EAAG..." autocomplete="off" />
-              <button id="fbAutoFetchPagesBtn" type="button" class="btn-outline-sm">جلب صفحاتي من Facebook واختيار الصفحة</button>
+              <button id="fbAutoFetchPagesBtn" type="button" class="btn-outline-sm">جلب صفحاتي وحسابات الأعمال من Facebook</button>
               <div id="fbAutoPagesList" class="mini-list hidden"></div>
 
               <div class="form-row-2">
                 <div>
-                  <label class="field-label">Page ID</label>
-                  <input id="fbAutoPageIdInput" type="text" placeholder="مثال: 1029384756" />
+                  <label class="field-label">Page ID (مثال negm news: 1420098624529385)</label>
+                  <input id="fbAutoPageIdInput" type="text" placeholder="1420098624529385" />
                 </div>
                 <div>
                   <label class="field-label">اسم الصفحة</label>
@@ -758,13 +761,18 @@
 
               <div class="form-actions-row">
                 <button id="fbAutoSaveBtn" type="button" class="btn-fb">حفظ إعدادات الصفحة</button>
-                <button id="fbAutoPublishNowBtn" type="button" class="btn-update-emerald">نشر التالي الآن</button>
+                <button id="fbAutoPublishNowBtn" type="button" class="btn-update-emerald">نشر خبرين كاملين الآن</button>
               </div>
               <div class="form-actions-row">
-                <button id="fbAutoPreviewBtn" type="button" class="btn-outline-sm">معاينة القالب المرقّم</button>
+                <button id="fbAutoInsightsBtn" type="button" class="btn-outline-sm">📊 إحصائيات وتفاعل الصفحة</button>
+                <button id="fbAutoSyncMetaBtn" type="button" class="btn-outline-sm">🔄 تحديث رابط الموقع بالصفحة</button>
+              </div>
+              <div class="form-actions-row">
+                <button id="fbAutoPreviewBtn" type="button" class="btn-outline-sm">معاينة القالب الكامل</button>
                 <button id="fbAutoResetQueueBtn" type="button" class="btn-outline-sm">تصفير الترقيم #001</button>
               </div>
 
+              <div id="fbAutoInsightsBox" class="fb-auto-status hidden"></div>
               <pre id="fbAutoPreviewBox" class="fb-auto-preview hidden"></pre>
               <div id="fbAutoStatusBox" class="fb-auto-status hidden"></div>
             </div>

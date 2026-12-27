@@ -2934,7 +2934,9 @@ class ExampleRobolectricTest {
         val sample = NewsArticle(
             id = "fb_auto_42",
             title = "انطلاق القمة العربية للتكنولوجيا",
-            summary = "جلسات موسعة حول الذكاء الاصطناعي. مشاركة وفود من 20 دولة. اتفاقيات تعاون جديدة.",
+            summary = "جلسات موسعة حول الذكاء الاصطناعي ومشاركة 20 دولة.",
+            content = "جلسات موسعة حول الذكاء الاصطناعي.\nمشاركة وفود من 20 دولة.\nتوقيع اتفاقيات تعاون جديدة.",
+            imageUrl = "https://cdn.example.com/news/summit-2026.jpg",
             categoryId = "breaking",
             categoryName = "الأخبار العاجلة",
             breaking = true
@@ -2942,9 +2944,16 @@ class ExampleRobolectricTest {
         val formatted = FacebookGraphPublisher.buildFormattedPost(sample, editionNumber = 7, pageName = "نجم نيوز")
         assertTrue(formatted.contains("#007"))
         assertTrue(formatted.contains("عاجل"))
-        assertTrue(formatted.contains("1. جلسات موسعة"))
+        assertTrue(formatted.contains("1️⃣ جلسات موسعة"))
         assertTrue(formatted.contains("Mohamed negm"))
         assertTrue(formatted.contains("fb_auto_42"))
+        assertTrue(formatted.contains("https://negmnews.web.app/?news=fb_auto_42"))
+        assertTrue(FacebookGraphPublisher.isUsableNewsPhotoUrl(sample.imageUrl))
+        assertFalse(FacebookGraphPublisher.isUsableNewsPhotoUrl("https://negmnews.web.app/assets/og-banner.jpg"))
+        val fpA = FacebookGraphPublisher.normalizeTitleFingerprint("عاجل: انطلاق القمة العربية!")
+        val fpB = FacebookGraphPublisher.normalizeTitleFingerprint("عاجل انطلاق القمة العربية")
+        assertEquals(fpA, fpB)
+        assertEquals(5, UserPreferences().fbAutoPublishIntervalMinutes)
 
         var toggled = false
         composeTestRule.setContent {
@@ -2966,7 +2975,10 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("admin_fb_auto_publish_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("fb_auto_publish_switch").performClick()
+        composeTestRule.onNodeWithTag("fb_auto_interval_5").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_auto_insights_btn").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_auto_sync_metadata_btn").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_auto_publish_switch").performScrollTo().performClick()
         assertTrue(toggled)
         composeTestRule.onNodeWithTag("fb_auto_preview_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()

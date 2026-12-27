@@ -19,6 +19,7 @@ import com.example.data.model.NewsArticle
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
 import com.example.data.repository.NewsRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -29,23 +30,79 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 data class ManagedFacebookPage(
     val id: String,
     val name: String,
-    val accessToken: String
+    val accessToken: String,
+    val category: String = "",
+    val followersCount: Long = 0L,
+    val fanCount: Long = 0L
+)
+
+data class FacebookBusinessAccount(
+    val id: String,
+    val name: String,
+    val verificationStatus: String = ""
+)
+
+data class FacebookPageEngagement(
+    val pageName: String,
+    val followersCount: Long,
+    val fanCount: Long,
+    val talkingAboutCount: Long,
+    val website: String,
+    val recentPostSummaries: List<String>
+)
+
+data class FacebookPublishReceipt(
+    val postId: String,
+    val mode: String // "photo" or "feed"
 )
 
 object FacebookGraphPublisher {
     private const val GRAPH_VERSION = "v21.0"
     private const val GRAPH_BASE = "https://graph.facebook.com/$GRAPH_VERSION"
+    const val DEFAULT_BATCH_SIZE = 2
 
     private val client by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(18, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
             .build()
+    }
+
+    fun normalizeTitleFingerprint(title: String): String {
+        return title.lowercase(Locale.ROOT)
+            .replace(Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]"), "")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+            .take(68)
+    }
+
+    fun isUsableNewsPhotoUrl(url: String): Boolean {
+        val clean = url.trim()
+        if (!clean.startsWith("https://", ignoreCase = true) && !clean.startsWith("http://", ignoreCase = true)) {
+            return false
+        }
+        return !Regex("news-fallback|studio\\.jpg|og-banner\\.jpg", RegexOption.IGNORE_CASE).containsMatchIn(clean)
+    }
+
+    fun scoreArticleStrength(article: NewsArticle): Double {
+        val bodyLen = (if (article.content.length >= article.summary.length) article.content else article.summary).trim().length
+        var score = 0.0
+        if (article.breaking || article.categoryId == "breaking") score += 100.0
+        if (article.pinned) score += 50.0
+        if (isUsableNewsPhotoUrl(article.imageUrl)) score += 45.0
+        if (bodyLen >= 220) score += 30.0 else if (bodyLen >= 100) score += 15.0
+        val publishedMs = article.publishedAt?.toDate()?.time ?: article.createdAt?.toDate()?.time ?: 0L
+        if (publishedMs > 0L) {
+            val ageHours = ((System.currentTimeMillis() - publishedMs).coerceAtLeast(0L)) / 3_600_000.0
+            score += (24.0 - ageHours).coerceAtLeast(0.0)
+        }
+        return score
     }
 
     fun buildFormattedPost(
@@ -54,48 +111,70 @@ object FacebookGraphPublisher {
         pageName: String = "NEGM NEWS"
     ): String {
         val num = editionNumber.coerceAtLeast(1).toString().padStart(3, '0')
-        val timestamp = SimpleDateFormat("yyyy-MM-dd • HH:mm", Locale.US).format(Date())
+        val sdf = SimpleDateFormat("yyyy-MM-dd • HH:mm", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Africa/Cairo")
+        }
+        val timestamp = sdf.format(Date())
         val isBreaking = article.breaking || article.categoryId == "breaking"
-        val header = if (isBreaking) {
-            "🚨 عاجل | نشرة نجم نيوز رقم #$num"
-        } else {
-            "📰 خبر رقم #$num | ${pageName.ifBlank { "NEGM NEWS" }}"
+        val safePage = pageName.ifBlank { "NEGM NEWS" }
+        val header = when {
+            isBreaking -> "🚨 عاجل ومؤكد | نشرة نجم نيوز #$num"
+            article.categoryId == "economy" -> "📊 ملف الاقتصاد | نشرة #$num — $safePage"
+            article.categoryId == "sports" -> "⚽ رياضة | نشرة #$num — $safePage"
+            article.categoryId == "world" -> "🌍 تطورات العالم | نشرة #$num — $safePage"
+            else -> "⚡ تغطية خاصة #$num | $safePage"
         }
         val categoryTag = article.categoryName.ifBlank { "أخبار" }
-        val cleanSummary = article.summary
-            .ifBlank { article.content.take(360) }
-            .trim()
-        val bullets = cleanSummary
-            .split(Regex("[.\\n؟!]+"))
+        val rawTitle = article.title.trim()
+        val rawSummary = article.summary.trim()
+        val rawContent = article.content.trim()
+        val fullBody = (if (rawContent.length > rawSummary.length) rawContent else rawSummary.ifBlank { rawContent }).take(1800)
+        val paragraphs = fullBody
+            .split(Regex("\\n+"))
             .map { it.trim() }
-            .filter { it.length > 10 }
-            .take(4)
-
+            .filter { it.length > 8 && it != rawTitle }
+            .take(8)
+        val source = article.sourceName.ifBlank { "نجم نيوز" }
         val articleUrl = "$DEEP_LINK_HOST/?news=${URLEncoder.encode(article.id, "UTF-8")}"
+
         return buildString {
             appendLine(header)
             appendLine("━━━━━━━━━━━━━━━━━━")
-            appendLine("📌 ${article.title.trim()}")
+            appendLine("📌 $rawTitle")
             appendLine()
-            if (bullets.isNotEmpty()) {
-                bullets.forEachIndexed { idx, line ->
-                    appendLine("${idx + 1}. $line.")
-                }
-                appendLine()
-            } else if (cleanSummary.isNotBlank()) {
-                appendLine(cleanSummary)
+            if (rawSummary.isNotBlank() && rawSummary != rawTitle &&
+                (paragraphs.isEmpty() || !paragraphs.first().startsWith(rawSummary.take(40)))
+            ) {
+                appendLine(rawSummary)
                 appendLine()
             }
-            appendLine("🗂 القسم: $categoryTag")
-            appendLine("✍️ إعداد: $VERIFIED_JOURNALIST_NAME")
-            appendLine("🕒 التوقيت: $timestamp")
-            appendLine("🔗 التفاصيل الكاملة: $articleUrl")
+            when {
+                paragraphs.size > 1 -> {
+                    paragraphs.forEachIndexed { idx, line ->
+                        appendLine("${idx + 1}️⃣ $line")
+                    }
+                    appendLine()
+                }
+                paragraphs.size == 1 -> {
+                    appendLine(paragraphs.first())
+                    appendLine()
+                }
+                fullBody.isNotBlank() && fullBody != rawTitle -> {
+                    appendLine(fullBody)
+                    appendLine()
+                }
+            }
+            appendLine("🗂 القسم: $categoryTag • المصدر: $source")
+            appendLine("✍️ متابعة: $VERIFIED_JOURNALIST_NAME ✓")
+            appendLine("🕒 توقيت القاهرة: $timestamp")
+            appendLine("🔗 التفاصيل الكاملة على الموقع: $articleUrl")
             appendLine("━━━━━━━━━━━━━━━━━━")
-            val hashCat = categoryTag.replace(Regex("[^\\p{L}\\p{N}]+"), "_")
-            append("#نجم_نيوز #NEGM_NEWS #عاجل #$hashCat")
+            val hashCat = categoryTag.replace(Regex("[^\\p{L}\\p{N}]+"), "_").ifBlank { "أخبار" }
+            append("#نجم_نيوز #NEGM_NEWS #عاجل #$hashCat #أخبار_مباشرة")
         }
     }
 
+    /** Permission: pages_show_list (with direct Page Token /me fallback). */
     suspend fun fetchManagedPages(userAccessToken: String): Result<List<ManagedFacebookPage>> =
         withContext(Dispatchers.IO) {
             val cleanToken = userAccessToken.trim()
@@ -104,7 +183,7 @@ object FacebookGraphPublisher {
             }
             try {
                 val encodedToken = URLEncoder.encode(cleanToken, "UTF-8")
-                val accountsUrl = "$GRAPH_BASE/me/accounts?fields=id,name,access_token&access_token=$encodedToken"
+                val accountsUrl = "$GRAPH_BASE/me/accounts?fields=id,name,access_token,category,followers_count,fan_count&access_token=$encodedToken"
                 val pages = mutableListOf<ManagedFacebookPage>()
                 var accountsError: String? = null
 
@@ -120,7 +199,16 @@ object FacebookGraphPublisher {
                                 val name = obj.optString("name")
                                 val token = obj.optString("access_token").ifBlank { cleanToken }
                                 if (id.isNotBlank() && name.isNotBlank()) {
-                                    pages.add(ManagedFacebookPage(id = id, name = name, accessToken = token))
+                                    pages.add(
+                                        ManagedFacebookPage(
+                                            id = id,
+                                            name = name,
+                                            accessToken = token,
+                                            category = obj.optString("category"),
+                                            followersCount = obj.optLong("followers_count", 0L),
+                                            fanCount = obj.optLong("fan_count", 0L)
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -131,9 +219,9 @@ object FacebookGraphPublisher {
                     }
                 }
 
-                // Direct Page Access Token support: /me?fields=id,name
+                // Direct Page Access Token fallback: /me?fields=id,name,...
                 if (pages.isEmpty()) {
-                    val meUrl = "$GRAPH_BASE/me?fields=id,name&access_token=$encodedToken"
+                    val meUrl = "$GRAPH_BASE/me?fields=id,name,category,followers_count,fan_count&access_token=$encodedToken"
                     client.newCall(Request.Builder().url(meUrl).get().build()).execute().use { meResp ->
                         val meRaw = meResp.body?.string().orEmpty()
                         val meJson = runCatching { JSONObject(meRaw) }.getOrNull()
@@ -141,7 +229,16 @@ object FacebookGraphPublisher {
                             val id = meJson?.optString("id").orEmpty()
                             val name = meJson?.optString("name").orEmpty().ifBlank { "Facebook Page" }
                             if (id.isNotBlank()) {
-                                pages.add(ManagedFacebookPage(id = id, name = name, accessToken = cleanToken))
+                                pages.add(
+                                    ManagedFacebookPage(
+                                        id = id,
+                                        name = name,
+                                        accessToken = cleanToken,
+                                        category = meJson?.optString("category").orEmpty(),
+                                        followersCount = meJson?.optLong("followers_count", 0L) ?: 0L,
+                                        fanCount = meJson?.optLong("fan_count", 0L) ?: 0L
+                                    )
+                                )
                             }
                         } else if (accountsError.isNullOrBlank()) {
                             accountsError = meJson?.optJSONObject("error")?.optString("message")
@@ -163,13 +260,132 @@ object FacebookGraphPublisher {
             }
         }
 
+    /** Permission: business_management. */
+    suspend fun fetchBusinessAccounts(accessToken: String): Result<List<FacebookBusinessAccount>> =
+        withContext(Dispatchers.IO) {
+            val clean = accessToken.trim()
+            if (clean.isBlank()) return@withContext Result.success(emptyList())
+            try {
+                val url = "$GRAPH_BASE/me/businesses?fields=id,name,verification_status&access_token=${URLEncoder.encode(clean, "UTF-8")}"
+                client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    val json = runCatching { JSONObject(raw) }.getOrNull()
+                    if (!resp.isSuccessful) return@withContext Result.success(emptyList())
+                    val arr = json?.optJSONArray("data") ?: return@withContext Result.success(emptyList())
+                    val list = mutableListOf<FacebookBusinessAccount>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("id")
+                        val name = obj.optString("name")
+                        if (id.isNotBlank() && name.isNotBlank()) {
+                            list.add(FacebookBusinessAccount(id, name, obj.optString("verification_status")))
+                        }
+                    }
+                    Result.success(list)
+                }
+            } catch (e: Exception) {
+                Result.success(emptyList())
+            }
+        }
+
+    /** Permission: pages_read_engagement. */
+    suspend fun fetchPageEngagement(pageId: String, pageAccessToken: String): Result<FacebookPageEngagement> =
+        withContext(Dispatchers.IO) {
+            val pid = pageId.trim()
+            val tok = pageAccessToken.trim()
+            if (pid.isBlank() || tok.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("يرجى تحديد الصفحة والرمز أولاً."))
+            }
+            try {
+                val encTok = URLEncoder.encode(tok, "UTF-8")
+                val metaUrl = "$GRAPH_BASE/$pid?fields=name,fan_count,followers_count,talking_about_count,website&access_token=$encTok"
+                val metaJson = client.newCall(Request.Builder().url(metaUrl).get().build()).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    val obj = runCatching { JSONObject(raw) }.getOrNull()
+                    if (!resp.isSuccessful || obj == null) {
+                        val msg = obj?.optJSONObject("error")?.optString("message").orEmpty().ifBlank { "HTTP ${resp.code}" }
+                        return@withContext Result.failure(IllegalStateException("تعذر قراءة إحصائيات الصفحة: $msg"))
+                    }
+                    obj
+                }
+                val summaries = mutableListOf<String>()
+                val postsUrl = "$GRAPH_BASE/$pid/posts?fields=message,shares,reactions.summary(total_count),comments.summary(total_count)&limit=3&access_token=$encTok"
+                runCatching {
+                    client.newCall(Request.Builder().url(postsUrl).get().build()).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("data")
+                            if (arr != null) {
+                                for (i in 0 until arr.length()) {
+                                    val p = arr.optJSONObject(i) ?: continue
+                                    val rx = p.optJSONObject("reactions")?.optJSONObject("summary")?.optInt("total_count", 0) ?: 0
+                                    val cm = p.optJSONObject("comments")?.optJSONObject("summary")?.optInt("total_count", 0) ?: 0
+                                    val sh = p.optJSONObject("shares")?.optInt("count", 0) ?: 0
+                                    val snip = p.optString("message", "منشور").replace(Regex("\\s+"), " ").take(46)
+                                    summaries.add("${i + 1}) $snip… (👍 $rx • 💬 $cm • ↗ $sh)")
+                                }
+                            }
+                        }
+                    }
+                }
+                Result.success(
+                    FacebookPageEngagement(
+                        pageName = metaJson.optString("name", pid),
+                        followersCount = metaJson.optLong("followers_count", 0L),
+                        fanCount = metaJson.optLong("fan_count", 0L),
+                        talkingAboutCount = metaJson.optLong("talking_about_count", 0L),
+                        website = metaJson.optString("website"),
+                        recentPostSummaries = summaries
+                    )
+                )
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    /** Permission: pages_manage_metadata. */
+    suspend fun updatePageWebsiteMetadata(
+        pageId: String,
+        pageAccessToken: String,
+        websiteUrl: String = DEEP_LINK_HOST
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val pid = pageId.trim()
+        val tok = pageAccessToken.trim()
+        if (pid.isBlank() || tok.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("يرجى تحديد الصفحة والرمز أولاً."))
+        }
+        try {
+            val form = FormBody.Builder()
+                .add("website", websiteUrl.trim())
+                .add("access_token", tok)
+                .build()
+            val req = Request.Builder().url("$GRAPH_BASE/$pid").post(form).build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                if (!resp.isSuccessful || json?.optBoolean("success", true) == false) {
+                    val msg = json?.optJSONObject("error")?.optString("message").orEmpty().ifBlank { "HTTP ${resp.code}" }
+                    return@withContext Result.failure(IllegalStateException("تعذر تحديث بيانات الصفحة: $msg"))
+                }
+                Result.success(websiteUrl.trim())
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Permission: pages_manage_posts.
+     * Publishes as a REAL HD NEWS PHOTO (/photos) with the FULL story caption when the article has a real image URL
+     * so Facebook never replaces the post with the generic homepage link banner.
+     * Falls back cleanly to a full-text /feed post WITHOUT passing `link=` so no homepage card hijacks the story.
+     */
     suspend fun publishArticleToPage(
         pageId: String,
         pageAccessToken: String,
         article: NewsArticle,
         editionNumber: Int,
         pageName: String = "NEGM NEWS"
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<FacebookPublishReceipt> = withContext(Dispatchers.IO) {
         val cleanPageId = pageId.trim()
         val cleanToken = pageAccessToken.trim()
         if (cleanPageId.isBlank() || cleanToken.isBlank()) {
@@ -178,16 +394,42 @@ object FacebookGraphPublisher {
             )
         }
         try {
-            val formattedMessage = buildFormattedPost(article, editionNumber, pageName)
-            val articleLink = "$DEEP_LINK_HOST/?news=${URLEncoder.encode(article.id, "UTF-8")}"
-            val form = FormBody.Builder()
-                .add("message", formattedMessage)
-                .add("link", articleLink)
+            val fullStory = buildFormattedPost(article, editionNumber, pageName)
+
+            // 1) Try /{pageId}/photos with real article photo + full caption
+            if (isUsableNewsPhotoUrl(article.imageUrl)) {
+                val photoForm = FormBody.Builder()
+                    .add("url", article.imageUrl.trim())
+                    .add("caption", fullStory)
+                    .add("published", "true")
+                    .add("access_token", cleanToken)
+                    .build()
+                val photoReq = Request.Builder()
+                    .url("$GRAPH_BASE/$cleanPageId/photos")
+                    .post(photoForm)
+                    .build()
+                runCatching {
+                    client.newCall(photoReq).execute().use { resp ->
+                        val raw = resp.body?.string().orEmpty()
+                        val json = runCatching { JSONObject(raw) }.getOrNull()
+                        if (resp.isSuccessful) {
+                            val pid = json?.optString("post_id").orEmpty()
+                                .ifBlank { json?.optString("id").orEmpty() }
+                                .ifBlank { "published" }
+                            return@withContext Result.success(FacebookPublishReceipt(pid, "photo"))
+                        }
+                    }
+                }
+            }
+
+            // 2) Fallback: /{pageId}/feed with full story text ONLY (no `link=` param to prevent generic site preview)
+            val feedForm = FormBody.Builder()
+                .add("message", fullStory)
                 .add("access_token", cleanToken)
                 .build()
             val req = Request.Builder()
                 .url("$GRAPH_BASE/$cleanPageId/feed")
-                .post(form)
+                .post(feedForm)
                 .build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
@@ -199,7 +441,7 @@ object FacebookGraphPublisher {
                     return@withContext Result.failure(IllegalStateException("فشل النشر عبر Meta: $apiMsg"))
                 }
                 val postId = json?.optString("id").orEmpty().ifBlank { "published" }
-                Result.success(postId)
+                Result.success(FacebookPublishReceipt(postId, "feed"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -225,46 +467,88 @@ class FacebookAutoPublishWorker(
             return Result.success()
         }
 
+        // Guard against safety-net PeriodicWork overlapping a recent 5-min chained run
+        val minGapMs = ((prefs.fbAutoPublishIntervalMinutes * 60_000L) - 45_000L).coerceAtLeast(180_000L)
+        if (!isManual && prefs.fbAutoPublishLastRunMs > 0L && (System.currentTimeMillis() - prefs.fbAutoPublishLastRunMs) < minGapMs) {
+            return Result.success()
+        }
+
         return try {
             val repo = NewsRepository(applicationContext)
-            val candidates = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 40)
-                .filter { !prefs.hasFbAutoPublished(it.id) }
-                .sortedWith(
-                    compareByDescending<NewsArticle> { it.breaking || it.categoryId == "breaking" }
-                        .thenByDescending { it.pinned }
-                        .thenByDescending { it.publishedAt?.toDate()?.time ?: it.createdAt?.toDate()?.time ?: 0L }
-                )
+            val allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 60)
+            val seenIds = prefs.fbAutoPublishPublishedIdsCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
+            val seenTitles = prefs.fbAutoPublishPublishedTitlesCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
 
-            val nextArticle = candidates.firstOrNull()
-            if (nextArticle == null) {
-                store.recordFbAutoPublishStatus("لا توجد أخبار جديدة غير منشورة حالياً على الصفحة.")
+            val batch = allRecent
+                .sortedByDescending { FacebookGraphPublisher.scoreArticleStrength(it) }
+                .filter { art ->
+                    val fp = FacebookGraphPublisher.normalizeTitleFingerprint(art.title)
+                    val isDup = seenIds.contains(art.id) || (fp.isNotBlank() && seenTitles.contains(fp))
+                    if (!isDup) {
+                        seenIds.add(art.id)
+                        if (fp.isNotBlank()) seenTitles.add(fp)
+                        true
+                    } else false
+                }
+                .take(FacebookGraphPublisher.DEFAULT_BATCH_SIZE)
+
+            if (batch.isEmpty()) {
+                store.recordFbAutoPublishStatus("لا توجد أخبار جديدة غير منشورة حالياً (تم منع أي تكرار).")
+                if (prefs.fbAutoPublishEnabled && prefs.fbAutoPublishIntervalMinutes < 15) {
+                    FacebookAutoPublishScheduler.scheduleNextShortRun(applicationContext, prefs.fbAutoPublishIntervalMinutes)
+                }
                 return Result.success()
             }
 
-            val edition = prefs.fbAutoPublishEditionNumber
-            val result = FacebookGraphPublisher.publishArticleToPage(
-                pageId = prefs.fbAutoPublishPageId,
-                pageAccessToken = prefs.fbAutoPublishPageToken,
-                article = nextArticle,
-                editionNumber = edition,
-                pageName = prefs.fbAutoPublishPageName.ifBlank { "NEGM NEWS" }
-            )
-            result.fold(
-                onSuccess = { postId ->
-                    val numStr = edition.toString().padStart(3, '0')
-                    store.recordFbAutoPublishSuccess(
-                        articleId = nextArticle.id,
-                        editionNumber = edition,
-                        statusMessage = "تم نشر النشرة #$numStr بنجاح (Post ID: $postId)"
-                    )
-                    Result.success()
-                },
-                onFailure = { err ->
-                    Log.w(TAG, "FB auto-publish failed: ${err.message}")
-                    store.recordFbAutoPublishStatus(err.message ?: "تعذر النشر التلقائي على فيسبوك.")
-                    Result.retry()
-                }
-            )
+            var currentEdition = prefs.fbAutoPublishEditionNumber
+            val pageName = prefs.fbAutoPublishPageName.ifBlank { "NEGM NEWS" }
+            val receipts = mutableListOf<String>()
+            var lastError: String? = null
+
+            for ((idx, art) in batch.withIndex()) {
+                val res = FacebookGraphPublisher.publishArticleToPage(
+                    pageId = prefs.fbAutoPublishPageId,
+                    pageAccessToken = prefs.fbAutoPublishPageToken,
+                    article = art,
+                    editionNumber = currentEdition,
+                    pageName = pageName
+                )
+                res.fold(
+                    onSuccess = { r ->
+                        val numStr = currentEdition.toString().padStart(3, '0')
+                        val modeLabel = if (r.mode == "photo") "صورة+خبر كامل" else "خبر كامل"
+                        val fp = FacebookGraphPublisher.normalizeTitleFingerprint(art.title)
+                        store.recordFbAutoPublishSuccess(
+                            articleId = art.id,
+                            editionNumber = currentEdition,
+                            statusMessage = "تم نشر النشرة #$numStr ($modeLabel) — ${r.postId}",
+                            titleFingerprint = fp
+                        )
+                        receipts.add("#$numStr ($modeLabel)")
+                        currentEdition += 1
+                    },
+                    onFailure = { err ->
+                        lastError = err.message
+                        Log.w(TAG, "FB auto-publish item failed: ${err.message}")
+                    }
+                )
+                if (idx < batch.lastIndex) delay(1400L)
+            }
+
+            if (receipts.isNotEmpty()) {
+                val summary = "✓ تم نشر ${receipts.size} خبر منفصل: ${receipts.joinToString(" • ")}" +
+                    (lastError?.let { " | تعذر: $it" } ?: "")
+                store.recordFbAutoPublishStatus(summary)
+            } else {
+                store.recordFbAutoPublishStatus(lastError ?: "تعذر النشر التلقائي على فيسبوك.")
+            }
+
+            // Re-arm chained 5-minute run when interval < WorkManager's 15-min periodic floor
+            if (prefs.fbAutoPublishEnabled && prefs.fbAutoPublishIntervalMinutes < 15) {
+                FacebookAutoPublishScheduler.scheduleNextShortRun(applicationContext, prefs.fbAutoPublishIntervalMinutes)
+            }
+
+            if (receipts.isNotEmpty()) Result.success() else Result.retry()
         } catch (e: Exception) {
             Log.w(TAG, "FB auto-publish worker error: ${e.message}")
             store.recordFbAutoPublishStatus("خطأ غير متوقع: ${e.message}")
@@ -280,21 +564,48 @@ class FacebookAutoPublishWorker(
 
 object FacebookAutoPublishScheduler {
     const val UNIQUE_PERIODIC_NAME = "negm_fb_15min_auto_publish"
+    const val UNIQUE_CHAINED_NAME = "negm_fb_5min_chained_publish"
     const val UNIQUE_IMMEDIATE_NAME = "negm_fb_auto_publish_now"
 
-    fun schedulePeriodic(context: Context, intervalMinutes: Int = 15) {
-        val safeMinutes = intervalMinutes.coerceIn(15, 180).toLong()
+    fun schedulePeriodic(context: Context, intervalMinutes: Int = 5) {
+        val safeMinutes = intervalMinutes.coerceIn(5, 180)
         runCatching {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
-            val req = PeriodicWorkRequestBuilder<FacebookAutoPublishWorker>(safeMinutes, TimeUnit.MINUTES)
+            // Keep a 15-min periodic safety net (WorkManager minimum periodic interval)
+            val periodicMins = safeMinutes.coerceAtLeast(15).toLong()
+            val periodicReq = PeriodicWorkRequestBuilder<FacebookAutoPublishWorker>(periodicMins, TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                 UNIQUE_PERIODIC_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
+                periodicReq
+            )
+            if (safeMinutes < 15) {
+                scheduleNextShortRun(context, safeMinutes)
+            } else {
+                WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_CHAINED_NAME)
+            }
+        }
+    }
+
+    fun scheduleNextShortRun(context: Context, intervalMinutes: Int = 5) {
+        val delayMins = intervalMinutes.coerceIn(5, 14).toLong()
+        runCatching {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val req = OneTimeWorkRequestBuilder<FacebookAutoPublishWorker>()
+                .setConstraints(constraints)
+                .setInitialDelay(delayMins, TimeUnit.MINUTES)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                UNIQUE_CHAINED_NAME,
+                ExistingWorkPolicy.REPLACE,
                 req
             )
         }
@@ -320,7 +631,9 @@ object FacebookAutoPublishScheduler {
 
     fun cancel(context: Context) {
         runCatching {
-            WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_PERIODIC_NAME)
+            val wm = WorkManager.getInstance(context.applicationContext)
+            wm.cancelUniqueWork(UNIQUE_PERIODIC_NAME)
+            wm.cancelUniqueWork(UNIQUE_CHAINED_NAME)
         }
     }
 }
