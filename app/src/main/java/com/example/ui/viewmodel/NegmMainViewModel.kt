@@ -63,6 +63,7 @@ import com.example.worker.FacebookAutoPublishScheduler
 import com.example.worker.FacebookBusinessAccount
 import com.example.worker.FacebookGraphPublisher
 import com.example.worker.FacebookPageEngagement
+import com.example.worker.FacebookTargetGroup
 import com.example.worker.ManagedFacebookPage
 import com.example.worker.NewsSyncScheduler
 import com.google.firebase.auth.FirebaseAuth
@@ -1576,7 +1577,7 @@ class NegmMainViewModel @JvmOverloads constructor(
         fbForegroundLoopJob?.cancel()
         fbForegroundLoopJob = null
         if (!enabled) return
-        val intervalMs = (intervalMinutes.coerceIn(5, 180) * 60_000L)
+        val intervalMs = (intervalMinutes.coerceIn(2, 180) * 60_000L)
         fbForegroundLoopJob = viewModelScope.launch {
             while (true) {
                 kotlinx.coroutines.delay(intervalMs)
@@ -1584,7 +1585,7 @@ class NegmMainViewModel @JvmOverloads constructor(
                 if (!latest.fbAutoPublishEnabled) break
                 if (latest.fbAutoPublishPageId.isNotBlank() && latest.fbAutoPublishPageToken.isNotBlank()) {
                     val elapsed = System.currentTimeMillis() - latest.fbAutoPublishLastRunMs
-                    if (elapsed >= (intervalMs - 30_000L)) {
+                    if (elapsed >= (intervalMs - 25_000L)) {
                         FacebookAutoPublishScheduler.triggerImmediate(getApplication())
                     }
                 }
@@ -1783,6 +1784,131 @@ class NegmMainViewModel @JvmOverloads constructor(
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "تعذر نشر تقرير الفيديو."
+                    preferencesStore.recordFbAutoPublishStatus(msg)
+                    _statusMessage.value = msg
+                }
+            )
+        }
+    }
+
+    fun parseFbTargetGroups(csv: String): List<FacebookTargetGroup> {
+        return csv.split("\n")
+            .mapNotNull { line ->
+                val parts = line.split("::")
+                if (parts.size >= 2) {
+                    val name = parts[0].trim()
+                    val urlOrId = parts[1].trim()
+                    if (name.isNotBlank() && urlOrId.isNotBlank()) FacebookTargetGroup(name, urlOrId) else null
+                } else null
+            }
+    }
+
+    fun addFbTargetGroup(name: String, urlOrId: String) {
+        val cleanName = name.trim()
+        val cleanTarget = urlOrId.trim()
+        if (cleanName.isBlank() || cleanTarget.isBlank()) {
+            _statusMessage.value = "أدخل اسم المجموعة ومعرّفها أو رابطها أولاً."
+            return
+        }
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            val existing = parseFbTargetGroups(prefs.fbTargetGroupsCsv)
+                .filterNot { it.urlOrId.equals(cleanTarget, ignoreCase = true) }
+            val updated = (listOf(FacebookTargetGroup(cleanName, cleanTarget)) + existing).take(25)
+            preferencesStore.saveFbTargetGroupsCsv(updated.joinToString("\n") { "${it.name}::${it.urlOrId}" })
+            _statusMessage.value = "✓ تمت إضافة مجموعة «$cleanName» إلى قائمة النشر."
+        }
+    }
+
+    fun removeFbTargetGroup(urlOrId: String) {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            val updated = parseFbTargetGroups(prefs.fbTargetGroupsCsv)
+                .filterNot { it.urlOrId.equals(urlOrId.trim(), ignoreCase = true) }
+            preferencesStore.saveFbTargetGroupsCsv(updated.joinToString("\n") { "${it.name}::${it.urlOrId}" })
+            _statusMessage.value = "تمت إزالة المجموعة من القائمة."
+        }
+    }
+
+    fun publishNextArticleToFbGroup(context: android.content.Context, group: FacebookTargetGroup) {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            val article = newsRepository.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 25)
+                .sortedByDescending { FacebookGraphPublisher.scoreArticleStrength(it) }
+                .firstOrNull()
+            if (article == null) {
+                _statusMessage.value = "لا توجد أخبار جاهزة للنشر في المجموعة حالياً."
+                return@launch
+            }
+            val edition = prefs.fbAutoPublishEditionNumber
+            val pageName = prefs.fbAutoPublishPageName.ifBlank { "NEGM NEWS" }
+            val fullCaption = FacebookGraphPublisher.buildFormattedPost(article, edition, pageName)
+            val result = FacebookGraphPublisher.tryPublishToFacebookGroup(
+                appContext = getApplication(),
+                group = group,
+                pageAccessToken = prefs.fbAutoPublishPageToken,
+                article = article,
+                editionNumber = edition,
+                pageName = pageName
+            )
+            _statusMessage.value = result.message
+            preferencesStore.recordFbAutoPublishStatus(result.message)
+            if (!result.postedViaApi) {
+                runCatching {
+                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("NEGM NEWS Group Post", fullCaption))
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(result.groupUrl)).apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+            }
+        }
+    }
+
+    fun publishRealMp4FileToFacebook(uri: android.net.Uri, headline: String) {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            if (prefs.fbAutoPublishPageId.isBlank() || prefs.fbAutoPublishPageToken.isBlank()) {
+                _statusMessage.value = "يرجى حفظ معرف الصفحة ورمز Page Access Token أولاً."
+                return@launch
+            }
+            _isPublishingFbVideo.value = true
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val app = getApplication<android.app.Application>()
+                    val cacheDir = java.io.File(app.cacheDir, "negm_video_reports").apply { mkdirs() }
+                    val tempMp4 = java.io.File(cacheDir, "negm_upload_${System.currentTimeMillis()}.mp4")
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        tempMp4.outputStream().use { out -> input.copyTo(out) }
+                    } ?: error("تعذر قراءة ملف الفيديو المختار.")
+                    val safeHeadline = headline.trim().ifBlank { "تقرير فيديو حصري — نجم نيوز" }
+                    val description = buildString {
+                        appendLine("▶️ $safeHeadline")
+                        appendLine()
+                        appendLine("📺 تغطية مرئية حصرية من غرفة أخبار ${prefs.fbAutoPublishPageName.ifBlank { "NEGM NEWS" }}")
+                        appendLine("🔗 التفاصيل: $DEEP_LINK_HOST")
+                        append("#نجم_نيوز #NEGM_NEWS #فيديو #عاجل_الآن #شاهد #تريند #أخبار_اليوم")
+                    }
+                    val upload = FacebookGraphPublisher.publishRealMp4VideoToPage(
+                        pageId = prefs.fbAutoPublishPageId,
+                        pageAccessToken = prefs.fbAutoPublishPageToken,
+                        videoFile = tempMp4,
+                        title = safeHeadline,
+                        description = description
+                    )
+                    upload.getOrThrow()
+                }
+            }
+            _isPublishingFbVideo.value = false
+            result.fold(
+                onSuccess = { receipt ->
+                    val msg = "🎬 تم رفع الفيديو الحقيقي MP4 مباشرة على صفحة فيسبوك (${receipt.postId})!"
+                    preferencesStore.recordFbAutoPublishStatus(msg)
+                    _statusMessage.value = msg
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "تعذر رفع ملف الفيديو MP4."
                     preferencesStore.recordFbAutoPublishStatus(msg)
                     _statusMessage.value = msg
                 }

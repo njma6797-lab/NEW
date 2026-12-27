@@ -2709,7 +2709,7 @@ async function drawBrandedFacebookPoster(canvas, art, format = "square", stylePr
     ctx.font = `600 ${isWide ? 22 : 26}px Cairo, sans-serif`;
     wrapCanvasText(
       ctx,
-      art.summary,
+      typeof trimAtWordBoundary === "function" ? trimAtWordBoundary(art.summary, 180) : art.summary,
       W - pad - 36,
       titleY + 42,
       W - pad * 2 - 48,
@@ -6106,26 +6106,28 @@ function loadFbAutoCfg() {
     const parsed = raw ? JSON.parse(raw) : {};
     return {
       enabled: Boolean(parsed.enabled),
-      intervalMin: [5, 15, 30, 60, 120].includes(Number(parsed.intervalMin)) ? Number(parsed.intervalMin) : 5,
+      intervalMin: [2, 5, 15, 30, 60, 120].includes(Number(parsed.intervalMin)) ? Number(parsed.intervalMin) : 2,
       pageId: String(parsed.pageId || ""),
       pageName: String(parsed.pageName || "NEGM NEWS"),
       token: String(parsed.token || ""),
       edition: Math.max(1, Number(parsed.edition) || 1),
       publishedIds: Array.isArray(parsed.publishedIds) ? parsed.publishedIds : [],
       publishedTitles: Array.isArray(parsed.publishedTitles) ? parsed.publishedTitles : [],
+      groups: Array.isArray(parsed.groups) ? parsed.groups : [],
       lastStatus: String(parsed.lastStatus || ""),
       nextRunAt: Number(parsed.nextRunAt) || 0
     };
   } catch (_) {
     return {
       enabled: false,
-      intervalMin: 5,
+      intervalMin: 2,
       pageId: "",
       pageName: "NEGM NEWS",
       token: "",
       edition: 1,
       publishedIds: [],
       publishedTitles: [],
+      groups: [],
       lastStatus: "",
       nextRunAt: 0
     };
@@ -6191,6 +6193,38 @@ async function fetchFullArticleBodyForFb(art) {
   return art;
 }
 
+function trimAtWordBoundary(text, maxLen) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (s.length <= maxLen) return s;
+  const cut = s.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > maxLen * 0.6 ? cut.slice(0, lastSpace) : cut).trim() + "…";
+}
+
+function buildHighReachFbHashtags(art, catName = "") {
+  const tags = new Set(["#نجم_نيوز", "#NEGM_NEWS", "#عاجل_الآن", "#أخبار_اليوم"]);
+  const hashCat = String(catName || art.categoryName || "").replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "");
+  if (hashCat) tags.add(`#${hashCat}`);
+  const catExtras = {
+    economy: ["#اقتصاد", "#أسواق", "#الدولار", "#الذهب", "#أخبار_الاقتصاد"],
+    tech: ["#تكنولوجيا", "#الذكاء_الاصطناعي", "#تقنية", "#TechNews"],
+    sports: ["#رياضة", "#كرة_القدم", "#مباريات_اليوم", "#كورة"],
+    politics: ["#سياسة", "#الشرق_الأوسط", "#تحليل_سياسي"],
+    world: ["#أخبار_العالم", "#عاجل", "#الشرق_الأوسط", "#WorldNews"],
+    local: ["#أخبار_محلية", "#مصر", "#عاجل_مصر"]
+  };
+  (catExtras[art.categoryId] || ["#عاجل", "#أخبار_مباشرة"]).forEach((t) => tags.add(t));
+  const stopWords = new Set(["من", "في", "على", "إلى", "عن", "مع", "بعد", "قبل", "بين", "حول", "وسط", "تحت", "فوق", "ضد", "نحو", "الذي", "التي", "هذا", "هذه", "ذلك", "كيف", "لماذا", "أعلن", "قالت", "يقول", "أكد", "يكشف", "يواجه"]);
+  String(art.title || "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 4 && w.length <= 18 && !stopWords.has(w) && !/^\d+$/.test(w))
+    .slice(0, 3)
+    .forEach((kw) => tags.add(`#${kw}`));
+  ["#تريند", "#متابعة_مباشرة", "#شاهد"].forEach((t) => tags.add(t));
+  return [...tags].slice(0, 12).join(" ");
+}
+
 function buildNumberedFbPost(art, editionNumber, pageName) {
   const num = String(Math.max(1, editionNumber || 1)).padStart(3, "0");
   const stamp = new Date().toLocaleString("en-GB", {
@@ -6253,7 +6287,7 @@ function buildNumberedFbPost(art, editionNumber, pageName) {
     `✍️ متابعة وتحرير: ${VERIFIED_JOURNALIST} ✓`,
     `🕒 توقيت القاهرة: ${stamp}`,
     `🔗 اقرأ التفاصيل الكاملة: ${url}`,
-    `#نجم_نيوز #NEGM_NEWS #عاجل #${hashCat} #أخبار_مباشرة`
+    buildHighReachFbHashtags(art, catName)
   );
   return lines.join("\n");
 }
@@ -6379,6 +6413,28 @@ async function fetchLiveFbPageFingerprints(cfg, limit = 30) {
     }
   } catch (_) {}
   return out;
+}
+
+async function fetchHighestLiveFbEdition(cfg, limit = 25) {
+  if (!cfg.pageId || !cfg.token) return 0;
+  try {
+    const url = `${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/posts?fields=message&limit=${limit}&access_token=${encodeURIComponent(cfg.token)}`;
+    const resp = await fetch(url);
+    if (!resp.ok) return 0;
+    const data = await resp.json().catch(() => ({}));
+    let maxEd = 0;
+    for (const p of data.data || []) {
+      const msg = String(p.message || "");
+      const matches = msg.matchAll(/نشرة\s*#\s*(\d+)/g);
+      for (const m of matches) {
+        const n = Number(m[1]) || 0;
+        if (n > maxEd) maxEd = n;
+      }
+    }
+    return maxEd;
+  } catch (_) {
+    return 0;
+  }
 }
 
 async function buildBrandedVideoBannerBlob(video, editionNumber, pageName = "NEGM NEWS") {
@@ -6692,8 +6748,14 @@ async function runFbAutoPublishOnce(manual = false) {
   }
   isFbAutoPublishRunning = true;
   try {
-    // Live dedup against Facebook Page's latest 30 posts so Web & Android never duplicate stories
-    const liveFps = await fetchLiveFbPageFingerprints(cfg, 30);
+    // Live dedup + live edition sync against Facebook Page so Android & Web never duplicate #005
+    const [liveFps, liveMaxEdition] = await Promise.all([
+      fetchLiveFbPageFingerprints(cfg, 30),
+      fetchHighestLiveFbEdition(cfg, 25)
+    ]);
+    if (liveMaxEdition >= cfg.edition) {
+      cfg.edition = liveMaxEdition + 1;
+    }
     const mergedCfg = {
       ...cfg,
       publishedIds: [...cfg.publishedIds],
@@ -6704,10 +6766,16 @@ async function runFbAutoPublishOnce(manual = false) {
       else mergedCfg.publishedTitles.push(fp);
     });
 
-    const all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
-    const batch = pickDistinctArticlesForFb(all, mergedCfg, FB_AUTO_BATCH_SIZE);
+    let all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
+    let batch = pickDistinctArticlesForFb(all, mergedCfg, FB_AUTO_BATCH_SIZE);
+    // Auto-refresh live wire feeds whenever unpublished pool runs low so 2-min cadence keeps renewing
+    if (batch.length < FB_AUTO_BATCH_SIZE && typeof fetchLiveWireFeeds === "function") {
+      try { await fetchLiveWireFeeds(); } catch (_) {}
+      all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
+      batch = pickDistinctArticlesForFb(all, mergedCfg, FB_AUTO_BATCH_SIZE);
+    }
     if (!batch.length) {
-      cfg.lastStatus = "لا توجد أخبار جديدة غير منشورة حالياً (تم التحقق مباشرة من صفحة فيسبوك ومنع التكرار).";
+      cfg.lastStatus = "جاري انتظار أخبار جديدة بعد تحديث الخلاصات الحية (تم منع التكرار بنجاح).";
       cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
       saveFbAutoCfg(cfg);
       renderFbAutoUI(cfg);
@@ -6727,7 +6795,7 @@ async function runFbAutoPublishOnce(manual = false) {
         if (tKey) cfg.publishedTitles.push(tKey);
         if (cfg.publishedIds.length > 250) cfg.publishedIds = cfg.publishedIds.slice(-250);
         if (cfg.publishedTitles.length > 250) cfg.publishedTitles = cfg.publishedTitles.slice(-250);
-        cfg.edition += 1;
+        cfg.edition = Math.max(cfg.edition + 1, currentEdition + 1);
         publishedResults.push(`#${numStr} (بنر نجم نيوز+خبر كامل)`);
         saveFbAutoCfg(cfg);
         if (i < batch.length - 1) {
@@ -6794,7 +6862,7 @@ function initOwnerFbAutoPublisher() {
   document.querySelectorAll("[data-fb-interval]").forEach((btn) => {
     btn.addEventListener("click", () => {
       cfg = loadFbAutoCfg();
-      cfg.intervalMin = Number(btn.getAttribute("data-fb-interval")) || 5;
+      cfg.intervalMin = Number(btn.getAttribute("data-fb-interval")) || 2;
       if (cfg.enabled) cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
       saveFbAutoCfg(cfg);
       renderFbAutoUI(cfg);
@@ -7041,6 +7109,268 @@ function initOwnerFbAutoPublisher() {
 }
 
 initOwnerFbAutoPublisher();
+
+// --- FACEBOOK GROUPS HUB, CUSTOM WATERMARKED MP4 VIDEO REPORT PLAYER & VIDEO CACHE CLEANUP ---
+const webVideoObjectUrls = [];
+
+function formatWebBytes(bytes) {
+  const b = Math.max(0, Number(bytes) || 0);
+  if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  if (b >= 1024) return `${Math.round(b / 1024)} KB`;
+  return `${b} B`;
+}
+
+function formatWebVideoTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function renderFbGroupsList() {
+  const listEl = $("fbGroupsList");
+  const countEl = $("fbGroupsCount");
+  if (!listEl) return;
+  const cfg = loadFbAutoCfg();
+  const groups = cfg.groups || [];
+  if (countEl) countEl.textContent = String(groups.length);
+  if (!groups.length) {
+    listEl.innerHTML = `<div class="muted-note">لا توجد مجموعات مضافة بعد — أضف Group ID أو رابط المجموعة أعلاه.</div>`;
+    return;
+  }
+  listEl.innerHTML = groups.map((g, i) => `
+    <div class="fb-group-row">
+      <div class="fb-group-row-meta">
+        <strong>${escapeHtml(g.name)}</strong>
+        <small>${escapeHtml(g.target)}</small>
+      </div>
+      <button type="button" class="btn-update-emerald" data-fb-grp-pub="${i}" style="padding:5px 10px;font-size:0.74rem;">نشر</button>
+      <button type="button" class="btn-outline-sm" data-fb-grp-del="${i}" style="padding:5px 8px;font-size:0.74rem;">حذف</button>
+    </div>
+  `).join("");
+
+  listEl.querySelectorAll("[data-fb-grp-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-fb-grp-del"));
+      const cur = loadFbAutoCfg();
+      cur.groups = (cur.groups || []).filter((_, j) => j !== idx);
+      saveFbAutoCfg(cur);
+      renderFbGroupsList();
+    });
+  });
+
+  listEl.querySelectorAll("[data-fb-grp-pub]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.getAttribute("data-fb-grp-pub"));
+      const cur = loadFbAutoCfg();
+      const grp = (cur.groups || [])[idx];
+      if (!grp) return;
+      const all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
+      const art = [...all].sort((a, b) => scoreArticleForFb(b) - scoreArticleForFb(a))[0];
+      if (!art) { showToast("لا توجد أخبار جاهزة حالياً."); return; }
+      const caption = buildNumberedFbPost(art, cur.edition, cur.pageName);
+      const groupUrl = /^https?:\/\//i.test(grp.target) ? grp.target : `https://www.facebook.com/groups/${grp.target}`;
+      let postedViaApi = false;
+      if (/^\d{6,}$/.test(grp.target) && cur.token) {
+        try {
+          const bannerBlob = await buildBrandedFbBannerBlob(art, cur.edition);
+          const fd = new FormData();
+          fd.append("caption", caption);
+          fd.append("access_token", cur.token);
+          if (bannerBlob) fd.append("source", bannerBlob, `negm_group_${cur.edition}.jpg`);
+          const endpoint = bannerBlob ? `${FB_GRAPH_BASE}/${grp.target}/photos` : `${FB_GRAPH_BASE}/${grp.target}/feed`;
+          const resp = await fetch(endpoint, { method: "POST", body: fd });
+          if (resp.ok) postedViaApi = true;
+        } catch (_) {}
+      }
+      if (postedViaApi) {
+        showToast(`✓ تم النشر مباشرة في المجموعة «${grp.name}»!`);
+      } else {
+        try { await navigator.clipboard.writeText(caption); } catch (_) {}
+        showToast(`تم نسخ الخبر والهاشتاجات القوية لمجموعة «${grp.name}» — الصقه الآن في المجموعة.`);
+        window.open(groupUrl, "_blank", "noopener,noreferrer");
+      }
+    });
+  });
+}
+
+function initFbGroupsAndVideoTools() {
+  renderFbGroupsList();
+  $("fbGroupAddBtn")?.addEventListener("click", () => {
+    const name = ($("fbGroupNameInput")?.value || "").trim();
+    const target = ($("fbGroupTargetInput")?.value || "").trim();
+    if (!name || !target) { showToast("أدخل اسم المجموعة والـ ID أو الرابط."); return; }
+    const cfg = loadFbAutoCfg();
+    cfg.groups = [{ name, target }, ...(cfg.groups || []).filter((g) => g.target !== target)].slice(0, 25);
+    saveFbAutoCfg(cfg);
+    if ($("fbGroupNameInput")) $("fbGroupNameInput").value = "";
+    if ($("fbGroupTargetInput")) $("fbGroupTargetInput").value = "";
+    renderFbGroupsList();
+    showToast(`✓ تمت إضافة مجموعة «${name}».`);
+  });
+
+  // Custom Watermarked MP4 Video Report Player + Real FB Video Upload
+  const videoEl = $("newsVideoEl");
+  const fileInput = $("newsVideoFileInput");
+  const emptyHint = $("newsVideoEmptyHint");
+  const playBtn = $("newsVideoPlayBtn");
+  const muteBtn = $("newsVideoMuteBtn");
+  const volSlider = $("newsVideoVolumeSlider");
+  const seekSlider = $("newsVideoSeekSlider");
+  const curTimeEl = $("newsVideoCurTime");
+  const durTimeEl = $("newsVideoDurTime");
+  const fsBtn = $("newsVideoFullscreenBtn");
+  const stage = $("newsVideoPlayerStage");
+  const headlineInput = $("newsVideoHeadlineInput");
+  const tickerText = $("newsVideoTickerText");
+  const uploadBtn = $("newsVideoUploadFbBtn");
+  const statusBox = $("newsVideoStatusBox");
+  let selectedVideoFile = null;
+
+  if (videoEl && fileInput) {
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      selectedVideoFile = f;
+      const objUrl = URL.createObjectURL(f);
+      webVideoObjectUrls.push({ url: objUrl, name: f.name, size: f.size });
+      videoEl.src = objUrl;
+      videoEl.volume = Number(volSlider?.value || 0.85);
+      if (emptyHint) emptyHint.style.display = "none";
+      if (uploadBtn) uploadBtn.disabled = false;
+      const niceTitle = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+      if (headlineInput && !headlineInput.value.trim()) headlineInput.value = niceTitle;
+      if (tickerText && headlineInput?.value) tickerText.textContent = headlineInput.value;
+      videoEl.play().catch(() => {});
+      refreshVideoCleanupStats();
+    });
+
+    headlineInput?.addEventListener("input", () => {
+      if (tickerText) tickerText.textContent = headlineInput.value.trim() || "تغطية مرئية حصرية من غرفة أخبار نجم نيوز — بث متواصل 24/7";
+    });
+
+    videoEl.addEventListener("play", () => { if (playBtn) playBtn.textContent = "⏸ إيقاف"; });
+    videoEl.addEventListener("pause", () => { if (playBtn) playBtn.textContent = "▶ تشغيل"; });
+    videoEl.addEventListener("loadedmetadata", () => {
+      if (durTimeEl) durTimeEl.textContent = formatWebVideoTime(videoEl.duration);
+    });
+    videoEl.addEventListener("timeupdate", () => {
+      if (curTimeEl) curTimeEl.textContent = formatWebVideoTime(videoEl.currentTime);
+      if (seekSlider && videoEl.duration > 0) {
+        seekSlider.value = String((videoEl.currentTime / videoEl.duration) * 100);
+      }
+    });
+
+    playBtn?.addEventListener("click", () => {
+      if (!videoEl.src) return;
+      if (videoEl.paused) videoEl.play().catch(() => {});
+      else videoEl.pause();
+    });
+    muteBtn?.addEventListener("click", () => {
+      videoEl.muted = !videoEl.muted;
+      if (muteBtn) muteBtn.textContent = videoEl.muted ? "🔇" : "🔊";
+    });
+    volSlider?.addEventListener("input", () => {
+      const v = Number(volSlider.value);
+      videoEl.volume = v;
+      videoEl.muted = v <= 0.01;
+      if (muteBtn) muteBtn.textContent = videoEl.muted ? "🔇" : "🔊";
+    });
+    seekSlider?.addEventListener("input", () => {
+      if (videoEl.duration > 0) {
+        videoEl.currentTime = (Number(seekSlider.value) / 100) * videoEl.duration;
+      }
+    });
+    fsBtn?.addEventListener("click", () => {
+      if (!stage) return;
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else stage.requestFullscreen?.();
+    });
+
+    uploadBtn?.addEventListener("click", async () => {
+      if (!selectedVideoFile) { showToast("اختر ملف MP4 أولاً."); return; }
+      const cfg = loadFbAutoCfg();
+      if (!cfg.pageId || !cfg.token) {
+        showToast("أدخل Page ID و Access Token في قسم النشر التلقائي أولاً.");
+        return;
+      }
+      uploadBtn.disabled = true;
+      if (statusBox) {
+        statusBox.textContent = "جاري رفع الفيديو الحقيقي MP4 مباشرة إلى فيسبوك...";
+        statusBox.classList.remove("hidden");
+      }
+      try {
+        const title = (headlineInput?.value || selectedVideoFile.name || "تقرير فيديو نجم نيوز").trim();
+        const fd = new FormData();
+        fd.append("title", title.slice(0, 180));
+        fd.append("description", `▶️ ${title}\n\n📺 ${cfg.pageName || "NEGM NEWS"}\n🔗 https://negmnews.web.app\n#نجم_نيوز #NEGM_NEWS #فيديو #عاجل_الآن #شاهد #تريند`);
+        fd.append("access_token", cfg.token);
+        fd.append("source", selectedVideoFile, selectedVideoFile.name);
+        const resp = await fetch(`https://graph-video.facebook.com/v21.0/${encodeURIComponent(cfg.pageId)}/videos`, {
+          method: "POST",
+          body: fd
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error?.message || `HTTP ${resp.status}`);
+        const msg = `🎬 تم رفع الفيديو الحقيقي MP4 بنجاح على صفحة فيسبوك (${data.id || "uploaded"})!`;
+        if (statusBox) statusBox.textContent = msg;
+        showToast(msg);
+      } catch (err) {
+        const msg = `تعذر رفع الفيديو: ${err.message}`;
+        if (statusBox) statusBox.textContent = msg;
+        showToast(msg);
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+  }
+
+  // Video Cache Cleanup Utility
+  async function refreshVideoCleanupStats() {
+    const countEl = $("videoCleanupCount");
+    const sizeEl = $("videoCleanupSize");
+    const listEl = $("videoCleanupList");
+    let count = webVideoObjectUrls.length;
+    let totalBytes = webVideoObjectUrls.reduce((acc, it) => acc + (it.size || 0), 0);
+    const items = webVideoObjectUrls.map((it) => `مقطع مؤقت: ${it.name} (${formatWebBytes(it.size)})`);
+    if ("caches" in window) {
+      try {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          const c = await caches.open(k);
+          const reqs = await c.keys();
+          count += reqs.length;
+          items.push(`ذاكرة مؤقتة: ${k} (${reqs.length} عنصر)`);
+        }
+      } catch (_) {}
+    }
+    if (countEl) countEl.textContent = String(count);
+    if (sizeEl) sizeEl.textContent = formatWebBytes(totalBytes);
+    if (listEl) {
+      listEl.innerHTML = items.length
+        ? items.slice(0, 6).map((t) => `<div class="muted-note">• ${escapeHtml(t)}</div>`).join("")
+        : `<div class="muted-note" style="color:#4ade80;">✓ الذاكرة المؤقتة نظيفة تماماً.</div>`;
+    }
+  }
+
+  $("videoCleanupRefreshBtn")?.addEventListener("click", refreshVideoCleanupStats);
+  $("videoCleanupClearBtn")?.addEventListener("click", async () => {
+    const freed = webVideoObjectUrls.reduce((acc, it) => acc + (it.size || 0), 0);
+    while (webVideoObjectUrls.length) {
+      const it = webVideoObjectUrls.pop();
+      try { URL.revokeObjectURL(it.url); } catch (_) {}
+    }
+    if ("caches" in window) {
+      try {
+        const keys = await caches.keys();
+        for (const k of keys) await caches.delete(k);
+      } catch (_) {}
+    }
+    await refreshVideoCleanupStats();
+    showToast(`🧹 تم تنظيف الذاكرة المؤقتة وتحرير ${formatWebBytes(freed)}!`);
+  });
+  refreshVideoCleanupStats();
+}
+
+initFbGroupsAndVideoTools();
 
 // --- FULL PARITY SETTINGS, FILTERS, FOLLOW TOPICS/JOURNALISTS, AND ACCOUNT ACTIONS ---
 function initFullParitySettings() {

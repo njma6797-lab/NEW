@@ -2958,7 +2958,10 @@ class ExampleRobolectricTest {
         val fpA = FacebookGraphPublisher.normalizeTitleFingerprint("عاجل: انطلاق القمة العربية!")
         val fpB = FacebookGraphPublisher.normalizeTitleFingerprint("عاجل انطلاق القمة العربية")
         assertEquals(fpA, fpB)
-        assertEquals(5, UserPreferences().fbAutoPublishIntervalMinutes)
+        assertEquals(2, UserPreferences().fbAutoPublishIntervalMinutes)
+        assertTrue(formatted.contains("#نجم_نيوز"))
+        assertTrue(formatted.contains("#عاجل_الآن"))
+        assertTrue(formatted.contains("#تريند"))
 
         var toggled = false
         composeTestRule.setContent {
@@ -2980,7 +2983,10 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("admin_fb_auto_publish_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_auto_interval_2").assertIsDisplayed()
         composeTestRule.onNodeWithTag("fb_auto_interval_5").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_auto_upload_real_mp4_btn").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fb_groups_hub_section").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("fb_auto_insights_btn").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("fb_auto_sync_metadata_btn").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("fb_auto_publish_switch").performScrollTo().performClick()

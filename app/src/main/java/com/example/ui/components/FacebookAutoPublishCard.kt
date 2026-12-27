@@ -13,17 +13,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -67,6 +75,7 @@ import com.example.util.DateFormatters
 import com.example.worker.FacebookBusinessAccount
 import com.example.worker.FacebookGraphPublisher
 import com.example.worker.FacebookPageEngagement
+import com.example.worker.FacebookTargetGroup
 import com.example.worker.ManagedFacebookPage
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -92,7 +101,11 @@ fun FacebookAutoPublishControlCard(
     onFetchInsights: (pageId: String, pageToken: String) -> Unit = { _, _ -> },
     onSyncWebsiteMetadata: (pageId: String, pageToken: String) -> Unit = { _, _ -> },
     onCleanupDuplicatePosts: (pageId: String, pageToken: String) -> Unit = { _, _ -> },
-    onPublishLatestVideo: () -> Unit = {}
+    onPublishLatestVideo: () -> Unit = {},
+    onAddTargetGroup: (name: String, urlOrId: String) -> Unit = { _, _ -> },
+    onRemoveTargetGroup: (urlOrId: String) -> Unit = {},
+    onPublishToGroup: (FacebookTargetGroup) -> Unit = {},
+    onPublishRealMp4: (uri: Uri, headline: String) -> Unit = { _, _ -> }
 ) {
     var pageIdInput by remember(preferences.fbAutoPublishPageId) {
         mutableStateOf(preferences.fbAutoPublishPageId)
@@ -105,6 +118,27 @@ fun FacebookAutoPublishControlCard(
     }
     var showToken by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
+    var groupNameInput by remember { mutableStateOf("") }
+    var groupTargetInput by remember { mutableStateOf("") }
+
+    val savedGroups = remember(preferences.fbTargetGroupsCsv) {
+        preferences.fbTargetGroupsCsv.split("\n").mapNotNull { line ->
+            val parts = line.split("::")
+            if (parts.size >= 2) {
+                val n = parts[0].trim()
+                val u = parts[1].trim()
+                if (n.isNotBlank() && u.isNotBlank()) FacebookTargetGroup(n, u) else null
+            } else null
+        }
+    }
+
+    val mp4UploadPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onPublishRealMp4(uri, sampleArticle?.title.orEmpty().ifBlank { "تقرير فيديو حصري — نجم نيوز" })
+        }
+    }
 
     val configured = preferences.fbAutoPublishPageId.isNotBlank() && preferences.fbAutoPublishPageToken.isNotBlank()
     val editionPreview = preferences.fbAutoPublishEditionNumber.toString().padStart(3, '0')
@@ -272,18 +306,22 @@ fun FacebookAutoPublishControlCard(
                 }
             }
 
-            // Interval selector (5 min default -> 2 distinct full articles; push notifications stay 15 min)
+            // Interval selector (2 min default -> 2 distinct full articles; push notifications stay 15 min)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(5, 15, 30, 60, 120).forEach { min ->
+                listOf(2, 5, 15, 30, 60).forEach { min ->
                     FilterChip(
                         selected = preferences.fbAutoPublishIntervalMinutes == min,
                         onClick = { onSelectIntervalMinutes(min) },
                         label = {
                             Text(
-                                text = if (min == 5) "كل 5 د (خبرين)" else "كل $min دقيقة",
+                                text = when (min) {
+                                    2 -> "كل 2 د (خبرين)"
+                                    5 -> "كل 5 د (خبرين)"
+                                    else -> "كل $min دقيقة"
+                                },
                                 fontWeight = FontWeight.Bold
                             )
                         },
@@ -533,6 +571,119 @@ fun FacebookAutoPublishControlCard(
                     }
                     Spacer(Modifier.width(4.dp))
                     Text("تنظيف المكرر فوراً", color = NegmNeonGold, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            // Direct Real MP4 Video Picker & Upload to Facebook /{pageId}/videos
+            OutlinedButton(
+                onClick = {
+                    mp4UploadPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                    )
+                },
+                enabled = !isPublishingVideo && pageIdInput.isNotBlank() && tokenInput.isNotBlank(),
+                border = BorderStroke(1.dp, NegmNeonCyan.copy(alpha = 0.85f)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fb_auto_upload_real_mp4_btn")
+            ) {
+                Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.size(18.dp), tint = NegmNeonCyan)
+                Spacer(Modifier.width(6.dp))
+                Text("اختيار ورفع فيديو MP4 حقيقي مباشرة لفيسبوك", color = NegmNeonCyan, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+
+            // Facebook Groups Publishing Hub
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, NegmFacebookBlue.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fb_groups_hub_section")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Default.Groups, contentDescription = null, tint = NegmFacebookBlue, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "مجموعات فيسبوك المستهدفة (${savedGroups.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Text(
+                        text = "يدعم المحاولة المباشرة عبر Graph API عند إدخال Group ID رقمي، ومع قيود Meta الحديثة للمجموعات ينسخ الخبر والهاشتاجات القوية ويفتح المجموعة للّصق الفوري.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = groupNameInput,
+                            onValueChange = { groupNameInput = it },
+                            label = { Text("اسم المجموعة") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.9f).testTag("fb_group_name_input")
+                        )
+                        OutlinedTextField(
+                            value = groupTargetInput,
+                            onValueChange = { groupTargetInput = it },
+                            label = { Text("ID أو رابط المجموعة") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.1f).testTag("fb_group_target_input")
+                        )
+                        Button(
+                            onClick = {
+                                onAddTargetGroup(groupNameInput, groupTargetInput)
+                                groupNameInput = ""
+                                groupTargetInput = ""
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmFacebookBlue),
+                            modifier = Modifier.testTag("fb_group_add_btn")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "إضافة مجموعة", tint = NegmWhite, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    savedGroups.forEach { grp ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(grp.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(grp.urlOrId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Button(
+                                    onClick = { onPublishToGroup(grp) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmNeonEmerald),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.testTag("fb_group_publish_${grp.urlOrId.take(10)}")
+                                ) {
+                                    Text("نشر للمجموعة", color = Color(0xFF05070D), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+                                }
+                                IconButton(onClick = { onRemoveTargetGroup(grp.urlOrId) }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "حذف المجموعة", tint = Color(0xFFFF1744))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

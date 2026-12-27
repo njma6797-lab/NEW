@@ -100,7 +100,8 @@ data class UserPreferences(
     val fbAutoPublishPublishedTitlesCsv: String = "",
     val fbAutoPublishLastRunMs: Long = 0L,
     val fbAutoPublishLastStatus: String = "",
-    val fbAutoPublishIntervalMinutes: Int = 5,
+    val fbAutoPublishIntervalMinutes: Int = 2,
+    val fbTargetGroupsCsv: String = "",
     val themeMode: String = "LIGHT",
     val hiddenCategories: Set<String> = emptySet(),
     val categoryOrderCsv: String = "",
@@ -234,6 +235,7 @@ class PreferencesStore(private val context: Context) {
         val FB_AUTO_PUBLISH_LAST_RUN_MS = longPreferencesKey("fb_auto_publish_last_run_ms")
         val FB_AUTO_PUBLISH_LAST_STATUS = stringPreferencesKey("fb_auto_publish_last_status")
         val FB_AUTO_PUBLISH_INTERVAL_MIN = intPreferencesKey("fb_auto_publish_interval_min")
+        val FB_TARGET_GROUPS_CSV = stringPreferencesKey("fb_target_groups_csv")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HIDDEN_CATEGORIES = stringSetPreferencesKey("hidden_categories")
         val CATEGORY_ORDER_CSV = stringPreferencesKey("category_order_csv")
@@ -324,7 +326,8 @@ class PreferencesStore(private val context: Context) {
             fbAutoPublishPublishedTitlesCsv = prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_TITLES] ?: "",
             fbAutoPublishLastRunMs = prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] ?: 0L,
             fbAutoPublishLastStatus = prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] ?: "",
-            fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 5).coerceIn(5, 180),
+            fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 2).coerceIn(2, 180),
+            fbTargetGroupsCsv = prefs[Keys.FB_TARGET_GROUPS_CSV] ?: "",
             themeMode = prefs[Keys.THEME_MODE]?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
                 ?: if (prefs[Keys.DARK_THEME] == true) "DARK" else "LIGHT",
             hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet(),
@@ -786,7 +789,11 @@ class PreferencesStore(private val context: Context) {
     }
 
     suspend fun setFbAutoPublishIntervalMinutes(minutes: Int) {
-        context.negmDataStore.edit { it[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] = minutes.coerceIn(5, 180) }
+        context.negmDataStore.edit { it[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] = minutes.coerceIn(2, 180) }
+    }
+
+    suspend fun saveFbTargetGroupsCsv(csv: String) {
+        context.negmDataStore.edit { it[Keys.FB_TARGET_GROUPS_CSV] = csv.trim() }
     }
 
     suspend fun recordFbAutoPublishSuccess(
@@ -807,7 +814,8 @@ class PreferencesStore(private val context: Context) {
                     .filter { it.isNotBlank() && it != titleFingerprint }
                 prefs[Keys.FB_AUTO_PUBLISH_PUBLISHED_TITLES] = (listOf(titleFingerprint) + existingTitles).take(200).joinToString("|")
             }
-            prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] = (editionNumber + 1).coerceAtLeast(1)
+            val currentStored = (prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] ?: 1).coerceAtLeast(1)
+            prefs[Keys.FB_AUTO_PUBLISH_EDITION_NUM] = maxOf(currentStored + 1, editionNumber + 1).coerceAtLeast(1)
             prefs[Keys.FB_AUTO_PUBLISH_LAST_RUN_MS] = System.currentTimeMillis()
             prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] = statusMessage
         }

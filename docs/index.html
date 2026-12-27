@@ -764,12 +764,12 @@
         </div>
 
         <div class="owner-side-col">
-          <!-- Owner-Only Facebook 5-Minute / 2-Posts Numbered Auto-Publisher (All 5 Meta Graph API v21.0 Features) -->
+          <!-- Owner-Only Facebook 2-Minute / 2-Posts Numbered Auto-Publisher (All 5 Meta Graph API v21.0 Features + Groups + Real MP4) -->
           <div id="ownerFbAutoCard" class="owner-card fb-auto-card">
             <div class="fb-auto-head">
               <div>
-                <h3>النشر التلقائي القوي على فيسبوك (خبرين ببنر نجم نيوز كل 5 دقائق)</h3>
-                <p class="muted-note" style="margin:2px 0 0;">يصمّم بنر نجم نيوز الاحترافي لكل خبر مع العنوان في السطر الأول والنص الكامل (الإشعارات تبقى كل 15 دقيقة). يُحفظ الرمز محلياً فقط.</p>
+                <h3>النشر التلقائي القوي على فيسبوك (خبرين ببنر نجم نيوز كل دقيقتين)</h3>
+                <p class="muted-note" style="margin:2px 0 0;">يصمّم بنر نجم نيوز الاحترافي مع مزامنة رقم النشرة مباشرة من الصفحة، ويجدّد الخلاصات تلقائياً عند نقص الأخبار، مع هاشتاجات قوية لرفع المشاهدات.</p>
               </div>
               <label class="chk fb-auto-toggle">
                 <input id="fbAutoEnabledCheck" type="checkbox" />
@@ -788,7 +788,7 @@
               </div>
               <div class="fb-kpi-box">
                 <small>الفاصل / الدفعة</small>
-                <strong id="fbAutoIntervalDisplay">5 د • 2 خبر</strong>
+                <strong id="fbAutoIntervalDisplay">2 د • 2 خبر</strong>
               </div>
               <div class="fb-kpi-box">
                 <small>الدفعة القادمة خلال</small>
@@ -797,11 +797,11 @@
             </div>
 
             <div class="fb-auto-intervals" role="group" aria-label="الفاصل الزمني للنشر">
-              <button type="button" class="filter-chip active" data-fb-interval="5">كل 5 دقائق (خبرين)</button>
+              <button type="button" class="filter-chip active" data-fb-interval="2">كل دقيقتين (خبرين)</button>
+              <button type="button" class="filter-chip" data-fb-interval="5">كل 5 دقائق (خبرين)</button>
               <button type="button" class="filter-chip" data-fb-interval="15">كل 15 دقيقة</button>
               <button type="button" class="filter-chip" data-fb-interval="30">كل 30 دقيقة</button>
               <button type="button" class="filter-chip" data-fb-interval="60">كل ساعة</button>
-              <button type="button" class="filter-chip" data-fb-interval="120">كل ساعتين</button>
             </div>
 
             <div class="stack-form" style="margin-top:8px;">
@@ -838,6 +838,18 @@
                 <button id="fbAutoResetQueueBtn" type="button" class="btn-outline-sm">تصفير الترقيم #001</button>
               </div>
 
+              <!-- Facebook Groups Publishing Hub -->
+              <div id="fbGroupsHubBox" class="fb-groups-hub">
+                <h4>👥 مجموعات فيسبوك المستهدفة (<span id="fbGroupsCount">0</span>)</h4>
+                <p class="muted-note" style="margin:0 0 6px;">يحاول النشر مباشرة عند إدخال Group ID رقمي، ومع قيود Meta الحديثة للمجموعات ينسخ الخبر والهاشتاجات القوية ويفتح المجموعة للّصق الفوري.</p>
+                <div class="form-row-2">
+                  <input id="fbGroupNameInput" type="text" placeholder="اسم المجموعة..." />
+                  <input id="fbGroupTargetInput" type="text" placeholder="Group ID أو رابط المجموعة" />
+                </div>
+                <button id="fbGroupAddBtn" type="button" class="btn-fb" style="margin-top:6px;width:100%;">+ إضافة مجموعة</button>
+                <div id="fbGroupsList" class="mini-list" style="margin-top:8px;"></div>
+              </div>
+
               <div id="fbAutoBannerPreviewWrap" class="fb-banner-preview-wrap hidden">
                 <canvas id="fbAutoBannerPreviewCanvas" width="1080" height="1080"></canvas>
               </div>
@@ -845,6 +857,79 @@
               <pre id="fbAutoPreviewBox" class="fb-auto-preview hidden"></pre>
               <div id="fbAutoStatusBox" class="fb-auto-status hidden"></div>
             </div>
+          </div>
+
+          <!-- Owner Video Report Player (Custom Controls + Volume + Fullscreen + Watermark + Breaking Ticker + Real MP4 Upload) -->
+          <div id="ownerVideoReportPlayerCard" class="owner-card video-report-card">
+            <div class="fb-auto-head">
+              <div>
+                <h3>🎬 مشغّل ورافع تقارير الفيديو MP4 الحقيقية</h3>
+                <p class="muted-note" style="margin:2px 0 0;">اختر ملف MP4 حقيقي لتشغيله بعلامة نجم نيوز المائية والشريط العاجل، أو ارفعه مباشرة إلى صفحة فيسبوك.</p>
+              </div>
+              <label class="btn-coral video-pick-label" for="newsVideoFileInput">اختيار MP4</label>
+              <input id="newsVideoFileInput" type="file" accept="video/mp4,video/*" hidden />
+            </div>
+
+            <div id="newsVideoPlayerStage" class="negm-video-stage">
+              <video id="newsVideoEl" playsinline preload="metadata"></video>
+              <div id="newsVideoEmptyHint" class="negm-video-empty">
+                <span>اختر ملف فيديو MP4 حقيقي لتشغيله مع العلامة المائية والشريط العاجل</span>
+              </div>
+              <div class="negm-video-live-badge">● عاجل • تقرير فيديو</div>
+              <div class="negm-video-watermark">
+                <img src="./assets/logo.png" alt="NEGM NEWS" />
+                <span>NEGM NEWS</span>
+              </div>
+              <div class="negm-video-ticker-overlay">
+                <span class="negm-video-ticker-tag">عاجل</span>
+                <div class="negm-video-ticker-track">
+                  <span id="newsVideoTickerText">تغطية مرئية حصرية من غرفة أخبار نجم نيوز — بث متواصل 24/7</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="negm-video-controls">
+              <div class="negm-video-seek-row">
+                <span id="newsVideoCurTime">00:00</span>
+                <input id="newsVideoSeekSlider" type="range" min="0" max="100" value="0" step="0.1" aria-label="شريط تقديم الفيديو" />
+                <span id="newsVideoDurTime">00:00</span>
+              </div>
+              <div class="negm-video-btn-row">
+                <button id="newsVideoPlayBtn" type="button" class="btn-outline-sm" aria-label="تشغيل أو إيقاف">▶ تشغيل</button>
+                <button id="newsVideoMuteBtn" type="button" class="btn-outline-sm" aria-label="كتم الصوت">🔊</button>
+                <input id="newsVideoVolumeSlider" type="range" min="0" max="1" step="0.05" value="0.85" aria-label="مستوى الصوت" class="negm-vol-slider" />
+                <button id="newsVideoFullscreenBtn" type="button" class="btn-outline-sm" aria-label="ملء الشاشة">⛶</button>
+              </div>
+            </div>
+
+            <div class="stack-form" style="margin-top:8px;">
+              <input id="newsVideoHeadlineInput" type="text" placeholder="عنوان تقرير الفيديو للشريط العاجل ورفع فيسبوك..." />
+              <button id="newsVideoUploadFbBtn" type="button" class="btn-update-emerald" disabled>رفع الفيديو الحقيقي MP4 مباشرة لفيسبوك</button>
+              <div id="newsVideoStatusBox" class="fb-auto-status hidden"></div>
+            </div>
+          </div>
+
+          <!-- Owner Video Cache Cleanup Utility -->
+          <div id="ownerVideoCleanupCard" class="owner-card">
+            <div class="fb-auto-head">
+              <div>
+                <h3>🧹 تنظيف ذاكرة الفيديوهات المؤقتة</h3>
+                <p class="muted-note" style="margin:2px 0 0;">فحص وإدارة المقاطع المؤقتة وذاكرة المتصفح لتحرير المساحة وتحسين الأداء.</p>
+              </div>
+              <button id="videoCleanupRefreshBtn" type="button" class="btn-outline-sm">فحص</button>
+            </div>
+            <div class="fb-auto-kpis" style="grid-template-columns:repeat(2,1fr);">
+              <div class="fb-kpi-box">
+                <small>الملفات / الكاش</small>
+                <strong id="videoCleanupCount">0</strong>
+              </div>
+              <div class="fb-kpi-box">
+                <small>المساحة المستخدمة</small>
+                <strong id="videoCleanupSize">0 KB</strong>
+              </div>
+            </div>
+            <div id="videoCleanupList" class="mini-list"></div>
+            <button id="videoCleanupClearBtn" type="button" class="btn-coral" style="width:100%;margin-top:8px;">تنظيف الكل وتوفير المساحة</button>
           </div>
 
           <div class="owner-card">

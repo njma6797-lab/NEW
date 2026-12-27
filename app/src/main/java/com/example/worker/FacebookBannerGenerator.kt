@@ -258,10 +258,14 @@ object FacebookBannerGenerator {
             }
             val headlineLayout = buildRtlLayout(headlineText, headlinePaint, textWidth, maxLines = 3)
 
-            val cleanSummary = article.summary.ifBlank { article.content }
+            val rawSummary = article.summary.ifBlank { article.content }
                 .replace(Regex("\\s+"), " ")
                 .trim()
-                .take(160)
+            val cleanSummary = if (rawSummary.length > 155) {
+                val slice = rawSummary.take(155)
+                val lastSpace = slice.lastIndexOf(' ')
+                (if (lastSpace > 80) slice.take(lastSpace) else slice).trimEnd('،', '.', ',', 'و', ' ') + "…"
+            } else rawSummary
             val showSummary = cleanSummary.isNotBlank() && !headlineText.startsWith(cleanSummary.take(28))
             val summaryPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(232, 226, 232, 240)

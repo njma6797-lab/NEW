@@ -36,7 +36,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.derivedStateOf
 import com.example.data.local.NegmLocalExtrasStore
+import android.net.Uri
 import com.example.ui.components.ArticlePowerToolsCard
+import com.example.ui.components.NegmVideoReportPlayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -489,27 +491,44 @@ fun NewsDetailScreen(
                 }
             }
 
-            // Cover Photo & Source Caption
+            // Cover Photo / Real MP4 Video Report Player & Source Caption
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(248.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                ) {
-                    NegmNewsImage(
-                        imageUrl = article.imageUrl,
-                        contentDescription = article.title,
-                        showWatermarkChip = true,
-                        modifier = Modifier.fillMaxSize()
+                val hasPlayableVideo = article.videoUrl.isNotBlank() &&
+                    (article.videoUrl.startsWith("http", ignoreCase = true) ||
+                        article.videoUrl.startsWith("content://", ignoreCase = true) ||
+                        article.videoUrl.startsWith("file://", ignoreCase = true)) &&
+                    !article.videoUrl.contains("youtube.com", ignoreCase = true) &&
+                    !article.videoUrl.contains("youtu.be", ignoreCase = true)
+                if (hasPlayableVideo) {
+                    NegmVideoReportPlayer(
+                        videoUri = Uri.parse(article.videoUrl),
+                        headline = article.title,
+                        breakingLabel = if (article.breaking) "عاجل • فيديو" else "تقرير فيديو",
+                        allowFilePick = false,
+                        modifier = Modifier.testTag("detail_video_report_player")
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(248.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    ) {
+                        NegmNewsImage(
+                            imageUrl = article.imageUrl,
+                            contentDescription = article.title,
+                            showWatermarkChip = true,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (strings.isEnglish) {
-                        "Photo: ${article.sourceName.ifBlank { "NEGM NEWS" }}"
+                        "Source: ${article.sourceName.ifBlank { "NEGM NEWS" }}"
                     } else {
-                        "مصدر الصورة: ${article.sourceName.ifBlank { "نجم نيوز" }}"
+                        if (hasPlayableVideo) "مصدر الفيديو: ${article.sourceName.ifBlank { "نجم نيوز" }}"
+                        else "مصدر الصورة: ${article.sourceName.ifBlank { "نجم نيوز" }}"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

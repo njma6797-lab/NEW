@@ -96,8 +96,12 @@ import com.example.ui.theme.NegmLiveEmerald
 import com.example.ui.theme.NegmWhite
 import com.example.util.DateFormatters
 import com.example.data.model.AnalyticsSummary
+import android.net.Uri
+import com.example.ui.components.NegmVideoReportPlayer
+import com.example.ui.components.VideoCacheCleanupCard
 import com.example.worker.FacebookBusinessAccount
 import com.example.worker.FacebookPageEngagement
+import com.example.worker.FacebookTargetGroup
 import com.example.worker.ManagedFacebookPage
 
 @Composable
@@ -158,6 +162,11 @@ fun AdminDashboardScreen(
     onSyncFbWebsiteMetadata: (String, String) -> Unit = { _, _ -> },
     onCleanupFbPosts: (String, String) -> Unit = { _, _ -> },
     onPublishLatestFbVideo: () -> Unit = {},
+    onAddFbTargetGroup: (String, String) -> Unit = { _, _ -> },
+    onRemoveFbTargetGroup: (String) -> Unit = {},
+    onPublishToFbGroup: (FacebookTargetGroup) -> Unit = {},
+    onPublishRealMp4ToFb: (Uri, String) -> Unit = { _, _ -> },
+    onFeedback: (String) -> Unit = {},
     cloudAnalyticsSummary: AnalyticsSummary? = null,
     cloudHealthStatus: String = "",
     isCheckingCloudHealth: Boolean = false,
@@ -189,7 +198,7 @@ fun AdminDashboardScreen(
         "التعليقات (${allComments.size})",
         "الرسائل (${contactMessages.size})",
         "الإعدادات",
-        if (preferences.fbAutoPublishEnabled) "نشر فيسبوك • نشط" else "نشر فيسبوك (5 د)"
+        if (preferences.fbAutoPublishEnabled) "نشر فيسبوك • نشط" else "نشر فيسبوك (2 د)"
     )
     var selectedTab by remember { mutableIntStateOf(0) }
     var commentStatusFilter by remember { mutableStateOf("all") }
@@ -742,7 +751,26 @@ fun AdminDashboardScreen(
                             onFetchInsights = onFetchFbInsights,
                             onSyncWebsiteMetadata = onSyncFbWebsiteMetadata,
                             onCleanupDuplicatePosts = onCleanupFbPosts,
-                            onPublishLatestVideo = onPublishLatestFbVideo
+                            onPublishLatestVideo = onPublishLatestFbVideo,
+                            onAddTargetGroup = onAddFbTargetGroup,
+                            onRemoveTargetGroup = onRemoveFbTargetGroup,
+                            onPublishToGroup = onPublishToFbGroup,
+                            onPublishRealMp4 = onPublishRealMp4ToFb
+                        )
+                    }
+                    item {
+                        VideoCacheCleanupCard(onFeedback = onFeedback)
+                    }
+                    item {
+                        NegmVideoReportPlayer(
+                            videoUri = null,
+                            headline = allNews.firstOrNull { it.status == ArticleStatus.PUBLISHED.wireValue }?.title
+                                ?: "تقرير فيديو حصري — نجم نيوز",
+                            breakingLabel = "استوديو الفيديو MP4",
+                            allowFilePick = true,
+                            onVideoPicked = { uri ->
+                                onFeedback("تم تحميل مقطع MP4 حقيقي بالعلامة المائية والشريط العاجل — جاهز للمعاينة.")
+                            }
                         )
                     }
                     item {
@@ -779,7 +807,26 @@ fun AdminDashboardScreen(
                             onFetchInsights = onFetchFbInsights,
                             onSyncWebsiteMetadata = onSyncFbWebsiteMetadata,
                             onCleanupDuplicatePosts = onCleanupFbPosts,
-                            onPublishLatestVideo = onPublishLatestFbVideo
+                            onPublishLatestVideo = onPublishLatestFbVideo,
+                            onAddTargetGroup = onAddFbTargetGroup,
+                            onRemoveTargetGroup = onRemoveFbTargetGroup,
+                            onPublishToGroup = onPublishToFbGroup,
+                            onPublishRealMp4 = onPublishRealMp4ToFb
+                        )
+                    }
+                    item {
+                        VideoCacheCleanupCard(onFeedback = onFeedback)
+                    }
+                    item {
+                        NegmVideoReportPlayer(
+                            videoUri = null,
+                            headline = allNews.firstOrNull { it.status == ArticleStatus.PUBLISHED.wireValue }?.title
+                                ?: "تقرير فيديو حصري — نجم نيوز",
+                            breakingLabel = "استوديو الفيديو MP4",
+                            allowFilePick = true,
+                            onVideoPicked = { uri ->
+                                onFeedback("تم تحميل مقطع MP4 حقيقي بالعلامة المائية والشريط العاجل — جاهز للمعاينة.")
+                            }
                         )
                     }
                 }

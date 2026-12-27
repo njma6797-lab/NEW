@@ -77,6 +77,24 @@ data class FacebookCleanupReport(
     val summary: String
 )
 
+data class FacebookTargetGroup(
+    val name: String,
+    val urlOrId: String
+) {
+    fun isNumericGroupId(): Boolean = urlOrId.trim().matches(Regex("^\\d{6,}$"))
+    fun resolvedUrl(): String {
+        val clean = urlOrId.trim()
+        return if (clean.startsWith("http", ignoreCase = true)) clean
+        else "https://www.facebook.com/groups/$clean"
+    }
+}
+
+data class FacebookGroupPublishResult(
+    val postedViaApi: Boolean,
+    val message: String,
+    val groupUrl: String
+)
+
 object FacebookGraphPublisher {
     private const val GRAPH_VERSION = "v21.0"
     private const val GRAPH_BASE = "https://graph.facebook.com/$GRAPH_VERSION"
@@ -190,8 +208,36 @@ object FacebookGraphPublisher {
             appendLine("✍️ متابعة وتحرير: $VERIFIED_JOURNALIST_NAME ✓")
             appendLine("🕒 توقيت القاهرة: $timestamp")
             appendLine("🔗 اقرأ التفاصيل الكاملة: $articleUrl")
-            append("#نجم_نيوز #NEGM_NEWS #عاجل #$hashCat #أخبار_مباشرة")
+            append(buildHighReachHashtags(article, categoryTag))
         }
+    }
+
+    /** Generates high-reach Arabic + English + dynamic headline-topic hashtags for maximum Facebook discovery. */
+    fun buildHighReachHashtags(article: NewsArticle, categoryTag: String = article.categoryName): String {
+        val tags = linkedSetOf("#نجم_نيوز", "#NEGM_NEWS", "#عاجل_الآن", "#أخبار_اليوم")
+        val hashCat = categoryTag.replace(Regex("[^\\p{L}\\p{N}]+"), "_").trim('_')
+        if (hashCat.isNotBlank()) tags.add("#$hashCat")
+        when (article.categoryId) {
+            "economy" -> tags.addAll(listOf("#اقتصاد", "#أسواق", "#الدولار", "#الذهب", "#أخبار_الاقتصاد"))
+            "tech" -> tags.addAll(listOf("#تكنولوجيا", "#الذكاء_الاصطناعي", "#تقنية", "#TechNews"))
+            "sports" -> tags.addAll(listOf("#رياضة", "#كرة_القدم", "#مباريات_اليوم", "#كورة"))
+            "politics" -> tags.addAll(listOf("#سياسة", "#الشرق_الأوسط", "#تحليل_سياسي"))
+            "world" -> tags.addAll(listOf("#أخبار_العالم", "#عاجل", "#الشرق_الأوسط", "#WorldNews"))
+            "local" -> tags.addAll(listOf("#أخبار_محلية", "#مصر", "#عاجل_مصر"))
+            else -> tags.addAll(listOf("#عاجل", "#أخبار_مباشرة"))
+        }
+        val stopWords = setOf(
+            "من", "في", "على", "إلى", "عن", "مع", "بعد", "قبل", "بين", "حول", "وسط", "تحت", "فوق", "ضد", "نحو",
+            "الذي", "التي", "هذا", "هذه", "ذلك", "كيف", "لماذا", "أعلن", "قالت", "يقول", "أكد", "يكشف", "يواجه"
+        )
+        article.title.split(Regex("[^\\p{L}\\p{N}]+"))
+            .map { it.trim() }
+            .filter { it.length in 4..18 && it !in stopWords && !it.all { ch -> ch.isDigit() } }
+            .distinct()
+            .take(3)
+            .forEach { kw -> tags.add("#$kw") }
+        tags.addAll(listOf("#تريند", "#متابعة_مباشرة", "#شاهد"))
+        return tags.take(12).joinToString(" ")
     }
 
     /** Permission: pages_show_list (with direct Page Token /me fallback). */
@@ -594,6 +640,89 @@ object FacebookGraphPublisher {
         }.getOrDefault(emptySet())
     }
 
+    /** Returns the highest live `#NNN` edition number found on the Facebook Page so Android & Web stay synchronized. */
+    suspend fun fetchHighestLiveEditionNumber(
+        pageId: String,
+        pageAccessToken: String,
+        limit: Int = 25
+    ): Int = withContext(Dispatchers.IO) {
+        val pid = pageId.trim()
+        val tok = pageAccessToken.trim()
+        if (pid.isBlank() || tok.isBlank()) return@withContext 0
+        runCatching {
+            val encTok = URLEncoder.encode(tok, "UTF-8")
+            val url = "$GRAPH_BASE/$pid/posts?fields=message&limit=$limit&access_token=$encTok"
+            client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext 0
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("data") ?: return@withContext 0
+                var maxEd = 0
+                val regex = Regex("نشرة\\s*#(\\d{1,5})")
+                for (i in 0 until arr.length()) {
+                    val msg = arr.optJSONObject(i)?.optString("message").orEmpty()
+                    regex.findAll(msg).forEach { m ->
+                        val n = m.groupValues[1].toIntOrNull() ?: 0
+                        if (n > maxEd) maxEd = n
+                    }
+                }
+                maxEd
+            }
+        }.getOrDefault(0)
+    }
+
+    /**
+     * Attempts direct Meta Graph API Group publish when a numeric Group ID is provided.
+     * Note: Meta deprecated `publish_to_groups` on Graph API v19+; on API rejection we cleanly
+     * signal the UI to launch the ready-to-paste Facebook Group share flow (banner + full hashtags).
+     */
+    suspend fun tryPublishToFacebookGroup(
+        appContext: Context,
+        group: FacebookTargetGroup,
+        pageAccessToken: String,
+        article: NewsArticle,
+        editionNumber: Int,
+        pageName: String = "NEGM NEWS"
+    ): FacebookGroupPublishResult = withContext(Dispatchers.IO) {
+        val groupUrl = group.resolvedUrl()
+        val cleanTok = pageAccessToken.trim()
+        if (!group.isNumericGroupId() || cleanTok.isBlank()) {
+            return@withContext FacebookGroupPublishResult(
+                postedViaApi = false,
+                message = "تم تجهيز المنشور والبنر + الهاشتاجات القوية للمجموعة «${group.name}» — الصقه مباشرة في المجموعة.",
+                groupUrl = groupUrl
+            )
+        }
+        val caption = buildFormattedPost(article, editionNumber, pageName)
+        val bannerBytes = FacebookBannerGenerator.generateBannerJpeg(appContext, article, editionNumber, pageName)
+        val apiOutcome = runCatching {
+            val req = if (bannerBytes != null && bannerBytes.isNotEmpty()) {
+                val mp = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("caption", caption)
+                    .addFormDataPart("access_token", cleanTok)
+                    .addFormDataPart("source", "negm_group_$editionNumber.jpg", bannerBytes.toRequestBody("image/jpeg".toMediaType()))
+                    .build()
+                Request.Builder().url("$GRAPH_BASE/${group.urlOrId.trim()}/photos").post(mp).build()
+            } else {
+                val form = FormBody.Builder()
+                    .add("message", caption)
+                    .add("access_token", cleanTok)
+                    .build()
+                Request.Builder().url("$GRAPH_BASE/${group.urlOrId.trim()}/feed").post(form).build()
+            }
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val id = runCatching { JSONObject(resp.body?.string().orEmpty()).optString("id") }.getOrDefault("")
+                    return@runCatching true to "✓ تم النشر مباشرة في المجموعة «${group.name}» ($id)"
+                }
+                val err = runCatching { JSONObject(resp.body?.string().orEmpty()).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
+                false to "Meta قيّدت النشر التلقائي للمجموعات (${err.ifBlank { "HTTP ${resp.code}" }}) — تم فتح المجموعة مع نسخ الخبر والهاشتاجات للّصق السريع!"
+            }
+        }.getOrElse {
+            false to "تم فتح المجموعة «${group.name}» مع نسخ الخبر والهاشتاجات للّصق الفوري!"
+        }
+        FacebookGroupPublishResult(apiOutcome.first, apiOutcome.second, groupUrl)
+    }
+
     /**
      * Scans the latest posts on the Facebook Page and deletes duplicate stories and broken text-only orphans,
      * keeping the strongest/newest post with media for each unique news story.
@@ -832,8 +961,8 @@ class FacebookAutoPublishWorker(
             return Result.success()
         }
 
-        // Guard against safety-net PeriodicWork overlapping a recent 5-min chained run
-        val minGapMs = ((prefs.fbAutoPublishIntervalMinutes * 60_000L) - 45_000L).coerceAtLeast(180_000L)
+        // Guard against safety-net PeriodicWork overlapping a recent short run
+        val minGapMs = ((prefs.fbAutoPublishIntervalMinutes * 60_000L) - 25_000L).coerceAtLeast(85_000L)
         if (!isManual && prefs.fbAutoPublishLastRunMs > 0L && (System.currentTimeMillis() - prefs.fbAutoPublishLastRunMs) < minGapMs) {
             return Result.success()
         }
@@ -843,11 +972,11 @@ class FacebookAutoPublishWorker(
         }
         return try {
             val repo = NewsRepository(applicationContext)
-            val allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 60)
+            var allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 80)
             val seenIds = prefs.fbAutoPublishPublishedIdsCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
             val seenTitles = prefs.fbAutoPublishPublishedTitlesCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
 
-            // Live cross-platform deduplication against Facebook Page's latest 30 posts
+            // Live cross-platform deduplication + live edition counter sync against Facebook Page
             val liveFingerprints = FacebookGraphPublisher.fetchLivePageTitleFingerprints(
                 pageId = prefs.fbAutoPublishPageId,
                 pageAccessToken = prefs.fbAutoPublishPageToken,
@@ -856,6 +985,21 @@ class FacebookAutoPublishWorker(
             liveFingerprints.forEach { fp ->
                 if (fp.startsWith("id:")) seenIds.add(fp.removePrefix("id:"))
                 else seenTitles.add(fp)
+            }
+            val liveMaxEdition = FacebookGraphPublisher.fetchHighestLiveEditionNumber(
+                pageId = prefs.fbAutoPublishPageId,
+                pageAccessToken = prefs.fbAutoPublishPageToken,
+                limit = 25
+            )
+
+            // Auto-refresh live RSS feeds whenever the unpublished pool gets low so 2-min cadence keeps renewing!
+            val initialFreshCount = allRecent.count { art ->
+                val fp = FacebookGraphPublisher.normalizeTitleFingerprint(art.title)
+                !seenIds.contains(art.id) && (fp.isBlank() || !seenTitles.contains(fp))
+            }
+            if (initialFreshCount < 4) {
+                runCatching { repo.refreshLiveWireNews(prefs.appLanguage) }
+                allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 80)
             }
 
             val batch = allRecent
@@ -872,14 +1016,14 @@ class FacebookAutoPublishWorker(
                 .take(FacebookGraphPublisher.DEFAULT_BATCH_SIZE)
 
             if (batch.isEmpty()) {
-                store.recordFbAutoPublishStatus("لا توجد أخبار جديدة غير منشورة حالياً (تم التحقق مباشرة من صفحة فيسبوك ومنع التكرار).")
+                store.recordFbAutoPublishStatus("جاري انتظار أخبار جديدة بعد تحديث الخلاصات الحية (تم منع التكرار بنجاح).")
                 if (prefs.fbAutoPublishEnabled && prefs.fbAutoPublishIntervalMinutes < 15) {
                     FacebookAutoPublishScheduler.scheduleNextShortRun(applicationContext, prefs.fbAutoPublishIntervalMinutes)
                 }
                 return Result.success()
             }
 
-            var currentEdition = prefs.fbAutoPublishEditionNumber
+            var currentEdition = maxOf(prefs.fbAutoPublishEditionNumber, liveMaxEdition + 1)
             val pageName = prefs.fbAutoPublishPageName.ifBlank { "NEGM NEWS" }
             val receipts = mutableListOf<String>()
             var lastError: String? = null
@@ -954,8 +1098,8 @@ object FacebookAutoPublishScheduler {
     const val UNIQUE_CHAINED_NAME = "negm_fb_5min_chained_publish"
     const val UNIQUE_IMMEDIATE_NAME = "negm_fb_auto_publish_now"
 
-    fun schedulePeriodic(context: Context, intervalMinutes: Int = 5) {
-        val safeMinutes = intervalMinutes.coerceIn(5, 180)
+    fun schedulePeriodic(context: Context, intervalMinutes: Int = 2) {
+        val safeMinutes = intervalMinutes.coerceIn(2, 180)
         runCatching {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -979,8 +1123,8 @@ object FacebookAutoPublishScheduler {
         }
     }
 
-    fun scheduleNextShortRun(context: Context, intervalMinutes: Int = 5) {
-        val delayMins = intervalMinutes.coerceIn(5, 14).toLong()
+    fun scheduleNextShortRun(context: Context, intervalMinutes: Int = 2) {
+        val delayMins = intervalMinutes.coerceIn(2, 14).toLong()
         runCatching {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
