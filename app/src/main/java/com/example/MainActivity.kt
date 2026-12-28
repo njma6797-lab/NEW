@@ -1163,7 +1163,7 @@ fun NegmNewsAppRoot(
                     initialSiteName = userNegmApiSiteName,
                     initialDomain = userNegmApiDomain,
                     isSaving = isSavingNegmApiKey,
-                    previewArticles = publishedNews.take(2),
+                    previewArticles = publishedNews.take(50),
                     apiKeys = userNegmApiKeys,
                     onLoadExistingKey = viewModel::loadUserNegmApiKey,
                     onGenerateOrSaveKey = viewModel::generateOrSaveNegmApiKey,

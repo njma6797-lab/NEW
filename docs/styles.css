@@ -933,8 +933,10 @@ html[data-reduce-motion="1"] .breaking-neon-banner::before {
   gap: 40px;
   white-space: nowrap;
   padding-inline: 20px;
-  animation: tickerFadeIn 0.45s ease-out both, tickerScroll var(--ticker-duration, 42s) linear infinite;
-  transition: filter 0.3s ease;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  animation: tickerFadeIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both, tickerScroll var(--ticker-duration, 42s) linear infinite;
+  transition: filter 0.32s cubic-bezier(0.22, 1, 0.36, 1), animation-duration 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ticker-speed-btn {
@@ -952,14 +954,15 @@ html[data-reduce-motion="1"] .breaking-neon-banner::before {
   font-weight: 800;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
 }
 
 .ticker-speed-btn:hover,
 .ticker-speed-btn.is-fast {
   border-color: #00e5ff;
   background: rgba(0, 229, 255, 0.22);
-  box-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.52);
+  transform: scale(1.05);
 }
 
 .owner-broadcast-card {
@@ -975,9 +978,30 @@ html[data-reduce-motion="1"] .breaking-neon-banner::before {
   flex-wrap: wrap;
 }
 
+@keyframes tickerPriorityPulse {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(255, 34, 82, 0.5), 0 0 32px rgba(0, 229, 255, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(255, 34, 82, 0.85), 0 0 46px rgba(0, 229, 255, 0.55);
+  }
+}
+
+.breaking-neon-banner {
+  transition: box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.breaking-neon-banner:hover {
+  animation: tickerPriorityPulse 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 .breaking-neon-banner:hover .ticker-track,
 .ticker-track:hover {
   animation-play-state: paused;
+}
+
+.ticker-bar.is-speed-shifting .ticker-track {
+  filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.72));
 }
 
 .ticker-item {
@@ -5180,5 +5204,155 @@ html[data-theme="light"] .negm-key-code {
     transform: none;
   }
 }
+
+/* --- v3.0: Header Live Search, Keyword Highlight, Telegram Share, 5-Day Weather & Recharts --- */
+.header-live-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 200px;
+  max-width: 360px;
+  min-width: 120px;
+  margin-inline: 10px;
+}
+
+.header-live-search .header-search-icon {
+  position: absolute;
+  inset-inline-start: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.header-live-search input {
+  width: 100%;
+  height: 36px;
+  padding-block: 0;
+  padding-inline-start: 34px;
+  padding-inline-end: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.12);
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.82rem;
+  outline: none;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+}
+
+.header-live-search input:focus {
+  border-color: var(--neon-cyan, #00e5ff);
+  box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.18);
+  background: rgba(15, 23, 42, 0.55);
+}
+
+html[data-theme="light"] .header-live-search input:focus {
+  background: #ffffff;
+}
+
+.header-search-clear {
+  position: absolute;
+  inset-inline-end: 6px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(225, 29, 72, 0.2);
+  color: #e11d48;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .header-live-search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: 100%;
+    margin: 6px 0 0;
+  }
+  .header-inner {
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+}
+
+mark.search-hl {
+  background: rgba(250, 204, 21, 0.55);
+  color: #090d16;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-weight: 800;
+}
+
+.news-card-quick-btn.telegram {
+  color: #0284c7;
+  border-color: rgba(2, 132, 199, 0.35);
+  background: rgba(0, 136, 204, 0.1);
+}
+
+.news-card-quick-btn.telegram:hover {
+  background: rgba(0, 136, 204, 0.22);
+  border-color: #0284c7;
+}
+
+.weather-5day-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.weather-day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 3px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.08);
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.weather-day-chip strong {
+  font-size: 0.72rem;
+  color: var(--text);
+}
+
+.weather-day-chip small {
+  color: var(--muted);
+  font-size: 0.64rem;
+}
+
+.owner-chart-box {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  background: rgba(10, 16, 28, 0.55);
+}
+
+html[data-theme="light"] .owner-chart-box {
+  background: #f8fafc;
+}
+
+.owner-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.owner-chart-canvas {
+  width: 100%;
+  min-height: 220px;
+  direction: ltr;
+}
+
 
 

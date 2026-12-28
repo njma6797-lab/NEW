@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -567,11 +568,11 @@ fun NegmTopAppBar(
                 ) {
                     if (showBack) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                            color = NegmWhite.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(
                                 if (neonOn) 1.2.dp else 0.9.dp,
-                                if (neonOn) activeAccent.copy(alpha = 0.72f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                                if (neonOn) activeAccent.copy(alpha = 0.85f) else NegmWhite.copy(alpha = 0.35f)
                             )
                         ) {
                             IconButton(
@@ -584,18 +585,18 @@ fun NegmTopAppBar(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = if (strings.isEnglish) "Back" else "رجوع",
-                                    tint = if (neonOn) activeAccent else MaterialTheme.colorScheme.onSurface
+                                    tint = NegmWhite
                                 )
                             }
                         }
                     } else if (onMenuClick != null) {
                         // Prominent futuristic neon 3-line menu trigger (≡)
                         Surface(
-                            color = if (neonOn) activeAccent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                            color = if (neonOn) activeAccent.copy(alpha = 0.2f) else NegmWhite.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(
                                 if (neonOn) 1.3.dp else 0.9.dp,
-                                if (neonOn) activeAccent.copy(alpha = 0.85f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                                if (neonOn) activeAccent.copy(alpha = 0.9f) else NegmWhite.copy(alpha = 0.35f)
                             ),
                             modifier = Modifier.then(
                                 if (neonOn && glowLevel >= 2) {
@@ -618,7 +619,7 @@ fun NegmTopAppBar(
                                 Icon(
                                     imageVector = Icons.Default.Menu,
                                     contentDescription = if (strings.isEnglish) "Menu" else "القائمة",
-                                    tint = if (neonOn) NegmWhite else MaterialTheme.colorScheme.onSurface,
+                                    tint = NegmWhite,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -635,7 +636,7 @@ fun NegmTopAppBar(
                     if (!pageTitle.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
-                                .width(2.dp)
+                                .width(2.5.dp)
                                 .height(18.dp)
                                 .background(NegmCrimson)
                         )
@@ -645,7 +646,7 @@ fun NegmTopAppBar(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = NegmWhite,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                     }
@@ -660,9 +661,9 @@ fun NegmTopAppBar(
                         val increaseDesc = if (strings.isEnglish) "Increase text size" else "تكبير حجم الخط"
                         val resetDesc = if (strings.isEnglish) "Reset text size to default" else "إعادة حجم الخط للافتراضي"
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                            color = NegmWhite.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)),
+                            border = BorderStroke(0.9.dp, NegmWhite.copy(alpha = 0.35f)),
                             modifier = Modifier.testTag("header_font_control")
                         ) {
                             Row(
@@ -686,11 +687,7 @@ fun NegmTopAppBar(
                                         text = "A-",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (canDecreaseFontScale) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                                        }
+                                        color = if (canDecreaseFontScale) NegmWhite else NegmWhite.copy(alpha = 0.38f)
                                     )
                                 }
                                 if (!fontScaleLabel.isNullOrBlank()) {
@@ -698,7 +695,7 @@ fun NegmTopAppBar(
                                         modifier = Modifier
                                             .width(1.dp)
                                             .height(18.dp)
-                                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                                            .background(NegmWhite.copy(alpha = 0.32f))
                                     )
                                     Box(
                                         contentAlignment = Alignment.Center,
@@ -729,7 +726,7 @@ fun NegmTopAppBar(
                                     modifier = Modifier
                                         .width(1.dp)
                                         .height(18.dp)
-                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                                        .background(NegmWhite.copy(alpha = 0.32f))
                                 )
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -748,11 +745,7 @@ fun NegmTopAppBar(
                                         text = "A+",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (canIncreaseFontScale) {
-                                            NegmCrimson
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                                        }
+                                        color = if (canIncreaseFontScale) NegmGoldAccent else NegmWhite.copy(alpha = 0.38f)
                                     )
                                 }
                             }
@@ -761,9 +754,9 @@ fun NegmTopAppBar(
 
                     if (onAiAssistantClick != null) {
                         Surface(
-                            color = NegmGold.copy(alpha = 0.14f),
+                            color = NegmGold.copy(alpha = 0.22f),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.9.dp, NegmGoldAccent.copy(alpha = 0.7f))
+                            border = BorderStroke(0.9.dp, NegmGoldAccent.copy(alpha = 0.85f))
                         ) {
                             IconButton(
                                 onClick = onAiAssistantClick,
@@ -775,7 +768,7 @@ fun NegmTopAppBar(
                                 Icon(
                                     imageVector = Icons.Default.AutoAwesome,
                                     contentDescription = if (strings.isEnglish) "NEGM NEWS AI" else "مساعد نجم نيوز الذكي",
-                                    tint = NegmGold,
+                                    tint = NegmGoldAccent,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -784,9 +777,9 @@ fun NegmTopAppBar(
 
                     if (onSearchClick != null) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            color = NegmWhite.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                            border = BorderStroke(0.8.dp, NegmWhite.copy(alpha = 0.32f))
                         ) {
                             IconButton(
                                 onClick = onSearchClick,
@@ -798,7 +791,7 @@ fun NegmTopAppBar(
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = strings.searchTitle,
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    tint = NegmWhite,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -808,9 +801,9 @@ fun NegmTopAppBar(
                     if (onNotificationsClick != null) {
                         Box {
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                color = NegmWhite.copy(alpha = 0.14f),
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                                border = BorderStroke(0.8.dp, NegmWhite.copy(alpha = 0.32f))
                             ) {
                                 IconButton(
                                     onClick = onNotificationsClick,
@@ -822,7 +815,7 @@ fun NegmTopAppBar(
                                     Icon(
                                         imageVector = Icons.Default.Notifications,
                                         contentDescription = strings.notificationsTitle,
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = NegmWhite,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -835,7 +828,7 @@ fun NegmTopAppBar(
                                         .size(9.dp)
                                         .clip(CircleShape)
                                         .background(NegmCrimson)
-                                        .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
+                                        .border(1.5.dp, NegmNavy, CircleShape)
                                 )
                             }
                         }
@@ -843,9 +836,9 @@ fun NegmTopAppBar(
 
                     if (session == null) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = NegmWhite.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.9.dp, NegmGoldAccent.copy(alpha = 0.75f)),
+                            border = BorderStroke(0.9.dp, NegmGoldAccent.copy(alpha = 0.85f)),
                             modifier = Modifier
                                 .clickable(onClick = onAccountClick)
                                 .testTag("top_account_button")
@@ -869,7 +862,7 @@ fun NegmTopAppBar(
                                         text = strings.signInBtnShort,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = NegmWhite
                                     )
                                 }
                             }
@@ -1068,11 +1061,16 @@ fun BreakingNewsTicker(
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    val baseVelocityDp = when (speedMode) {
-                        "slow" -> 26.dp
-                        "fast" -> 82.dp
-                        else -> 48.dp
+                    val targetVelocityValue = when (speedMode) {
+                        "slow" -> 26f
+                        "fast" -> 86f
+                        else -> 48f
                     }
+                    val smoothVelocityDp by animateFloatAsState(
+                        targetValue = if (isHovered) targetVelocityValue * 0.45f else targetVelocityValue,
+                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                        label = "tickerSmoothVelocity"
+                    )
                     val speedBadgeText = when (speedMode) {
                         "slow" -> "0.5×"
                         "fast" -> "2×"
@@ -1084,7 +1082,7 @@ fun BreakingNewsTicker(
                     AnimatedContent(
                         targetState = tickerSignature,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(320)) togetherWith fadeOut(animationSpec = tween(180))
+                            fadeIn(animationSpec = tween(320, easing = FastOutSlowInEasing)) togetherWith fadeOut(animationSpec = tween(180))
                         },
                         label = "ticker_fade",
                         modifier = Modifier.weight(1f)
@@ -1094,7 +1092,7 @@ fun BreakingNewsTicker(
                                 .fillMaxWidth()
                                 .basicMarquee(
                                     iterations = Int.MAX_VALUE,
-                                    velocity = if (isHovered) baseVelocityDp * 0.5f else baseVelocityDp
+                                    velocity = smoothVelocityDp.dp
                                 ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

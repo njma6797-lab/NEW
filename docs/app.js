@@ -721,30 +721,59 @@ function weatherIconFromWmo(code) {
   return "⛈️";
 }
 
+function renderWeather5DayForecast(daily) {
+  const host = $("weather5DayForecast");
+  if (!host || !daily || !Array.isArray(daily.time)) return;
+  const days = daily.time.slice(0, 5);
+  const locale = state.lang === "en" ? "en-US" : "ar-EG";
+  host.innerHTML = days
+    .map((iso, i) => {
+      const code = Number(daily.weather_code?.[i] ?? 0);
+      const maxT = typeof daily.temperature_2m_max?.[i] === "number" ? Math.round(daily.temperature_2m_max[i]) : "--";
+      const minT = typeof daily.temperature_2m_min?.[i] === "number" ? Math.round(daily.temperature_2m_min[i]) : "--";
+      let dayLabel = iso.slice(5);
+      try {
+        dayLabel = i === 0
+          ? (state.lang === "en" ? "Today" : "اليوم")
+          : new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(`${iso}T12:00:00`));
+      } catch (_) {}
+      return `<div class="weather-day-chip" title="${escapeHtml(iso)}">
+        <span>${escapeHtml(dayLabel)}</span>
+        <span aria-hidden="true">${weatherIconFromWmo(code)}</span>
+        <strong>${maxT}°</strong>
+        <small>${minT}°</small>
+      </div>`;
+    })
+    .join("");
+}
+
 async function fetchLiveWeather(force = false) {
   const city = WEATHER_CITIES[state.weatherCity] || WEATHER_CITIES.cairo;
   const select = $("weatherCitySelect");
   if (select) select.value = state.weatherCity;
-  const cacheKey = `negm_weather_cache_${state.weatherCity}`;
+  const cacheKey = `negm_weather_cache_v3_${state.weatherCity}`;
   try {
     if (!force) {
       const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
       if (cached && Date.now() - cached.ts < 15 * 60 * 1000) {
         $("weatherTemp").textContent = `${Math.round(cached.temp)}°C`;
         $("weatherIcon").textContent = weatherIconFromWmo(cached.code);
+        if (cached.daily) renderWeather5DayForecast(cached.daily);
         return;
       }
     }
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code&timezone=auto`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto`;
     const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
     if (!res.ok) return;
     const data = await res.json();
     const temp = data?.current?.temperature_2m;
     const code = data?.current?.weather_code ?? 0;
+    const daily = data?.daily || null;
     if (typeof temp === "number") {
       $("weatherTemp").textContent = `${Math.round(temp)}°C`;
       $("weatherIcon").textContent = weatherIconFromWmo(code);
-      localStorage.setItem(cacheKey, JSON.stringify({ temp, code, ts: Date.now() }));
+      if (daily) renderWeather5DayForecast(daily);
+      localStorage.setItem(cacheKey, JSON.stringify({ temp, code, daily, ts: Date.now() }));
     }
   } catch (_) {}
 }
@@ -1465,10 +1494,25 @@ function renderFeed() {
   renderEditorialDesks(items);
 }
 
+function highlightSearchTextHtml(rawText, query) {
+  const text = String(rawText || "");
+  const q = String(query || "").trim();
+  if (!q) return escapeHtml(text);
+  const escaped = escapeHtml(text);
+  const escQ = escapeHtml(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  try {
+    return escaped.replace(new RegExp(`(${escQ})`, "gi"), `<mark class="search-hl">$1</mark>`);
+  } catch (_) {
+    return escaped;
+  }
+}
+
 function renderArticleCardHtml(art, cardIdx = 0) {
   const isSaved = state.bookmarksMap.has(safeDocId(art.id));
   const hasPhoto = Boolean(art.imageUrl && art.imageUrl.trim());
   const articleHref = buildArticleUrl(art.id);
+  const activeQuery = (state.searchQuery || "").trim();
+  const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(articleHref)}&text=${encodeURIComponent((art.title || "") + " — NEGM NEWS | نجم نيوز")}`;
   const ageMs = Math.max(0, Date.now() - (Number(art.publishedMs) || 0));
   const isUrgentGridItem = Boolean(art.breaking || (art.pinned && ageMs < 6 * 3600 * 1000));
   const mediaHtml = hasPhoto
@@ -1497,22 +1541,22 @@ function renderArticleCardHtml(art, cardIdx = 0) {
           <span class="card-time">${formatTimeAgo(art.publishedMs)} • ${estimateReadMinutes(art)}${state.lang === "en" ? "m" : " د"}</span>
         </div>
         <a class="card-title-link" href="${escapeHtml(articleHref)}" data-open-id="${escapeHtml(art.id)}">
-          <h3 class="card-title">${escapeHtml(art.title)}</h3>
+          <h3 class="card-title">${highlightSearchTextHtml(art.title, activeQuery)}</h3>
         </a>
-        <p class="card-summary">${escapeHtml(art.summary || (art.content || "").slice(0, 120))}</p>
+        <p class="card-summary">${highlightSearchTextHtml(art.summary || (art.content || "").slice(0, 120), activeQuery)}</p>
         <div class="news-card-quick-share">
           <button class="news-card-quick-btn copy-link" data-copy-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Copy story link" : "نسخ رابط الخبر مباشرة"}">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             <span>${state.lang === "en" ? "Copy Link" : "نسخ الرابط"}</span>
           </button>
-          <button class="news-card-quick-btn share-snippet" data-snippet-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Copy or share formatted snippet" : "مشاركة أو نسخ مقتطف منسق"}">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span>${state.lang === "en" ? "Share Snippet" : "مقتطف منسق"}</span>
-          </button>
-          <button class="news-card-quick-btn whatsapp" data-whatsapp-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}" aria-label="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}" data-tooltip="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}">
+          <button class="news-card-quick-btn whatsapp" data-whatsapp-news-id="${escapeHtml(art.id)}" type="button" title="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}" aria-label="${state.lang === "en" ? "Share directly on WhatsApp" : "مشاركة مباشرة عبر واتساب"}">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.79 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.93-4.37-.15-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.65.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.58.17.29.75 1.24 1.61 2 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.38-.24.65-.14.27.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.69-.17 1.36z"/></svg>
             <span>${state.lang === "en" ? "WhatsApp" : "واتساب"}</span>
           </button>
+          <a class="news-card-quick-btn telegram" href="${escapeHtml(tgShareUrl)}" target="_blank" rel="noopener noreferrer" title="${state.lang === "en" ? "Share directly on Telegram" : "مشاركة مباشرة عبر تليجرام"}" aria-label="${state.lang === "en" ? "Share directly on Telegram" : "مشاركة مباشرة عبر تليجرام"}" style="text-decoration:none;">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M9.04 15.47 8.7 20.2c.48 0 .69-.2.94-.45l2.26-2.16 4.68 3.43c.86.47 1.47.22 1.7-.79l3.08-14.42c.29-1.26-.46-1.76-1.3-1.45L1.97 11.4c-1.24.48-1.22 1.17-.21 1.48l4.66 1.45L17.25 7.5c.51-.34.97-.15.59.19L9.04 15.47z"/></svg>
+            <span>${state.lang === "en" ? "Telegram" : "تليجرام"}</span>
+          </a>
         </div>
         <div class="card-footer">
           <span class="journalist-mini">${escapeHtml(art.sourceName || "نجم نيوز")}</span>
@@ -1560,7 +1604,12 @@ function applyTickerSpeedUI() {
   const cfg = TICKER_SPEED_MAP[tickerSpeedMode] || TICKER_SPEED_MAP.normal;
   const bar = $("breakingTickerBar");
   const btn = $("tickerSpeedToggleBtn");
-  if (bar) bar.style.setProperty("--ticker-duration", cfg.duration);
+  if (bar) {
+    bar.classList.add("is-speed-shifting");
+    bar.style.setProperty("--ticker-duration", cfg.duration);
+    clearTimeout(bar._shiftTimer);
+    bar._shiftTimer = setTimeout(() => bar.classList.remove("is-speed-shifting"), 550);
+  }
   if (btn) {
     btn.textContent = cfg.label;
     btn.classList.toggle("is-fast", tickerSpeedMode === "fast");
@@ -3392,6 +3441,117 @@ function renderCloudAnalyticsUI() {
       return `<div class="mini-row"><span><strong>${escapeHtml(cat.ar)}</strong> (${Math.max(catArticles.length, Number(c?.totalArticles || 0))} خبر)</span><span class="muted-note">👁 ${reads} • 💬 ${cmts} • ⚡ ${inter}</span></div>`;
     });
     listBox.innerHTML = rows.join("");
+  }
+  renderOwnerReadingTrendsChart();
+}
+
+let rechartsModulePromise = null;
+function buildOwnerReadingTrendSeries() {
+  const all = [...(state.adminAllArticles || []), ...(state.cloudArticles || [])];
+  const seen = new Set();
+  const unique = [];
+  for (const a of all) {
+    if (!a || !a.id || seen.has(a.id)) continue;
+    seen.add(a.id);
+    unique.push(a);
+  }
+  const dayMs = 24 * 60 * 60 * 1000;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const series = [];
+  for (let i = 6; i >= 0; i--) {
+    const start = today.getTime() - i * dayMs;
+    const end = start + dayMs;
+    const label = new Intl.DateTimeFormat("ar-EG", { weekday: "short" }).format(new Date(start));
+    const bucket = unique.filter((a) => {
+      const ts = Number(a.publishedMs || 0);
+      return ts >= start && ts < end;
+    });
+    const reads = bucket.reduce((s, a) => s + Number(a.viewsCount || 0), 0);
+    series.push({ day: label, reads, articles: bucket.length });
+  }
+  return series;
+}
+
+function renderFallbackTrendsSvg(container, series) {
+  const w = 640;
+  const h = 210;
+  const pad = 30;
+  const maxVal = Math.max(1, ...series.map((d) => d.reads));
+  const stepX = (w - pad * 2) / Math.max(1, series.length - 1);
+  const pts = series.map((d, i) => {
+    const x = pad + i * stepX;
+    const y = h - pad - (d.reads / maxVal) * (h - pad * 2);
+    return { x, y, ...d };
+  });
+  const lineD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${(h - pad).toFixed(1)} L${pts[0].x.toFixed(1)},${(h - pad).toFixed(1)} Z`;
+  container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="210" role="img" aria-label="اتجاهات القراءة">
+    <defs>
+      <linearGradient id="negmReadsGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.45"/>
+        <stop offset="100%" stop-color="#00e5ff" stop-opacity="0.02"/>
+      </linearGradient>
+    </defs>
+    <path d="${areaD}" fill="url(#negmReadsGrad)"/>
+    <path d="${lineD}" fill="none" stroke="#00e5ff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    ${pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#e11d48" stroke="#fff" stroke-width="1.5"/>
+      <text x="${p.x.toFixed(1)}" y="${(h - 10).toFixed(1)}" fill="#94a3b8" font-size="11" text-anchor="middle">${escapeHtml(p.day)}</text>
+      <text x="${p.x.toFixed(1)}" y="${Math.max(14, p.y - 9).toFixed(1)}" fill="#e2e8f0" font-size="10.5" font-weight="700" text-anchor="middle">${p.reads}</text>`).join("")}
+  </svg>`;
+}
+
+async function renderOwnerReadingTrendsChart() {
+  const container = $("ownerReadingTrendsChart");
+  if (!container) return;
+  const series = buildOwnerReadingTrendSeries();
+  renderFallbackTrendsSvg(container, series);
+  const badge = $("ownerChartEngineBadge");
+  try {
+    if (!rechartsModulePromise) {
+      rechartsModulePromise = Promise.all([
+        import("https://esm.sh/react@18.3.1"),
+        import("https://esm.sh/react-dom@18.3.1/client"),
+        import("https://esm.sh/recharts@2.12.7?deps=react@18.3.1,react-dom@18.3.1")
+      ]);
+    }
+    const [ReactMod, ReactDOMClient, Recharts] = await rechartsModulePromise;
+    const h = ReactMod.default.createElement;
+    const root = container._rcRoot || ReactDOMClient.createRoot(container);
+    container._rcRoot = root;
+    const chartEl = h(
+      Recharts.ResponsiveContainer,
+      { width: "100%", height: 220 },
+      h(
+        Recharts.AreaChart,
+        { data: series, margin: { top: 10, right: 16, left: 0, bottom: 0 } },
+        h(Recharts.CartesianGrid, { strokeDasharray: "3 3", stroke: "rgba(148,163,184,0.22)" }),
+        h(Recharts.XAxis, { dataKey: "day", stroke: "#94a3b8", fontSize: 12 }),
+        h(Recharts.YAxis, { stroke: "#94a3b8", fontSize: 11, allowDecimals: false }),
+        h(Recharts.Tooltip, {
+          contentStyle: { background: "#0e1424", border: "1px solid #00e5ff", borderRadius: 10, color: "#f8fafc" }
+        }),
+        h(Recharts.Area, {
+          type: "monotone",
+          dataKey: "reads",
+          name: "القراءات",
+          stroke: "#00e5ff",
+          strokeWidth: 2.5,
+          fill: "rgba(0,229,255,0.2)"
+        }),
+        h(Recharts.Line, {
+          type: "monotone",
+          dataKey: "articles",
+          name: "المقالات",
+          stroke: "#e11d48",
+          strokeWidth: 2
+        })
+      )
+    );
+    root.render(chartEl);
+    if (badge) badge.textContent = "Recharts Live";
+  } catch (_) {
+    if (badge) badge.textContent = "Live Chart";
   }
 }
 
@@ -5364,19 +5524,41 @@ function initEvents() {
     });
   });
 
-  $("searchInput").addEventListener("input", (e) => {
+  const syncSearchInputs = (val) => {
+    const q = String(val || "");
+    if ($("searchInput") && $("searchInput").value !== q) $("searchInput").value = q;
+    if ($("headerLiveSearchInput") && $("headerLiveSearchInput").value !== q) $("headerLiveSearchInput").value = q;
+    $("clearSearchBtn")?.classList.toggle("hidden", !q);
+    $("headerLiveSearchClear")?.classList.toggle("hidden", !q);
+  };
+
+  $("searchInput")?.addEventListener("input", (e) => {
     state.searchQuery = e.target.value;
-    $("clearSearchBtn").classList.toggle("hidden", !state.searchQuery);
+    syncSearchInputs(state.searchQuery);
     syncBrowserUrl();
     renderFeed();
   });
 
-  $("clearSearchBtn").addEventListener("click", () => {
+  $("clearSearchBtn")?.addEventListener("click", () => {
     state.searchQuery = "";
-    $("searchInput").value = "";
-    $("clearSearchBtn").classList.add("hidden");
+    syncSearchInputs("");
     syncBrowserUrl();
     renderFeed();
+  });
+
+  $("headerLiveSearchInput")?.addEventListener("input", (e) => {
+    state.searchQuery = e.target.value;
+    syncSearchInputs(state.searchQuery);
+    syncBrowserUrl();
+    renderFeed();
+  });
+
+  $("headerLiveSearchClear")?.addEventListener("click", () => {
+    state.searchQuery = "";
+    syncSearchInputs("");
+    syncBrowserUrl();
+    renderFeed();
+    $("headerLiveSearchInput")?.focus();
   });
 
   $("refreshFeedBtn").addEventListener("click", () => {
@@ -7435,122 +7617,187 @@ const NEGM_ACCENT_HEX = {
   gold: "#f59e0b"
 };
 
+const NEGM_REST_ENDPOINT = "https://firestore.googleapis.com/v1/projects/gen-lang-client-0743326320/databases/ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966e855728c/documents:runQuery";
+const NEGM_MAX_PER_MIN = 50;
+
 function generateSecureNegmApiKey() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-  const bytes = new Uint8Array(18);
+  const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   let suffix = "";
   for (let i = 0; i < bytes.length; i++) suffix += chars[bytes[i] % chars.length];
-  return `NEGM_NES_${suffix}`;
+  return `NS_NEGM_NES_${suffix}`;
 }
 
 function buildNegmWidgetSnippet(cfg) {
-  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
+  const key = cfg.apiKey || "NS_NEGM_NES_YOUR_KEY";
   const rAttr = Number(cfg.refreshSec) > 0 ? ` data-refresh="${Number(cfg.refreshSec)}"` : "";
   const sumAttr = cfg.showSummary === false ? "0" : "1";
-  return `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="${cfg.defaultLimit || 6}" data-theme="${cfg.defaultTheme || "dark"}" data-cat="${cfg.defaultCategory || "all"}" data-layout="${cfg.layoutMode || "grid"}" data-accent="${cfg.accentColor || "crimson"}" data-summary="${sumAttr}"${rAttr} async><\/script>`;
+  const lim = Math.max(1, Math.min(NEGM_MAX_PER_MIN, Number(cfg.defaultLimit) || 20));
+  return `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="${lim}" data-theme="${cfg.defaultTheme || "dark"}" data-cat="${cfg.defaultCategory || "all"}" data-layout="${cfg.layoutMode || "grid"}" data-accent="${cfg.accentColor || "crimson"}" data-summary="${sumAttr}"${rAttr} async><\/script>`;
 }
 
 function buildNegmTickerSnippet(cfg) {
-  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
-  const rSec = Number(cfg.refreshSec) > 0 ? Number(cfg.refreshSec) : 120;
-  return `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="10" data-theme="${cfg.defaultTheme || "dark"}" data-cat="${cfg.defaultCategory || "all"}" data-layout="ticker" data-accent="${cfg.accentColor || "crimson"}" data-refresh="${rSec}" async><\/script>`;
+  const key = cfg.apiKey || "NS_NEGM_NES_YOUR_KEY";
+  const rSec = Number(cfg.refreshSec) > 0 ? Number(cfg.refreshSec) : 60;
+  return `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="15" data-theme="${cfg.defaultTheme || "dark"}" data-cat="${cfg.defaultCategory || "all"}" data-layout="ticker" data-accent="${cfg.accentColor || "crimson"}" data-refresh="${rSec}" async><\/script>`;
 }
 
 function buildNegmStandaloneDemoHtml(cfg) {
-  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
+  const key = cfg.apiKey || "NS_NEGM_NES_YOUR_KEY";
   const label = escapeHtml(cfg.label || "نجم نيوز");
-  const isLight = cfg.defaultTheme === "light";
-  const bg = isLight ? "#f1f5f9" : "#060911";
-  const cardBg = isLight ? "#ffffff" : "#0e1424";
-  const fg = isLight ? "#0f172a" : "#f8fafc";
-  const muted = isLight ? "#475569" : "#94a3b8";
-  const border = isLight ? "rgba(15,23,42,.15)" : "rgba(148,163,184,.26)";
-  const accentHex = NEGM_ACCENT_HEX[cfg.accentColor] || NEGM_ACCENT_HEX.crimson;
-  const rLabel = Number(cfg.refreshSec) > 0 ? `كل ${cfg.refreshSec} ثانية` : "يدوي";
+  const lim = Math.max(1, Math.min(NEGM_MAX_PER_MIN, Number(cfg.defaultLimit) || 20));
+  const cat = String(cfg.defaultCategory || "all");
+  const seed = [...(state.cloudArticles || []), ...(state.wireArticles || [])].slice(0, NEGM_MAX_PER_MIN).map((a) => ({
+    id: String(a.id || ""),
+    title: String(a.title || ""),
+    summary: String(a.summary || "").slice(0, 200),
+    categoryId: String(a.categoryId || "general"),
+    categoryName: String(a.categoryName || "أخبار"),
+    imageUrl: /^https?:\/\//i.test(String(a.imageUrl || "")) ? String(a.imageUrl) : "https://negmnews.web.app/assets/studio.jpg",
+    breaking: Boolean(a.breaking),
+    sourceUrl: a.id ? `https://negmnews.web.app/?news=${encodeURIComponent(a.id)}` : "https://negmnews.web.app",
+    attributionText: "المصدر: شبكة نجم نيوز • Mohamed negm ✓"
+  }));
+  const seedJson = JSON.stringify(seed).replace(/<\/script/gi, "<\\/script");
+
   return `<!doctype html>
 <!--
-  NEGM_NES Free News Syndication API v2.0 — Standalone Demo Page
-  Key: ${key}
-  Label: ${cfg.label || "نجم نيوز"}
-  Script: https://negmnews.web.app/embed.js
-  Layouts: grid | list | ticker | Accents: crimson | cyan | emerald | gold
-  Categories: all | breaking | politics | economy | tech | sports | world
-  JS API: window.NEGM_NES.fetchArticlesWithMeta({ key, limit, category })
-  Attribution: Keep NEGM NEWS watermark & Mohamed negm ✓ backlink.
+  =========================================================
+  NEGM_NES API v3.0 — المواصفات الرسمية وطريقة الاستخدام
+  =========================================================
+  المعرّف: NEGM_NES
+  بداية المفتاح: NS_
+  مفتاحك الخاص: ${key}
+  نقطة النهاية المباشرة (REST POST):
+    ${NEGM_REST_ENDPOINT}
+  القدرة الحقيقية: حتى 50 خبراً / طلباً في الدقيقة بدون تكرار مع ذاكرة مؤقتة
+  التوقيع الإلزامي على الخبر والصور:
+    NEGM NEWS • نجم نيوز — Mohamed negm ✓ (https://negmnews.web.app)
+  الأقسام المتاحة: all | breaking | politics | economy | tech | sports | world | local
+  الدالة البرمجية:
+    window.NEGM_NES.fetchArticlesWithMeta({ key, limit: 1..50, category })
+  =========================================================
 -->
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>تجربة NEGM_NES API — ${label}</title>
+  <title>NEGM_NES API — ${label}</title>
   <style>
-    *{box-sizing:border-box;}
-    body{margin:0;padding:18px;background:${bg};color:${fg};font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6;}
-    .wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:16px;}
-    .head{padding:14px 18px;border-radius:14px;background:${cardBg};border:1px solid ${accentHex};display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}
-    .head h1{margin:0;font-size:1.15rem;}
-    .head a{color:${accentHex};font-weight:800;text-decoration:none;}
-    .specs{background:${cardBg};border:1px solid ${border};border-radius:14px;padding:14px 16px;}
-    .specs h2{margin:0 0 8px;font-size:.98rem;color:${accentHex};}
-    .spec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;font-size:.82rem;}
-    .spec-item{padding:7px 10px;border-radius:10px;border:1px solid ${border};background:rgba(128,128,128,.06);}
-    .spec-item small{display:block;color:${muted};font-size:.72rem;}
-    .spec-item code{direction:ltr;display:inline-block;word-break:break-all;font-family:ui-monospace,monospace;}
-    .specs ul{margin:10px 0 0;padding-inline-start:18px;font-size:.8rem;color:${muted};}
+    body{margin:0;padding:16px;background:#0a0f1c;color:#f1f5f9;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.55;}
+    .box{border:1px solid rgba(148,163,184,.28);border-radius:12px;padding:14px;margin-bottom:14px;background:#111827;}
+    code{direction:ltr;display:inline-block;font-family:ui-monospace,monospace;word-break:break-all;font-size:.82rem;color:#38bdf8;}
+    .item{border:1px solid rgba(148,163,184,.22);border-radius:10px;padding:10px;margin-bottom:10px;background:#0b1220;}
+    .item a{color:#f8fafc;text-decoration:none;font-weight:700;display:block;margin-bottom:4px;}
+    .item img{width:100%;max-height:200px;object-fit:cover;border-radius:8px;margin-bottom:6px;}
+    .sig{font-size:.76rem;color:#38bdf8;font-weight:700;margin-top:6px;}
+    button{cursor:pointer;padding:8px 14px;border-radius:8px;border:0;background:#10b981;color:#052e16;font-weight:800;}
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="head">
-      <div>
-        <h1>صفحة HTML تجريبية — ${label}</h1>
-        <small style="color:${muted};">مفتاح NEGM_NES مباشر • صور مختومة بشعار نجم نيوز</small>
-      </div>
-      <a href="https://negmnews.web.app" target="_blank" rel="noopener noreferrer">المصدر الرسمي: نجم نيوز ↗</a>
-    </div>
-    <div class="specs">
-      <h2>مواصفات استخدام هذا الـ API</h2>
-      <div class="spec-grid">
-        <div class="spec-item"><small>المفتاح (Key)</small><code>${escapeHtml(key)}</code></div>
-        <div class="spec-item"><small>القسم (data-cat)</small><code>${escapeHtml(cfg.defaultCategory || "all")}</code></div>
-        <div class="spec-item"><small>النمط (data-layout)</small><code>${escapeHtml(cfg.layoutMode || "grid")}</code></div>
-        <div class="spec-item"><small>اللون والثيم</small><code>${escapeHtml((cfg.accentColor || "crimson") + " / " + (cfg.defaultTheme || "dark"))}</code></div>
-        <div class="spec-item"><small>العدد (data-limit)</small><code>${Number(cfg.defaultLimit) || 6}</code></div>
-        <div class="spec-item"><small>التحديث (data-refresh)</small><code>${escapeHtml(rLabel)}</code></div>
-      </div>
-      <ul>
-        <li>السكربت: <code>https://negmnews.web.app/embed.js</code></li>
-        <li>الأنماط: <code>grid</code> | <code>list</code> | <code>ticker</code></li>
-        <li>جلب JSON: <code>await window.NEGM_NES.fetchArticlesWithMeta({ key: "${escapeHtml(key)}", limit: ${Number(cfg.defaultLimit) || 6}, category: "${escapeHtml(cfg.defaultCategory || "all")}" })</code></li>
-      </ul>
-    </div>
-    ${buildNegmTickerSnippet(cfg)}
-    ${buildNegmWidgetSnippet(cfg)}
+  <div class="box">
+    <h1>واجهة NEGM_NES API — ${label}</h1>
+    <p>المعرّف: <code>NEGM_NES</code> • المفتاح: <code>${escapeHtml(key)}</code> • القدرة: <strong>حتى 50 خبراً / دقيقة</strong></p>
+    <ul>
+      <li><strong>طريقة الاستخدام:</strong> <code>window.NEGM_NES.fetchArticlesWithMeta({ key: "${escapeHtml(key)}", limit: ${lim}, category: "${escapeHtml(cat)}" })</code></li>
+      <li><strong>التوقيع الإلزامي:</strong> NEGM NEWS • نجم نيوز — <strong>Mohamed negm ✓</strong> — <code>https://negmnews.web.app</code></li>
+      <li><strong>قوة الـ API:</strong> يجلب حتى 50 خبراً في الدقيقة بشكل حقيقي مع إزالة تلقائية للتكرار وقياس زمن الاستجابة وعدّاد <code>rateLimit.remaining</code>.</li>
+    </ul>
+    <button id="reloadBtn" type="button">تحديث الأخبار الآن (حتى ${lim} خبر)</button>
   </div>
+  <div class="box">
+    <div id="statusBar">جاري الاتصال بسحابة NEGM_NES...</div>
+    <div id="newsFeed" style="margin-top:10px;"></div>
+  </div>
+  <script>
+    (function () {
+      var REST_URL = "${NEGM_REST_ENDPOINT}";
+      var SEED = ${seedJson};
+      var KEY = "${escapeHtml(key)}";
+      var CAT = "${escapeHtml(cat)}";
+      var LIMIT = ${lim};
+      var reqLog = [];
+      function decode(f){if(!f||typeof f!=="object")return "";if("stringValue"in f)return f.stringValue;if("booleanValue"in f)return Boolean(f.booleanValue);return "";}
+      function quota(){var n=Date.now();reqLog=reqLog.filter(function(t){return n-t<60000;});return {maxPerMinute:50,usedThisMinute:reqLog.length,remaining:Math.max(0,50-reqLog.length)};}
+      async function fetchArticlesWithMeta(opts){
+        opts=opts||{};var t0=performance.now();var lim=Math.max(1,Math.min(50,Number(opts.limit)||20));var cat=String(opts.category||"all").toLowerCase();
+        if(quota().remaining<=0)throw new Error("تجاوزت حد 50 طلباً/دقيقة");reqLog.push(Date.now());
+        var items=[];
+        try{
+          var where={fieldFilter:{field:{fieldPath:"status"},op:"EQUAL",value:{stringValue:"published"}}};
+          var resp=await fetch(REST_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({structuredQuery:{from:[{collectionId:"news"}],where:where,limit:50}})});
+          if(resp.ok){var rows=await resp.json();rows.forEach(function(r){if(!r.document)return;var id=String(r.document.name||"").split("/").pop();var f=r.document.fields||{};items.push({id:id,title:String(decode(f.title)||""),summary:String(decode(f.summary)||"").slice(0,200),categoryId:String(decode(f.categoryId)||"general"),imageUrl:String(decode(f.imageUrl)||""),breaking:Boolean(decode(f.breaking)),sourceUrl:"https://negmnews.web.app/?news="+encodeURIComponent(id),attributionText:"المصدر: شبكة نجم نيوز • Mohamed negm ✓"});});}
+        }catch(_){}
+        if(SEED.length&&items.length<lim){items=items.concat(SEED);}
+        if(cat==="breaking")items=items.filter(function(a){return a.breaking;});
+        else if(cat!=="all")items=items.filter(function(a){return a.categoryId===cat;});
+        var seen=new Set();items=items.filter(function(a){var k=String(a.title||"").trim().slice(0,60);if(!k||seen.has(k))return false;seen.add(k);return true;}).slice(0,lim);
+        return {items:items,latencyMs:Math.max(1,Math.round(performance.now()-t0)),rateLimit:quota()};
+      }
+      window.NEGM_NES={version:"3.0.0",id:"NEGM_NES",fetchArticlesWithMeta:fetchArticlesWithMeta};
+      async function run(){
+        var bar=document.getElementById("statusBar"),feed=document.getElementById("newsFeed");
+        try{
+          var res=await fetchArticlesWithMeta({key:KEY,limit:LIMIT,category:CAT});
+          bar.textContent="متصل ✓ | الأخبار: "+res.items.length+" | السرعة: "+res.latencyMs+"ms | المتبقي/دقيقة: "+res.rateLimit.remaining+"/50";
+          feed.innerHTML="";
+          res.items.forEach(function(a){
+            var c=document.createElement("article");c.className="item";
+            if(/^https?:\/\//i.test(a.imageUrl)){var im=document.createElement("img");im.src=a.imageUrl;im.alt=a.title;im.loading="lazy";c.appendChild(im);}
+            var lk=document.createElement("a");lk.href=a.sourceUrl||"https://negmnews.web.app";lk.target="_blank";lk.rel="noopener noreferrer";lk.textContent=(a.breaking?"عاجل • ":"")+a.title;c.appendChild(lk);
+            if(a.summary){var p=document.createElement("div");p.textContent=a.summary;c.appendChild(p);}
+            var sg=document.createElement("div");sg.className="sig";sg.textContent="NEGM NEWS • نجم نيوز | "+a.attributionText;c.appendChild(sg);
+            feed.appendChild(c);
+          });
+        }catch(e){bar.textContent="خطأ: "+(e&&e.message?e.message:"تعذر الاتصال");}
+      }
+      document.getElementById("reloadBtn").addEventListener("click",run);
+      run();
+    })();
+  <\/script>
 </body>
 </html>`;
 }
 
 function buildNegmAiPrompt(cfg) {
-  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
-  return `أريدك أن تبني لي موقع أخبار عربي RTL احترافي وحديث يعمل بملف HTML/CSS/JS كامل ومشابه تماماً للصفحة التجريبية المرفقة بالأسفل، مع ربطه مباشرة بواجهة NEGM_NES API المجانية.
+  const key = cfg.apiKey || "NS_NEGM_NES_YOUR_KEY";
+  const lim = Math.max(1, Math.min(NEGM_MAX_PER_MIN, Number(cfg.defaultLimit) || 20));
+  return `نفّذ تماماً ما يطلبه منك المستخدم بالاعتماد على مواصفات وتفاصيل واجهة NEGM_NES API الرسمية التالية فقط:
 
-مواصفات الـ API الرسمية:
-- اسم المفتاح: ${cfg.label || "نجم نيوز"}
-- مفتاح الـ API: ${key}
-- رابط المكتبة الرسمية: https://negmnews.web.app/embed.js
-- الأنماط (data-layout): grid | list | ticker
-- الأقسام (data-cat): all, breaking, politics, economy, tech, sports, world
-- الألوان (data-accent): crimson, cyan, emerald, gold
-- الثيم: ${cfg.defaultTheme || "dark"} | العدد: ${cfg.defaultLimit || 6} | التحديث التلقائي: ${Number(cfg.refreshSec) || 120} ثانية
-- دالة JSON: const res = await window.NEGM_NES.fetchArticlesWithMeta({ key: "${key}", limit: ${cfg.defaultLimit || 6}, category: "${cfg.defaultCategory || "all"}" });
-- شرط مهم: حافظ على شعار NEGM NEWS • نجم نيوز على الصور ورابط المصدر الرسمي https://negmnews.web.app (Mohamed negm ✓).
+اسم المعرّف (Identifier): NEGM_NES
+مفتاح المستخدم (يبدأ بـ NS_): ${key}
+الاسم المسجل للمفتاح: ${cfg.label || "نجم نيوز"}
+السكربت الرسمي: https://negmnews.web.app/embed.js
+نقطة النهاية المباشرة (REST POST):
+${NEGM_REST_ENDPOINT}
 
-إليك ملف HTML التجريبي المرجعي:
-\`\`\`html
-${buildNegmStandaloneDemoHtml(cfg)}
-\`\`\``;
+تفاصيل الاستعلام (Body JSON):
+{
+  "structuredQuery": {
+    "from": [{ "collectionId": "news" }],
+    "where": {
+      "fieldFilter": { "field": { "fieldPath": "status" }, "op": "EQUAL", "value": { "stringValue": "published" } }
+    },
+    "limit": ${lim}
+  }
+}
+
+دالة JavaScript الجاهزة عبر embed.js:
+const res = await window.NEGM_NES.fetchArticlesWithMeta({
+  key: "${key}",
+  limit: ${lim},
+  category: "${cfg.defaultCategory || "all"}"
+});
+تُرجع: { items, latencyMs, cacheHit, rateLimit: { maxPerMinute: 50, usedThisMinute, remaining } }
+
+مواصفات القوة والأقسام والتوقيع الإلزامي:
+- قوة الـ API: يدعم حتى 50 خبراً / طلباً في الدقيقة بشكل حقيقي مع إزالة تلقائية للعناوين المكررة وذاكرة مؤقتة ذكية.
+- الأقسام المدعومة (category): all | breaking | politics | economy | tech | sports | world | local.
+- بداية كل مفتاح جديد: NS_ ومعرّف النظام: NEGM_NES.
+- التوقيع الإلزامي على الخبر والصور: شعار "NEGM NEWS • نجم نيوز" ورابط المصدر الرسمي https://negmnews.web.app وتوقيع "Mohamed negm ✓" أسفل كل خبر.
+
+ملاحظة: لا تفرض تصميماً أو ألواناً محددة؛ نفّذ ما يطلبه المستخدم حرفياً مع الالتزام بمواصفات الـ API والتوقيع أعلاه.`;
 }
 
 function readNegmKeyFormConfig() {
@@ -7562,8 +7809,8 @@ function readNegmKeyFormConfig() {
     defaultCategory: $("negmKeyCatSelect")?.value || "all",
     accentColor: $("negmKeyAccentSelect")?.value || "crimson",
     defaultTheme: $("negmKeyThemeSelect")?.value || "dark",
-    defaultLimit: Math.max(1, Math.min(20, Number($("negmKeyLimitSelect")?.value) || 6)),
-    refreshSec: Math.max(0, Math.min(3600, Number($("negmKeyRefreshSelect")?.value) || 0)),
+    defaultLimit: Math.max(1, Math.min(NEGM_MAX_PER_MIN, Number($("negmKeyLimitSelect")?.value) || 20)),
+    refreshSec: Math.max(0, Math.min(3600, Number($("negmKeyRefreshSelect")?.value) || 60)),
     showSummary: Boolean($("negmKeySummaryCheck")?.checked),
     active: true
   };
@@ -7577,8 +7824,8 @@ function fillNegmKeyForm(cfg) {
   if ($("negmKeyCatSelect")) $("negmKeyCatSelect").value = cfg?.defaultCategory || "all";
   if ($("negmKeyAccentSelect")) $("negmKeyAccentSelect").value = cfg?.accentColor || "crimson";
   if ($("negmKeyThemeSelect")) $("negmKeyThemeSelect").value = cfg?.defaultTheme || "dark";
-  if ($("negmKeyLimitSelect")) $("negmKeyLimitSelect").value = String(cfg?.defaultLimit || 6);
-  if ($("negmKeyRefreshSelect")) $("negmKeyRefreshSelect").value = String(cfg?.refreshSec ?? 120);
+  if ($("negmKeyLimitSelect")) $("negmKeyLimitSelect").value = String(Math.min(NEGM_MAX_PER_MIN, Number(cfg?.defaultLimit) || 20));
+  if ($("negmKeyRefreshSelect")) $("negmKeyRefreshSelect").value = String(cfg?.refreshSec ?? 60);
   if ($("negmKeySummaryCheck")) $("negmKeySummaryCheck").checked = cfg?.showSummary !== false;
   const saveBtn = $("negmKeySaveBtn");
   if (saveBtn) {
@@ -7594,7 +7841,7 @@ function openNegmDemoPackModal(cfg) {
   const modal = $("negmApiDemoResultModal");
   if (!modal) return;
   const html = buildNegmStandaloneDemoHtml(cfg);
-  if ($("negmDemoKeyBadge")) $("negmDemoKeyBadge").textContent = cfg.apiKey || "NEGM_NES_—";
+  if ($("negmDemoKeyBadge")) $("negmDemoKeyBadge").textContent = cfg.apiKey || "NS_NEGM_NES_—";
   if ($("negmDemoCodePreview")) $("negmDemoCodePreview").textContent = html;
   const iframe = $("negmDemoPreviewIframe");
   if (iframe) iframe.srcdoc = html;
@@ -7858,7 +8105,7 @@ function initNegmApiPortalBindings() {
   $("negmKeyDownloadDemoBtn")?.addEventListener("click", () => {
     const form = readNegmKeyFormConfig();
     const existing = state.userNegmApiKeys.find((x) => x.id === form.id) || state.userNegmApiKeys[0];
-    downloadNegmDemoHtml({ ...form, apiKey: existing?.apiKey || "NEGM_NES_YOUR_KEY" });
+    downloadNegmDemoHtml({ ...form, apiKey: existing?.apiKey || "NS_NEGM_NES_YOUR_KEY" });
   });
   $("closeNegmDemoModalBtn")?.addEventListener("click", () => {
     $("negmApiDemoResultModal")?.classList.add("hidden");

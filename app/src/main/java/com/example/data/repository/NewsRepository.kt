@@ -1583,15 +1583,17 @@ class NewsRepository(
     ): Result<com.example.data.model.NegmApiKeyConfig> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
         if (uid.isBlank()) return Result.failure(IllegalStateException("يجب تسجيل الدخول أولاً."))
-        val safeKey = if (!regenerate && config.apiKey.matches(Regex("^NEGM_NES_[a-zA-Z0-9_\\-]{12,48}$"))) {
+        val isCreatingNew = config.id.isBlank() || config.id == "legacy_primary"
+        val keyRegex = Regex("^(NS_[a-zA-Z0-9_\\-]{12,56}|NEGM_NES_[a-zA-Z0-9_\\-]{12,48})$")
+        val safeKey = if (!regenerate && !isCreatingNew && config.apiKey.matches(keyRegex)) {
             config.apiKey
         } else {
             val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
             val sr = java.security.SecureRandom()
-            val rand = buildString(18) {
-                repeat(18) { append(alphabet[sr.nextInt(alphabet.length)]) }
+            val rand = buildString(16) {
+                repeat(16) { append(alphabet[sr.nextInt(alphabet.length)]) }
             }
-            "NEGM_NES_$rand"
+            "NS_NEGM_NES_$rand"
         }
         val keyId = config.id.takeIf { it.isNotBlank() && it != "legacy_primary" && it.matches(Regex("^[a-zA-Z0-9_\\-]{1,120}$")) }
             ?: "key_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
@@ -1604,7 +1606,7 @@ class NewsRepository(
         val cleanCat = config.defaultCategory.takeIf {
             it in setOf("all", "breaking", "politics", "world", "economy", "sports", "tech", "local", "art", "variety")
         } ?: "all"
-        val cleanLimit = config.defaultLimit.coerceIn(1, 20)
+        val cleanLimit = config.defaultLimit.coerceIn(1, 50)
         val cleanTheme = if (config.defaultTheme == "light") "light" else "dark"
         val cleanLayout = config.layoutMode.takeIf { it in setOf("grid", "list", "ticker") } ?: "grid"
         val cleanAccent = config.accentColor.takeIf { it in setOf("crimson", "cyan", "emerald", "gold") } ?: "crimson"

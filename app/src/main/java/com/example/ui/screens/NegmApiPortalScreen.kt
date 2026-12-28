@@ -152,13 +152,13 @@ fun NegmApiPortalScreen(
     var labelInput by remember { mutableStateOf(initialSiteName.ifBlank { if (isEn) "Main Feed" else "واجهة الأخبار الرئيسية" }) }
     var domainInput by remember { mutableStateOf(initialDomain) }
     var selectedCategory by remember { mutableStateOf("all") }
-    var selectedLimit by remember { mutableIntStateOf(6) }
+    var selectedLimit by remember { mutableIntStateOf(20) }
     var selectedTheme by remember { mutableStateOf("dark") }
     var selectedLayout by remember { mutableStateOf("grid") }
     var selectedAccent by remember { mutableStateOf("crimson") }
-    var selectedRefresh by remember { mutableIntStateOf(120) }
+    var selectedRefresh by remember { mutableIntStateOf(60) }
     var showSummary by remember { mutableStateOf(true) }
-    var activeSnippetTab by remember { mutableStateOf("widget") }
+    var activeSnippetTab by remember { mutableStateOf("demo") }
     var webViewPreviewConfig by remember { mutableStateOf<NegmApiKeyConfig?>(null) }
     var generatedPackConfig by remember { mutableStateOf<NegmApiKeyConfig?>(null) }
     var awaitingCreatedKey by remember { mutableStateOf(false) }
@@ -170,7 +170,7 @@ fun NegmApiPortalScreen(
         labelInput = cfg.label
         domainInput = cfg.allowedDomain
         selectedCategory = cfg.defaultCategory
-        selectedLimit = cfg.defaultLimit
+        selectedLimit = cfg.defaultLimit.coerceIn(1, NegmApiKeyConfig.MAX_ARTICLES_PER_MINUTE)
         selectedTheme = cfg.defaultTheme
         selectedLayout = cfg.layoutMode
         selectedAccent = cfg.accentColor
@@ -184,11 +184,11 @@ fun NegmApiPortalScreen(
         labelInput = if (isEn) "Custom Key #${effectiveKeys.size + 1}" else "مفتاح مخصص #${effectiveKeys.size + 1}"
         domainInput = ""
         selectedCategory = "all"
-        selectedLimit = 6
+        selectedLimit = 20
         selectedTheme = "dark"
         selectedLayout = "grid"
         selectedAccent = "cyan"
-        selectedRefresh = 120
+        selectedRefresh = 60
         showSummary = true
     }
 
@@ -217,11 +217,11 @@ fun NegmApiPortalScreen(
     ) {
         NegmApiKeyConfig(
             id = editingKeyId,
-            apiKey = editingApiKey.ifBlank { apiKey.ifBlank { "NEGM_NES_YOUR_KEY_HERE" } },
+            apiKey = editingApiKey.ifBlank { apiKey.ifBlank { "NS_NEGM_NES_YOUR_KEY_HERE" } },
             label = labelInput.trim().ifBlank { if (isEn) "My NEGM_NES Key" else "مفتاح نجم نيوز" },
             allowedDomain = domainInput.trim(),
             defaultCategory = selectedCategory,
-            defaultLimit = selectedLimit,
+            defaultLimit = selectedLimit.coerceIn(1, NegmApiKeyConfig.MAX_ARTICLES_PER_MINUTE),
             defaultTheme = selectedTheme,
             layoutMode = selectedLayout,
             accentColor = selectedAccent,
@@ -250,13 +250,13 @@ fun NegmApiPortalScreen(
     val snippetCode = when (activeSnippetTab) {
         "ticker" -> draftConfig.buildTickerSnippet()
         "js" -> draftConfig.buildJsFetchSnippet()
-        "demo" -> draftConfig.buildStandaloneDemoHtml()
+        "demo" -> draftConfig.buildStandaloneDemoHtml(previewArticles)
         "ai" -> draftConfig.buildAiBuilderPrompt()
         else -> draftConfig.buildWidgetSnippet()
     }
 
     fun exportDemoHtmlFile(cfg: NegmApiKeyConfig) {
-        val html = cfg.buildStandaloneDemoHtml()
+        val html = cfg.buildStandaloneDemoHtml(previewArticles)
         runCatching {
             val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
             val outFile = File(sharedDir, "negm_nes_demo.html")
@@ -317,23 +317,23 @@ fun NegmApiPortalScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isEn) "NEGM_NES Multi-Key Studio v2.0" else "استوديو NEGM_NES متعدد المفاتيح v2.0",
+                                text = if (isEn) "NEGM_NES Multi-Key Studio v3.0" else "استوديو NEGM_NES متعدد المفاتيح v3.0",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = if (isEn) "Unlimited named keys • 3 layouts + Ticker • No domain required" else "مفاتيح متعددة بمسمى خاص • 3 أنماط + شريط عاجل • بدون اشتراط رابط موقع",
+                                text = if (isEn) "Prefix NS_ • Up to 50 articles/min • Verified Attribution" else "بداية المفتاح NS_ • حتى 50 خبر/دقيقة حقيقي • توقيع موثق",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = NegmLiveEmerald,
+                                color = Color(0xFF047857),
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
                     Text(
                         text = if (isEn) {
-                            "Create multiple NEGM_NES keys with custom labels, accent colors, auto-refresh, and layout modes (Cards Grid, Editorial List, or Live Neon Ticker). Entering a domain is 100% optional."
+                            "Create multiple unique NS_NEGM_NES_ keys capable of fetching up to 50 deduplicated live news articles per minute. Entering a domain is 100% optional."
                         } else {
-                            "أنشئ أكثر من مفتاح NEGM_NES ولكل مفتاح مسمى وإعدادات مستقلة (بطاقات، قائمة، أو شريط أخبار عاجل)، ولون توهج، وتحديث تلقائي. إدخال رابط الموقع اختياري تماماً."
+                            "أنشئ عدة مفاتيح فريدة تبدأ بـ NS_ وبمعرّف NEGM_NES، مع قدرة جلب حقيقية تصل إلى 50 خبراً في الدقيقة بدون تكرار، وإدخال رابط الموقع اختياري تماماً."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -345,7 +345,7 @@ fun NegmApiPortalScreen(
                         val demoBtnInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = {
-                                val keyParam = draftConfig.apiKey.takeIf { it.startsWith("NEGM_NES_") && !it.contains("YOUR_KEY") }
+                                val keyParam = draftConfig.apiKey.takeIf { (it.startsWith("NS_") || it.startsWith("NEGM_NES_")) && !it.contains("YOUR_KEY") }
                                 val url = "$DEEP_LINK_HOST/demo-api.html" + (keyParam?.let { "?key=${Uri.encode(it)}" } ?: "")
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             },
@@ -363,7 +363,7 @@ fun NegmApiPortalScreen(
                         val portalInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = {
-                                val keyParam = draftConfig.apiKey.takeIf { it.startsWith("NEGM_NES_") && !it.contains("YOUR_KEY") }
+                                val keyParam = draftConfig.apiKey.takeIf { (it.startsWith("NS_") || it.startsWith("NEGM_NES_")) && !it.contains("YOUR_KEY") }
                                 val url = "$DEEP_LINK_HOST/api.html" + (keyParam?.let { "?key=${Uri.encode(it)}" } ?: "")
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             },
@@ -516,21 +516,29 @@ fun NegmApiPortalScreen(
                                                 )
                                             }
                                         }
-                                        Text(
-                                            text = item.apiKey,
-                                            fontFamily = FontFamily.Monospace,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = NegmNeonCyan,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Surface(
+                                            color = Color(0xFF070B14),
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = item.apiKey,
+                                                fontFamily = FontFamily.Monospace,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = NegmNeonCyan,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                            )
+                                        }
                                         Text(
                                             text = buildString {
                                                 append(layoutLabel(item.layoutMode, isEn))
                                                 append(" • ")
                                                 append(item.defaultCategory)
                                                 append(" • ")
-                                                append("${item.defaultLimit}")
+                                                append("${item.defaultLimit} / 50")
                                                 append(" • ")
                                                 append(if (item.defaultTheme == "light") (if (isEn) "Light" else "نهاري") else (if (isEn) "Dark" else "ليلي"))
                                                 if (item.allowedDomain.isNotBlank()) {
@@ -546,30 +554,32 @@ fun NegmApiPortalScreen(
                                                 .horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            OutlinedButton(
+                                            Button(
                                                 onClick = {
                                                     generatedPackConfig = item
                                                     webViewPreviewConfig = item
                                                 },
+                                                colors = ButtonDefaults.buttonColors(containerColor = NegmLiveEmerald),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                 shape = RoundedCornerShape(8.dp),
                                                 modifier = Modifier.testTag("api_key_run_${item.id}")
                                             ) {
-                                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = NegmLiveEmerald, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFF041F16), modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(3.dp))
-                                                Text(if (isEn) "Run Live" else "تشغيل ومعاينة", fontSize = 11.sp, color = NegmLiveEmerald)
+                                                Text(if (isEn) "Run Live" else "تشغيل ومعاينة", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF041F16))
                                             }
-                                            OutlinedButton(
+                                            Button(
                                                 onClick = {
                                                     ShareHelper.copyPlainText(context, "NEGM_NES AI Prompt", item.buildAiBuilderPrompt())
-                                                    onFeedback(if (isEn) "AI prompt copied! Paste it into Gemini/ChatGPT." else "تم نسخ برومبت الذكاء الاصطناعي! الصقه في أي أداة AI لبناء موقع مشابه.")
+                                                    onFeedback(if (isEn) "AI prompt copied! Paste it into Gemini/ChatGPT." else "تم نسخ برومبت مواصفات الـ API للذكاء الاصطناعي!")
                                                 },
+                                                colors = ButtonDefaults.buttonColors(containerColor = NegmGold),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                 shape = RoundedCornerShape(8.dp)
                                             ) {
-                                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmGold, modifier = Modifier.size(14.dp))
+                                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF1A1002), modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(3.dp))
-                                                Text(if (isEn) "Send to AI" else "للذكاء الاصطناعي", fontSize = 11.sp, color = NegmGold)
+                                                Text(if (isEn) "Send to AI" else "للذكاء الاصطناعي", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1A1002))
                                             }
                                             OutlinedButton(
                                                 onClick = {
@@ -771,11 +781,11 @@ fun NegmApiPortalScreen(
                             modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
                             Text(
-                                text = if (isEn) "Limit:" else "العدد:",
+                                text = if (isEn) "Limit (max 50/min):" else "العدد (حتى 50/د):",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
                             )
-                            listOf(4, 6, 8, 12, 16).forEach { n ->
+                            listOf(10, 20, 30, 50).forEach { n ->
                                 FilterChip(
                                     selected = selectedLimit == n,
                                     onClick = { selectedLimit = n },
@@ -986,18 +996,19 @@ fun NegmApiPortalScreen(
                             Text(if (isEn) "Run Inside App" else "تشغيل ومعاينة داخل التطبيق", color = Color(0xFF05130E), fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         val aiInteraction = remember { MutableInteractionSource() }
-                        OutlinedButton(
+                        Button(
                             onClick = { shareAiPrompt(draftConfig) },
                             interactionSource = aiInteraction,
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmGold),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .negmBounceGlow(NegmGold, 10.dp, interactionSource = aiInteraction)
                                 .testTag("negm_api_send_ai_btn")
                         ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NegmGold, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF1A1002), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(if (isEn) "Send to AI" else "إرسال للذكاء الاصطناعي", color = NegmGold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (isEn) "Send to AI" else "إرسال للذكاء الاصطناعي", color = Color(0xFF1A1002), fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -1207,7 +1218,7 @@ fun NegmApiPortalScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                ShareHelper.copyPlainText(context, "NEGM_NES Demo HTML", readyPack.buildStandaloneDemoHtml())
+                                ShareHelper.copyPlainText(context, "NEGM_NES Demo HTML", readyPack.buildStandaloneDemoHtml(previewArticles))
                                 onFeedback(if (isEn) "Full Demo HTML copied!" else "تم نسخ كود HTML التجريبي الكامل!")
                             },
                             modifier = Modifier.weight(1f)
@@ -1235,9 +1246,10 @@ fun NegmApiPortalScreen(
     if (previewCfg != null) {
         NegmApiDemoWebViewDialog(
             config = previewCfg,
+            previewArticles = previewArticles,
             isEn = isEn,
             onCopyHtml = {
-                ShareHelper.copyPlainText(context, "NEGM_NES Demo HTML", previewCfg.buildStandaloneDemoHtml())
+                ShareHelper.copyPlainText(context, "NEGM_NES Demo HTML", previewCfg.buildStandaloneDemoHtml(previewArticles))
                 onFeedback(if (isEn) "Demo HTML copied!" else "تم نسخ كود HTML التجريبي!")
             },
             onSendToAi = { shareAiPrompt(previewCfg) },
@@ -1251,13 +1263,14 @@ fun NegmApiPortalScreen(
 @Composable
 private fun NegmApiDemoWebViewDialog(
     config: NegmApiKeyConfig,
+    previewArticles: List<NewsArticle>,
     isEn: Boolean,
     onCopyHtml: () -> Unit,
     onSendToAi: () -> Unit,
     onExportFile: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val demoHtml = remember(config) { config.buildStandaloneDemoHtml() }
+    val demoHtml = remember(config, previewArticles) { config.buildStandaloneDemoHtml(previewArticles) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)

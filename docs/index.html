@@ -182,6 +182,12 @@
         </a>
       </div>
 
+      <div class="header-live-search" role="search" aria-label="بحث فوري في العناوين">
+        <svg class="header-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="headerLiveSearchInput" type="search" placeholder="ابحث فوراً في الأخبار والكلمات..." aria-label="بحث فوري في الأخبار" autocomplete="off" />
+        <button id="headerLiveSearchClear" type="button" class="header-search-clear hidden" aria-label="مسح البحث">✕</button>
+      </div>
+
       <div class="header-actions">
         <button id="authActionBtn" class="auth-btn" type="button">
           <span id="authAvatar" class="auth-avatar hidden"></span>
@@ -328,6 +334,7 @@
             </select>
           </div>
         </div>
+        <div id="weather5DayForecast" class="weather-5day-grid" aria-label="توقعات الطقس لمدة 5 أيام"></div>
       </div>
 
       <div class="drawer-section">
@@ -713,6 +720,13 @@
             <small>تفاعلات الأقسام</small>
             <strong id="cloudStatInteractions">0</strong>
           </div>
+        </div>
+        <div id="ownerReadingTrendsWrap" class="owner-chart-box" style="margin-top:12px;">
+          <div class="owner-chart-head">
+            <strong>مؤشر اتجاهات القراءة والتفاعل (آخر 7 أيام)</strong>
+            <span id="ownerChartEngineBadge" class="role-badge-pill">Recharts Live</span>
+          </div>
+          <div id="ownerReadingTrendsChart" class="owner-chart-canvas" aria-label="مخطط اتجاهات قراءة المقالات"></div>
         </div>
         <div id="ownerCategoryAnalyticsList" class="mini-list" style="margin-top:10px;"></div>
         <div class="form-actions-row" style="margin-top:10px;">
@@ -1664,11 +1678,11 @@
           <div class="why-matters-head" style="margin-bottom:8px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;align-items:center;gap:8px;">
               <span class="crimson-bar"></span>
-              <strong>🔑 استوديو مفاتيح NEGM_NES API المجاني (متعدد المفاتيح)</strong>
+              <strong>استوديو مفاتيح NEGM_NES API v3.0 (NS_ • 50 خبر/دقيقة)</strong>
             </div>
             <button id="negmKeyNewBtn" type="button" class="btn-outline-sm" style="padding:4px 10px;font-size:0.76rem;">+ مفتاح جديد</button>
           </div>
-          <p class="muted-note" style="margin-top:0;">أنشئ أكثر من مفتاح بمسميات وإعدادات مختلفة (بطاقات، قائمة، أو شريط عاجل). إدخال رابط موقعك <strong>اختياري تماماً</strong>. بعد إنشاء المفتاح ستظهر لك صفحة HTML تجريبية جاهزة مع برومبت للذكاء الاصطناعي.</p>
+          <p class="muted-note" style="margin-top:0;">أنشئ عدة مفاتيح فريدة تبدأ بـ <strong>NS_</strong> وبمعرّف <strong>NEGM_NES</strong> مع قدرة حقيقية تصل إلى <strong>50 خبراً في الدقيقة</strong> بدون تكرار. رابط الموقع اختياري تماماً.</p>
 
           <div id="profileNegmKeysList" class="negm-keys-list"></div>
 
@@ -1701,16 +1715,15 @@
                 <option value="light">وضع نهاري (Light)</option>
               </select>
               <select id="negmKeyLimitSelect">
-                <option value="4">4 أخبار</option>
-                <option value="6" selected>6 أخبار</option>
-                <option value="8">8 أخبار</option>
-                <option value="12">12 خبر</option>
-                <option value="16">16 خبر</option>
+                <option value="10">10 أخبار</option>
+                <option value="20" selected>20 خبر</option>
+                <option value="30">30 خبر</option>
+                <option value="50">50 خبر (الحد الأقصى/دقيقة)</option>
               </select>
               <select id="negmKeyRefreshSelect">
                 <option value="0">تحديث يدوي</option>
-                <option value="60">كل دقيقة</option>
-                <option value="120" selected>كل دقيقتين</option>
+                <option value="60" selected>كل دقيقة</option>
+                <option value="120">كل دقيقتين</option>
                 <option value="300">كل 5 دقائق</option>
               </select>
             </div>
@@ -1888,7 +1901,7 @@
       <button id="closeNegmDemoModalBtn" type="button" class="close-btn" aria-label="إغلاق">✕</button>
       <div class="negm-onboarding-badge">✅ جاهز للتشغيل والإرسال للذكاء الاصطناعي</div>
       <h2 id="negmDemoModalTitle" style="margin:0 0 6px;">صفحة HTML التجريبية بمفتاحك ومواصفات الاستخدام</h2>
-      <p class="muted-note" style="margin:0 0 10px;">معاينة حيّة داخل الموقع لملف HTML التجريبي المتضمن مفتاحك <strong id="negmDemoKeyBadge" style="direction:ltr;display:inline-block;color:#00e5ff;font-family:ui-monospace,monospace;">NEGM_NES_—</strong> ومواصفات الاستخدام الكاملة.</p>
+      <p class="muted-note" style="margin:0 0 10px;">معاينة حيّة داخل الموقع لملف HTML التجريبي المتضمن مفتاحك <strong id="negmDemoKeyBadge" style="direction:ltr;display:inline-block;color:#00e5ff;font-family:ui-monospace,monospace;">NS_NEGM_NES_—</strong> ومواصفات الاستخدام والسرعة (50 خبر/دقيقة).</p>
       <iframe id="negmDemoPreviewIframe" class="negm-demo-iframe" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="معاينة صفحة HTML التجريبية"></iframe>
       <div class="form-actions-row" style="flex-wrap:wrap;gap:8px;margin:12px 0;">
         <button id="negmDemoCopyAiBtn" type="button" class="btn-coral">✨ نسخ برومبت للذكاء الاصطناعي (اعمل موقع شبهه)</button>

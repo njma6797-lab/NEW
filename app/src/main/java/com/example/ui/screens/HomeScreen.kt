@@ -36,8 +36,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,19 +49,26 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -183,7 +193,15 @@ fun HomeScreen(
 
     var selectedCategoryId by remember { mutableStateOf("all") }
     var selectedTag by remember { mutableStateOf<String?>(null) }
+    var liveSearchQuery by remember { mutableStateOf("") }
     var weatherMenuExpanded by remember { mutableStateOf(false) }
+
+    val openTelegramShare: (NewsArticle) -> Unit = { art ->
+        val shareUrl = "https://negmnews.web.app/?news=${Uri.encode(art.id)}"
+        val shareText = "${art.title} — NEGM NEWS | نجم نيوز"
+        val tgUri = Uri.parse("https://t.me/share/url?url=${Uri.encode(shareUrl)}&text=${Uri.encode(shareText)}")
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, tgUri)) }
+    }
 
     val trendingTags = remember(publishedNews) {
         extractTrendingTopicTags(publishedNews, maxTags = 10)
@@ -207,6 +225,7 @@ fun HomeScreen(
         publishedNews,
         selectedCategoryId,
         selectedTag,
+        liveSearchQuery,
         favoriteCategoryIds,
         hiddenCategoryIds,
         followedTopics,
@@ -230,7 +249,7 @@ fun HomeScreen(
             else -> publishedNews.filter { it.categoryId == selectedCategoryId }
         }
         val activeTag = selectedTag?.trim()?.lowercase().orEmpty()
-        if (activeTag.isEmpty()) {
+        val byTag = if (activeTag.isEmpty()) {
             byCat
         } else {
             byCat.filter { art ->
@@ -238,6 +257,17 @@ fun HomeScreen(
                     art.summary.lowercase().contains(activeTag) ||
                     art.categoryName.lowercase().contains(activeTag) ||
                     art.tags.any { it.lowercase().contains(activeTag) }
+            }
+        }
+        val q = liveSearchQuery.trim().lowercase()
+        if (q.isEmpty()) {
+            byTag
+        } else {
+            byTag.filter { art ->
+                art.title.lowercase().contains(q) ||
+                    art.summary.lowercase().contains(q) ||
+                    art.categoryName.lowercase().contains(q) ||
+                    art.tags.any { it.lowercase().contains(q) }
             }
         }
     }
@@ -430,6 +460,48 @@ fun HomeScreen(
                             }
                         )
                     }
+                }
+
+                // 4a. Real-time inline search bar with instant keyword highlighting
+                item(key = "home_realtime_search") {
+                    OutlinedTextField(
+                        value = liveSearchQuery,
+                        onValueChange = { liveSearchQuery = it },
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = if (isEn) "Search headlines" else "بحث فوري",
+                                tint = NegmCrimson
+                            )
+                        },
+                        trailingIcon = {
+                            if (liveSearchQuery.isNotBlank()) {
+                                IconButton(
+                                    onClick = { liveSearchQuery = "" },
+                                    modifier = Modifier.testTag("home_realtime_search_clear")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = if (isEn) "Clear search" else "مسح البحث"
+                                    )
+                                }
+                            }
+                        },
+                        placeholder = {
+                            Text(
+                                text = if (isEn) "Instant search in headlines & keywords..." else "ابحث فوراً في العناوين والكلمات المفتاحية...",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .testTag("home_realtime_search_bar")
+                    )
                 }
 
                 // 4b. Dynamic quick filter bar: All / Politics / Economy / Sports
@@ -639,6 +711,9 @@ fun HomeScreen(
                                     article = heroArticle,
                                     lang = lang,
                                     showReadingTime = showReadingTime,
+                                    highlightQuery = liveSearchQuery,
+                                    onWhatsAppShare = { onWhatsAppShare(heroArticle) },
+                                    onTelegramShare = { openTelegramShare(heroArticle) },
                                     onClick = { onOpenArticle(heroArticle) },
                                     modifier = Modifier.testTag("home_hero_card")
                                 )
@@ -648,6 +723,9 @@ fun HomeScreen(
                                     lang = lang,
                                     showSummary = showSummaries || homeLayoutMode == "MAGAZINE",
                                     showReadingTime = showReadingTime,
+                                    highlightQuery = liveSearchQuery,
+                                    onWhatsAppShare = { onWhatsAppShare(heroArticle) },
+                                    onTelegramShare = { openTelegramShare(heroArticle) },
                                     onClick = { onOpenArticle(heroArticle) }
                                 )
                             }
@@ -758,6 +836,9 @@ fun HomeScreen(
                                 article = article,
                                 lang = lang,
                                 showReadingTime = showReadingTime,
+                                highlightQuery = liveSearchQuery,
+                                onWhatsAppShare = { onWhatsAppShare(article) },
+                                onTelegramShare = { openTelegramShare(article) },
                                 onClick = { onOpenArticle(article) }
                             )
                             if (index < topNewsList.lastIndex) {
@@ -793,6 +874,9 @@ fun HomeScreen(
                                 article = article,
                                 lang = lang,
                                 showReadingTime = showReadingTime,
+                                highlightQuery = liveSearchQuery,
+                                onWhatsAppShare = { onWhatsAppShare(article) },
+                                onTelegramShare = { openTelegramShare(article) },
                                 onClick = { onOpenArticle(article) }
                             )
                             if (index < latestSection.lastIndex) {
@@ -1203,12 +1287,110 @@ private fun BroadsheetSectionHeader(
     }
 }
 
+private fun highlightKeywordText(text: String, query: String): AnnotatedString {
+    val cleanQuery = query.trim()
+    if (cleanQuery.isEmpty() || text.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        val lowerText = text.lowercase()
+        val lowerQuery = cleanQuery.lowercase()
+        var startIdx = 0
+        while (startIdx < lowerText.length) {
+            val matchIdx = lowerText.indexOf(lowerQuery, startIdx)
+            if (matchIdx < 0) break
+            addStyle(
+                style = SpanStyle(
+                    background = Color(0xFFFACC15).copy(alpha = 0.55f),
+                    color = Color(0xFF0A0F1C),
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                start = matchIdx,
+                end = matchIdx + lowerQuery.length
+            )
+            startIdx = matchIdx + lowerQuery.length
+        }
+    }
+}
+
+@Composable
+private fun DirectCardShareRow(
+    articleId: String,
+    isEn: Boolean,
+    onWhatsAppShare: () -> Unit,
+    onTelegramShare: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            color = Color(0xFF25D366).copy(alpha = 0.14f),
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(0.8.dp, Color(0xFF16A34A).copy(alpha = 0.55f)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clickable(onClick = onWhatsAppShare)
+                .testTag("card_share_wa_$articleId")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Chat,
+                    contentDescription = if (isEn) "Share on WhatsApp" else "مشاركة عبر واتساب",
+                    tint = Color(0xFF15803D),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = if (isEn) "WhatsApp" else "واتساب",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF15803D)
+                )
+            }
+        }
+        Surface(
+            color = Color(0xFF0088CC).copy(alpha = 0.14f),
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(0.8.dp, Color(0xFF0284C7).copy(alpha = 0.55f)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clickable(onClick = onTelegramShare)
+                .testTag("card_share_tg_$articleId")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = if (isEn) "Share on Telegram" else "مشاركة عبر تليجرام",
+                    tint = Color(0xFF0369A1),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = if (isEn) "Telegram" else "تليجرام",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0369A1)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun BroadsheetHeroArticle(
     article: NewsArticle,
     lang: AppLanguage,
     showSummary: Boolean,
     showReadingTime: Boolean,
+    highlightQuery: String = "",
+    onWhatsAppShare: () -> Unit = {},
+    onTelegramShare: () -> Unit = {},
     cardTestTag: String = "home_hero_card",
     onClick: () -> Unit
 ) {
@@ -1248,7 +1430,7 @@ private fun BroadsheetHeroArticle(
                 )
             }
             Text(
-                text = article.title,
+                text = highlightKeywordText(article.title, highlightQuery),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -1257,7 +1439,7 @@ private fun BroadsheetHeroArticle(
             )
             if (showSummary && article.summary.isNotBlank()) {
                 Text(
-                    text = article.summary,
+                    text = highlightKeywordText(article.summary, highlightQuery),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -1293,6 +1475,12 @@ private fun BroadsheetHeroArticle(
                     )
                 }
             }
+            DirectCardShareRow(
+                articleId = article.id,
+                isEn = isEn,
+                onWhatsAppShare = onWhatsAppShare,
+                onTelegramShare = onTelegramShare
+            )
         }
     }
 }
@@ -1318,6 +1506,9 @@ private fun BroadsheetHeadlineRow(
     article: NewsArticle,
     lang: AppLanguage,
     showReadingTime: Boolean,
+    highlightQuery: String = "",
+    onWhatsAppShare: () -> Unit = {},
+    onTelegramShare: () -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1349,54 +1540,65 @@ private fun BroadsheetHeadlineRow(
                 .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
                 .testTag("home_article_row_${article.id}")
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    if (article.categoryName.isNotBlank()) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (article.categoryName.isNotBlank()) {
+                            Text(
+                                text = if (article.breaking) "${if (isEn) "Breaking" else "عاجل"} • ${article.categoryName}" else article.categoryName,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = NegmCrimson,
+                                maxLines = 1
+                            )
+                        }
                         Text(
-                            text = if (article.breaking) "${if (isEn) "Breaking" else "عاجل"} • ${article.categoryName}" else article.categoryName,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = highlightKeywordText(article.title, highlightQuery),
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = NegmCrimson,
-                            maxLines = 1
+                            lineHeight = 22.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = buildString {
+                                append(DateFormatters.formatRelative(article.effectivePublishedMs(), lang))
+                                if (showReadingTime) {
+                                    append(if (isEn) " • ${article.estimatedReadingMinutes()} min" else " • ${article.estimatedReadingMinutes()} د")
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = article.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 22.sp,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = buildString {
-                            append(DateFormatters.formatRelative(article.effectivePublishedMs(), lang))
-                            if (showReadingTime) {
-                                append(if (isEn) " • ${article.estimatedReadingMinutes()} min" else " • ${article.estimatedReadingMinutes()} د")
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    NegmNewsImage(
+                        imageUrl = article.imageUrl,
+                        contentDescription = article.title,
+                        showWatermarkChip = false,
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(72.dp)
+                            .clip(RoundedCornerShape(6.dp))
                     )
                 }
-                NegmNewsImage(
-                    imageUrl = article.imageUrl,
-                    contentDescription = article.title,
-                    showWatermarkChip = false,
-                    modifier = Modifier
-                        .width(104.dp)
-                        .height(72.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                DirectCardShareRow(
+                    articleId = article.id,
+                    isEn = isEn,
+                    onWhatsAppShare = onWhatsAppShare,
+                    onTelegramShare = onTelegramShare
                 )
             }
         }

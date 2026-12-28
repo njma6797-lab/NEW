@@ -3259,29 +3259,35 @@ class ExampleRobolectricTest {
     fun `negm api config builds demo html with specs and ai builder prompt`() {
         val cfg = com.example.data.model.NegmApiKeyConfig(
             id = "k_demo",
-            apiKey = "NEGM_NES_TESTKEY987654321",
+            apiKey = "NS_NEGM_NES_TESTKEY987654321",
             label = "موقع أخبار الاقتصاد",
             allowedDomain = "",
             defaultCategory = "economy",
-            defaultLimit = 8,
+            defaultLimit = 50,
             defaultTheme = "dark",
             layoutMode = "list",
             accentColor = "emerald",
-            refreshSec = 120
+            refreshSec = 60
         )
         val html = cfg.buildStandaloneDemoHtml()
-        assertTrue(html.contains("NEGM_NES_TESTKEY987654321"))
-        assertTrue(html.contains("مواصفات استخدام هذا الـ API"))
-        assertTrue(html.contains("data-layout=\"ticker\""))
-        assertTrue(html.contains("data-layout=\"list\""))
-        assertTrue(html.contains("data-accent=\"emerald\""))
+        assertTrue(html.contains("NS_NEGM_NES_TESTKEY987654321"))
+        assertTrue(html.contains("NEGM_NES API v3.0"))
+        assertTrue(html.contains("ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966e855728c"))
+        assertTrue(html.contains("50"))
+        assertTrue(html.contains("طريقة الاستخدام والتوقيع وقوة الـ API"))
+        assertTrue(html.contains("fetchArticlesWithMeta"))
         assertTrue(html.contains("embed.js"))
+        assertFalse(html.contains("databases/(default)"))
 
         val aiPrompt = cfg.buildAiBuilderPrompt()
-        assertTrue(aiPrompt.contains("NEGM_NES_TESTKEY987654321"))
+        assertTrue(aiPrompt.contains("NS_NEGM_NES_TESTKEY987654321"))
+        assertTrue(aiPrompt.contains("NEGM_NES"))
+        assertTrue(aiPrompt.contains("ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966e855728c"))
         assertTrue(aiPrompt.contains("fetchArticlesWithMeta"))
-        assertTrue(aiPrompt.contains("```html"))
+        assertTrue(aiPrompt.contains("50"))
         assertTrue(aiPrompt.contains("NEGM NEWS"))
+        assertFalse(aiPrompt.contains("data-accent="))
+        assertFalse(aiPrompt.contains("tailwind"))
     }
 
     @Test
