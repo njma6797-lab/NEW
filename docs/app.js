@@ -1378,12 +1378,15 @@ function renderFeed() {
     )
     .join("");
 
-  grid.innerHTML = gridItems.map((art) => renderArticleCardHtml(art)).join("");
+  grid.innerHTML = gridItems.map((art, idx) => renderArticleCardHtml(art, idx)).join("");
+  document.querySelectorAll("[data-dyn-cat]").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-dyn-cat") === (state.activeCategory || "all"));
+  });
   updateEditorialDateline(items.length);
   renderEditorialDesks(items);
 }
 
-function renderArticleCardHtml(art) {
+function renderArticleCardHtml(art, cardIdx = 0) {
   const isSaved = state.bookmarksMap.has(safeDocId(art.id));
   const hasPhoto = Boolean(art.imageUrl && art.imageUrl.trim());
   const articleHref = buildArticleUrl(art.id);
@@ -1401,7 +1404,7 @@ function renderArticleCardHtml(art) {
        </div>`;
 
   return `
-    <article class="news-card${isUrgentGridItem ? " is-breaking" : ""}" style="--desk-accent:${getDeskAccentColor(art.categoryId)}">
+    <article class="news-card${isUrgentGridItem ? " is-breaking" : ""}" style="--desk-accent:${getDeskAccentColor(art.categoryId)};--card-idx:${Math.min(10, Number(cardIdx) || 0)}">
       <a class="card-media" href="${escapeHtml(articleHref)}" data-open-id="${escapeHtml(art.id)}">
         ${mediaHtml}
         <img class="img-watermark-badge" src="./assets/logo.png" alt="NEGM NEWS" />
@@ -2398,7 +2401,11 @@ async function toggleBookmark(artId) {
 
 function renderBookmarks() {
   const list = Array.from(state.bookmarksMap.values());
-  $("bookmarksCountBadge").textContent = String(list.length);
+  const badge = $("bookmarksCountBadge");
+  if (badge) {
+    badge.textContent = list.length > 99 ? "99+" : String(list.length);
+    badge.classList.toggle("has-items", list.length > 0);
+  }
   const grid = $("bookmarksGrid");
   const empty = $("bookmarksEmpty");
   if (!list.length) {
@@ -5407,6 +5414,52 @@ function initEvents() {
       renderFeed();
     });
   });
+
+  document.querySelectorAll("[data-dyn-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const catId = btn.getAttribute("data-dyn-cat") || "all";
+      state.activeCategory = catId;
+      document.querySelectorAll("[data-dyn-cat]").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll("#categoryStrip .cat-chip").forEach((c) => {
+        c.classList.toggle("active", c.getAttribute("data-cat") === catId);
+      });
+      syncBrowserUrl();
+      renderFeed();
+    });
+  });
+
+  const openNegmApiGeneratorFromUi = () => {
+    toggleNavDrawer(false);
+    if (!state.user) {
+      $("authModal")?.classList.remove("hidden");
+      showToast("سجّل دخولك أولاً لتوليد مفتاح NEGM_NES API المجاني الخاص بك.");
+    } else {
+      renderProfileModalUI();
+      $("profileModal")?.classList.remove("hidden");
+      setTimeout(() => {
+        $("profileNegmApiCard")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 120);
+    }
+  };
+
+  $("drawerNegmApiBtn")?.addEventListener("click", openNegmApiGeneratorFromUi);
+
+  const onboardingModal = $("negmApiOnboardingModal");
+  const dismissOnboarding = () => {
+    onboardingModal?.classList.add("hidden");
+    try { localStorage.setItem("negm_api_onboarding_seen_v1", "1"); } catch (_) {}
+  };
+  $("closeNegmOnboardingBtn")?.addEventListener("click", dismissOnboarding);
+  $("negmOnboardingDismissBtn")?.addEventListener("click", dismissOnboarding);
+  $("negmOnboardingOpenBtn")?.addEventListener("click", () => {
+    dismissOnboarding();
+    openNegmApiGeneratorFromUi();
+  });
+  try {
+    if (onboardingModal && localStorage.getItem("negm_api_onboarding_seen_v1") !== "1") {
+      setTimeout(() => onboardingModal.classList.remove("hidden"), 650);
+    }
+  } catch (_) {}
 
   document.body.addEventListener("click", (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;

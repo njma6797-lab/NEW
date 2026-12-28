@@ -1,7 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +37,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -393,6 +405,45 @@ fun HomeScreen(
                                 }
                             }
                         )
+                    }
+                }
+
+                // 4b. Dynamic quick filter bar: All / Politics / Economy / Sports
+                item(key = "home_dynamic_quick_filters") {
+                    val quickFilters = remember(isEn) {
+                        listOf(
+                            "all" to (if (isEn) "All News" else "كل الأخبار"),
+                            "politics" to (if (isEn) "Politics" else "سياسة"),
+                            "economy" to (if (isEn) "Economy" else "اقتصاد"),
+                            "sports" to (if (isEn) "Sports" else "رياضة")
+                        )
+                    }
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .testTag("home_dynamic_filter_bar"),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(quickFilters, key = { "qf_${it.first}" }) { (id, label) ->
+                            val isSelected = selectedCategoryId == id
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedCategoryId = id },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NegmCrimson,
+                                    selectedLabelColor = NegmWhite
+                                ),
+                                modifier = Modifier.testTag("home_quick_filter_$id")
+                            )
+                        }
                     }
                 }
 
@@ -1081,6 +1132,22 @@ private fun BroadsheetHeroArticle(
 }
 
 @Composable
+private fun FeedArticleFadeInItem(
+    index: Int,
+    content: @Composable () -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(durationMillis = 360, delayMillis = (index.coerceAtMost(6) * 40))) +
+            slideInVertically(animationSpec = tween(durationMillis = 360, delayMillis = (index.coerceAtMost(6) * 40))) { it / 10 }
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun BroadsheetHeadlineRow(
     article: NewsArticle,
     lang: AppLanguage,
@@ -1089,57 +1156,84 @@ private fun BroadsheetHeadlineRow(
     modifier: Modifier = Modifier
 ) {
     val isEn = lang == AppLanguage.EN
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag("home_article_row_${article.id}"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isHovered) 1.018f else 1f,
+        animationSpec = tween(durationMillis = 180),
+        label = "headlineHoverScale"
+    )
+    val elevation by animateDpAsState(
+        targetValue = if (isHovered) 6.dp else 0.dp,
+        animationSpec = tween(durationMillis = 180),
+        label = "headlineHoverElevation"
+    )
+    FeedArticleFadeInItem(index = 0) {
+        Surface(
+            color = if (isHovered) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f) else MaterialTheme.colorScheme.background,
+            shadowElevation = elevation,
+            shape = RoundedCornerShape(if (isHovered) 10.dp else 0.dp),
+            modifier = modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .hoverable(interactionSource = interactionSource)
+                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                .testTag("home_article_row_${article.id}")
         ) {
-            if (article.categoryName.isNotBlank()) {
-                Text(
-                    text = if (article.breaking) "${if (isEn) "Breaking" else "عاجل"} • ${article.categoryName}" else article.categoryName,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = NegmCrimson,
-                    maxLines = 1
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (article.categoryName.isNotBlank()) {
+                        Text(
+                            text = if (article.breaking) "${if (isEn) "Breaking" else "عاجل"} • ${article.categoryName}" else article.categoryName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = NegmCrimson,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = article.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 22.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = buildString {
+                            append(DateFormatters.formatRelative(article.effectivePublishedMs(), lang))
+                            if (showReadingTime) {
+                                append(if (isEn) " • ${article.estimatedReadingMinutes()} min" else " • ${article.estimatedReadingMinutes()} د")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                NegmNewsImage(
+                    imageUrl = article.imageUrl,
+                    contentDescription = article.title,
+                    showWatermarkChip = false,
+                    modifier = Modifier
+                        .width(104.dp)
+                        .height(72.dp)
+                        .clip(RoundedCornerShape(6.dp))
                 )
             }
-            Text(
-                text = article.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 22.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = buildString {
-                    append(DateFormatters.formatRelative(article.effectivePublishedMs(), lang))
-                    if (showReadingTime) {
-                        append(if (isEn) " • ${article.estimatedReadingMinutes()} min" else " • ${article.estimatedReadingMinutes()} د")
-                    }
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
-        NegmNewsImage(
-            imageUrl = article.imageUrl,
-            contentDescription = article.title,
-            showWatermarkChip = false,
-            modifier = Modifier
-                .width(104.dp)
-                .height(72.dp)
-                .clip(RoundedCornerShape(6.dp))
-        )
     }
 }
 

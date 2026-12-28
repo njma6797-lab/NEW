@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mail
@@ -1297,7 +1298,8 @@ private data class BottomNavTab(
 @Composable
 fun NegmBottomBar(
     currentRoute: String?,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    bookmarksCount: Int = 0
 ) {
     val strings = LocalNegmStrings.current
     // International News Agency Bottom Bar: الرئيسية • العالم • مباشر • المحفوظات • المزيد
@@ -1331,6 +1333,7 @@ fun NegmBottomBar(
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     val tint = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant
+                    val showBadge = tab.route == NegmRoutes.BOOKMARKS && bookmarksCount > 0
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -1338,15 +1341,46 @@ fun NegmBottomBar(
                             .weight(1f)
                             .fillMaxHeight()
                             .clickable { onNavigate(tab.route) }
-                            .semantics { contentDescription = tab.label }
+                            .semantics {
+                                contentDescription = if (showBadge) {
+                                    "${tab.label} ($bookmarksCount)"
+                                } else tab.label
+                            }
                             .testTag(tab.testTag)
                     ) {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.label,
-                            tint = tint,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    .size(22.dp)
+                            )
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showBadge,
+                                enter = scaleIn(spring(dampingRatio = 0.55f)) + fadeIn(),
+                                exit = scaleOut() + fadeOut()
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .offset(x = 2.dp, y = (-4).dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(NegmCrimson)
+                                        .padding(horizontal = 5.dp, vertical = 0.5.dp)
+                                        .testTag("nav_bookmarks_badge")
+                                ) {
+                                    Text(
+                                        text = if (bookmarksCount > 99) "99+" else bookmarksCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 11.sp),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = NegmWhite,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = tab.label,
@@ -2879,6 +2913,62 @@ fun NegmEditorialDrawerSheet(
                         Text(
                             text = if (strings.isEnglish) "Instant news summary & deep analysis" else "تلخيص فوري وتحليل عميق للأخبار",
                             style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Prominent NEGM_NES API Key Generator button + quick instructions in side drawer
+            Surface(
+                color = NegmNeonCyan.copy(alpha = 0.11f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, NegmNeonCyan.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNavigateRoute(NegmRoutes.NEGM_API) }
+                    .testTag("drawer_negm_api_generator_btn")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.Key, contentDescription = null, tint = NegmNeonCyan)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Generate NEGM_NES API" else "توليد مفتاح NEGM_NES",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NegmNeonCyan
+                            )
+                            Surface(
+                                color = NegmLiveEmerald.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "FREE" else "مجاني",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmLiveEmerald,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (strings.isEnglish)
+                                "1) Sign in  2) Tap Generate  3) Copy embed code into your site. Auto-watermarked with NEGM NEWS."
+                            else
+                                "١) سجّل دخولك  ٢) اضغط توليد المفتاح  ٣) انسخ كود التضمين في موقعك لتعرض الأخبار والصور مختومة تلقائياً.",
+                            style = MaterialTheme.typography.labelSmall,
+                            lineHeight = 16.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

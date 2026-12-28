@@ -111,6 +111,7 @@ data class UserPreferences(
     val autoCloudBroadcastLastRunMs: Long = 0L,
     val lastSeenCloudNotificationId: String = "",
     val userNegmApiKey: String = "",
+    val negmApiOnboardingSeen: Boolean = false,
     val themeMode: String = "LIGHT",
     val hiddenCategories: Set<String> = emptySet(),
     val categoryOrderCsv: String = "",
@@ -254,6 +255,7 @@ class PreferencesStore(private val context: Context) {
         val AUTO_CLOUD_BROADCAST_LAST_RUN_MS = longPreferencesKey("auto_cloud_broadcast_last_run_ms")
         val LAST_SEEN_CLOUD_NOTIF_ID = stringPreferencesKey("last_seen_cloud_notif_id")
         val USER_NEGM_API_KEY = stringPreferencesKey("user_negm_api_key")
+        val NEGM_API_ONBOARDING_SEEN = booleanPreferencesKey("negm_api_onboarding_seen")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HIDDEN_CATEGORIES = stringSetPreferencesKey("hidden_categories")
         val CATEGORY_ORDER_CSV = stringPreferencesKey("category_order_csv")
@@ -355,6 +357,7 @@ class PreferencesStore(private val context: Context) {
             autoCloudBroadcastLastRunMs = prefs[Keys.AUTO_CLOUD_BROADCAST_LAST_RUN_MS] ?: 0L,
             lastSeenCloudNotificationId = prefs[Keys.LAST_SEEN_CLOUD_NOTIF_ID] ?: "",
             userNegmApiKey = prefs[Keys.USER_NEGM_API_KEY] ?: "",
+            negmApiOnboardingSeen = prefs[Keys.NEGM_API_ONBOARDING_SEEN] ?: false,
             themeMode = prefs[Keys.THEME_MODE]?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
                 ?: if (prefs[Keys.DARK_THEME] == true) "DARK" else "LIGHT",
             hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet(),
@@ -861,6 +864,10 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setUserNegmApiKey(apiKey: String) {
         context.negmDataStore.edit { it[Keys.USER_NEGM_API_KEY] = apiKey.trim() }
+    }
+
+    suspend fun setNegmApiOnboardingSeen(seen: Boolean) {
+        context.negmDataStore.edit { it[Keys.NEGM_API_ONBOARDING_SEEN] = seen }
     }
 
     suspend fun recordFbAutoPublishSuccess(

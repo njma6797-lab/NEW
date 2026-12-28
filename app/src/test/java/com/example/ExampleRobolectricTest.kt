@@ -3242,4 +3242,45 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("negm_api_key_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("negm_api_key_value").assertIsDisplayed()
     }
+
+    @Test
+    fun `bottom bar displays bookmarks counter badge and drawer exposes negm api generator`() {
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                com.example.ui.components.NegmBottomBar(
+                    currentRoute = NegmRoutes.HOME,
+                    onNavigate = {},
+                    bookmarksCount = 7
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("nav_bookmarks_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("7", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `editorial drawer renders negm api generator button with instructions`() {
+        var navigatedRoute = ""
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                com.example.ui.components.NegmEditorialDrawerSheet(
+                    currentRoute = NegmRoutes.HOME,
+                    session = null,
+                    categories = emptyList(),
+                    articleCountsByCategory = emptyMap(),
+                    todayCount = 0,
+                    onNavigateRoute = { navigatedRoute = it },
+                    onOpenAccount = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_negm_api_generator_btn")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(NegmRoutes.NEGM_API, navigatedRoute)
+    }
 }
+

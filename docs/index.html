@@ -264,6 +264,13 @@
             <small data-i18n="ai_desk_sub">موجز فوري وتحليل إخباري عميق</small>
           </span>
         </button>
+        <button id="drawerNegmApiBtn" class="drawer-api-hero-btn" type="button">
+          <span class="drawer-api-icon">🔑</span>
+          <span class="drawer-api-copy">
+            <strong>توليد مفتاح NEGM_NES <span class="drawer-free-badge">مجاني</span></strong>
+            <small>١) سجّل دخولك ٢) اصدر المفتاح ٣) انسخ الكود لموقعك بأخبار وصور مختومة تلقائياً</small>
+          </span>
+        </button>
         <div class="drawer-actions-grid">
           <button id="drawerSearchBtn" class="util-btn drawer-pill-btn" type="button" title="البحث في الأخبار">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -499,6 +506,14 @@
           <button class="filter-chip" data-source-filter="cloud" type="button">تحرير نجم</button>
           <button class="filter-chip" data-source-filter="wire" type="button">وكالات عالمية</button>
         </div>
+      </div>
+
+      <!-- Dynamic Quick Category Filtering Bar: Politics / Economy / Sports -->
+      <div id="dynamicCategoryFilterBar" class="dynamic-cat-filter-bar" role="tablist" aria-label="تصفية سريعة للأقسام">
+        <button class="dyn-cat-chip active" data-dyn-cat="all" type="button">كل الأخبار</button>
+        <button class="dyn-cat-chip" data-dyn-cat="politics" type="button">🏛️ سياسة</button>
+        <button class="dyn-cat-chip" data-dyn-cat="economy" type="button">📈 اقتصاد</button>
+        <button class="dyn-cat-chip" data-dyn-cat="sports" type="button">⚽ رياضة</button>
       </div>
 
       <!-- Articles Grid -->
@@ -1789,6 +1804,26 @@
           </div>
           <div id="aiResponseText" class="ai-response-body"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- First-Launch Welcome Spotlight Modal for NEGM_NES Free API Generator -->
+  <div id="negmApiOnboardingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="negmOnboardingTitle">
+    <div class="modal-sheet negm-onboarding-modal">
+      <button id="closeNegmOnboardingBtn" class="close-btn modal-close" type="button" aria-label="إغلاق">✕</button>
+      <div class="negm-onboarding-badge">✨ ميزة جديدة ومجانية 100%</div>
+      <h2 id="negmOnboardingTitle">مولّد مفتاح <span>NEGM_NES API</span></h2>
+      <p class="muted-note">اعرض أحدث أخبار وصور شبكة نجم نيوز مباشرة في موقعك أو مدونتك بنفس الجودة، مختومة تلقائياً بشعار <strong>NEGM NEWS</strong> وتوقيع <strong>Mohamed negm ✓</strong> مع رابط المصدر الرسمي.</p>
+      <ol class="negm-onboarding-steps">
+        <li>افتح القائمة الجانبية واضغط <strong>«توليد مفتاح NEGM_NES»</strong>.</li>
+        <li>سجّل دخولك ثم اضغط <strong>إصدار / حفظ المفتاح</strong> الخاص بك.</li>
+        <li>انسخ كود التضمين الجاهز والصقه في موقعك ليبدأ العرض فوراً.</li>
+      </ol>
+      <div class="negm-onboarding-actions">
+        <button id="negmOnboardingOpenBtn" type="button" class="btn-coral">افتح مولّد المفتاح الآن</button>
+        <a href="./api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">دليل الاستخدام والتجربة ↗</a>
+        <button id="negmOnboardingDismissBtn" type="button" class="btn-outline-sm">حسناً، فهمت</button>
       </div>
     </div>
   </div>

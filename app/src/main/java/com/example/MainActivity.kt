@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -635,7 +636,8 @@ fun NegmNewsAppRoot(
             bottomBar = {
                 NegmBottomBar(
                     currentRoute = currentRoute,
-                    onNavigate = navigateBottomTab
+                    onNavigate = navigateBottomTab,
+                    bookmarksCount = bookmarks.size
                 )
             }
         ) { innerPadding ->
@@ -1402,6 +1404,75 @@ fun NegmNewsAppRoot(
             }
         }
     }
+    }
+
+    // First-time onboarding spotlight introducing the free NEGM_NES API Generator
+    if (!preferences.negmApiOnboardingSeen && currentRoute != NegmRoutes.NEGM_API) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.setNegmApiOnboardingSeen(true) },
+            icon = {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Default.Key,
+                    contentDescription = null,
+                    tint = com.example.ui.theme.NegmNeonCyan,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = if (strings.isEnglish)
+                        "New! Free NEGM_NES API Key"
+                    else
+                        "جديد! مولّد NEGM_NES API المجاني",
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.testTag("negm_api_onboarding_title")
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (strings.isEnglish)
+                            "Share live NEGM NEWS articles and watermarked photos on your own website or blog for free."
+                        else
+                            "اعرض أحدث أخبار وصور شبكة نجم نيوز مباشرة في موقعك أو مدونتك مجاناً وبنفس الجودة الاحترافية.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = if (strings.isEnglish)
+                            "How to use:\n1. Open the side menu → Generate NEGM_NES API.\n2. Sign in and tap Generate Key.\n3. Copy the embed snippet into your site (auto-watermarked with NEGM NEWS • Mohamed negm ✓)."
+                        else
+                            "خطوات الاستخدام السريعة:\n١) افتح القائمة الجانبية واضغط «توليد مفتاح NEGM_NES».\n٢) سجّل دخولك واضغط إصدار المفتاح.\n٣) انسخ كود التضمين وضعه في موقعك لتظهر الأخبار والصور مختومة تلقائياً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setNegmApiOnboardingSeen(true)
+                        navigateSingleTop(NegmRoutes.NEGM_API)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                    modifier = Modifier.testTag("negm_api_onboarding_open_btn")
+                ) {
+                    Text(
+                        text = if (strings.isEnglish) "Open Generator" else "افتح المولّد الآن",
+                        color = NegmWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { viewModel.setNegmApiOnboardingSeen(true) },
+                    modifier = Modifier.testTag("negm_api_onboarding_dismiss_btn")
+                ) {
+                    Text(if (strings.isEnglish) "Got it" else "حسناً، فهمت")
+                }
+            },
+            modifier = Modifier.testTag("negm_api_onboarding_dialog")
+        )
     }
 
     // Floating notification bubble removed per broadsheet Home redesign; update alert uses dismissible modal below.

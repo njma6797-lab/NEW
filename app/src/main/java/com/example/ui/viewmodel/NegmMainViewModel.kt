@@ -1883,6 +1883,12 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
+    fun setNegmApiOnboardingSeen(seen: Boolean = true) {
+        viewModelScope.launch {
+            preferencesStore.setNegmApiOnboardingSeen(seen)
+        }
+    }
+
     fun setFbAutoPublishEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesStore.setFbAutoPublishEnabled(enabled)
