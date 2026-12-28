@@ -337,12 +337,16 @@ class NewsRepository(
 
     suspend fun refreshLiveWireNews(language: AppLanguage = AppLanguage.AR): Result<Int> {
         return try {
-            val articles = rssWireClient.fetchLiveVerifiedNews(maxPerSource = 18, language = language)
-            if (articles.isNotEmpty()) {
+            val rawArticles = rssWireClient.fetchLiveVerifiedNews(maxPerSource = 18, language = language)
+            val deduped = com.example.util.HeadlineDeduplicator.deduplicateArticles(
+                rawArticles,
+                com.example.util.HeadlineDeduplicator.Sensitivity.BALANCED
+            ).items
+            if (deduped.isNotEmpty()) {
                 dbRoom.articleDao().clearExternalWireByLanguage(language.code)
-                dbRoom.articleDao().upsertAll(articles.map { CachedArticleEntity.fromDomain(it) })
+                dbRoom.articleDao().upsertAll(deduped.map { CachedArticleEntity.fromDomain(it) })
             }
-            Result.success(articles.size)
+            Result.success(deduped.size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1447,6 +1451,83 @@ class NewsRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, "notifications")
+            Result.failure(e)
+        }
+    }
+
+    // --- REGISTERED-USER NEGM_NES SYNDICATION API KEY ---
+    suspend fun fetchUserNegmApiKey(uid: String): Pair<String, Pair<String, String>>? {
+        val db = firestore ?: return null
+        if (uid.isBlank()) return null
+        return try {
+            val snap = db.collection("api_keys").document(uid).get().await()
+            if (!snap.exists()) return null
+            val key = snap.getString("apiKey").orEmpty()
+            val siteName = snap.getString("siteName").orEmpty()
+            val allowedDomain = snap.getString("allowedDomain").orEmpty()
+            if (key.startsWith("NEGM_NES_")) key to (siteName to allowedDomain) else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun saveOrGenerateNegmApiKey(
+        uid: String,
+        email: String,
+        existingKey: String = "",
+        siteName: String = "",
+        allowedDomain: String = "",
+        regenerate: Boolean = false
+    ): Result<String> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        if (uid.isBlank()) return Result.failure(IllegalStateException("يجب تسجيل الدخول أولاً للحصول على مفتاح NEGM_NES."))
+        val safeKey = if (!regenerate && existingKey.matches(Regex("^NEGM_NES_[a-zA-Z0-9_\\-]{12,48}$"))) {
+            existingKey
+        } else {
+            val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+            val sr = java.security.SecureRandom()
+            val rand = buildString(18) {
+                repeat(18) { append(alphabet[sr.nextInt(alphabet.length)]) }
+            }
+            "NEGM_NES_$rand"
+        }
+        return try {
+            val ref = db.collection("api_keys").document(uid)
+            val snap = ref.get().await()
+            val cleanSite = siteName.trim().take(120)
+            val cleanDomain = allowedDomain.trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore("/")
+                .take(160)
+            if (snap.exists()) {
+                ref.update(
+                    mapOf(
+                        "apiKey" to safeKey,
+                        "siteName" to cleanSite,
+                        "allowedDomain" to cleanDomain,
+                        "active" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val docData = mutableMapOf<String, Any>(
+                    "ownerUid" to uid,
+                    "apiKey" to safeKey,
+                    "active" to true,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (cleanSite.isNotBlank()) docData["siteName"] = cleanSite
+                if (cleanDomain.isNotBlank()) docData["allowedDomain"] = cleanDomain
+                if (email.isNotBlank()) docData["ownerEmail"] = email.trim().take(150)
+                ref.set(docData).await()
+            }
+            Result.success(safeKey)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "api_keys/$uid")
             Result.failure(e)
         }
     }

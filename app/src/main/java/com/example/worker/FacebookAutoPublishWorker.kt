@@ -633,25 +633,11 @@ object FacebookGraphPublisher {
     }
 
     fun isTitleSimilarToAny(title: String, existingNormalizedTitles: Set<String>): Boolean {
-        val norm = normalizeTitleFingerprint(title)
-        if (norm.isBlank()) return false
-        if (norm in existingNormalizedTitles) return true
-        val prefix = norm.take(30)
-        if (prefix.length >= 22 && existingNormalizedTitles.any { it.startsWith(prefix) || norm.startsWith(it.take(30)) && it.length >= 22 }) {
-            return true
-        }
-        val tokens = tokenizeForSimilarity(norm)
-        if (tokens.size < 3) return false
-        for (existing in existingNormalizedTitles) {
-            val exTokens = tokenizeForSimilarity(existing)
-            if (exTokens.size < 3) continue
-            val intersection = tokens.intersect(exTokens).size
-            val union = tokens.union(exTokens).size
-            if (union > 0 && (intersection.toDouble() / union.toDouble()) >= 0.62) {
-                return true
-            }
-        }
-        return false
+        return com.example.util.HeadlineDeduplicator.isSimilarToAny(
+            candidateTitle = title,
+            existingNormalizedOrRaw = existingNormalizedTitles,
+            sensitivity = com.example.util.HeadlineDeduplicator.Sensitivity.BALANCED
+        )
     }
 
     data class LivePageAuditResult(

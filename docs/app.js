@@ -1160,6 +1160,91 @@ function editorialRankScore(art, nowMs = Date.now()) {
   return score;
 }
 
+function normalizeHeadlineSmart(raw) {
+  let s = String(raw || "").toLowerCase();
+  s = s.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "");
+  s = s.replace(/^(عاجل|خبر عاجل|فيديو|شاهد|بالفيديو|صور|بالصور|خاص|حصري|تغطية|تحديث|breaking|live|watch|video|exclusive)\s*[:|\-–—•]\s*/gi, "");
+  s = s.replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي");
+  s = s.replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  return s;
+}
+
+const DEDUP_STOP_WORDS = new Set([
+  "في", "من", "على", "الى", "عن", "مع", "بعد", "قبل", "هذا", "هذه", "ذلك", "التي", "الذي",
+  "الذين", "كما", "بين", "خلال", "حول", "ضد", "نحو", "تحت", "فوق", "اليوم", "الان", "امس",
+  "the", "and", "for", "with", "that", "this", "from", "into", "over", "after", "amid"
+]);
+
+function headlineTokensSmart(norm) {
+  const tokens = new Set();
+  for (const rawTok of String(norm || "").split(" ")) {
+    if (rawTok.length < 3) continue;
+    const tok = rawTok.length >= 5 && rawTok.startsWith("ال") ? rawTok.slice(2) : rawTok;
+    if (tok.length >= 3 && !DEDUP_STOP_WORDS.has(tok)) tokens.add(tok);
+  }
+  return tokens;
+}
+
+function areHeadlinesSimilarSmart(aTitle, bTitle, mode = "balanced") {
+  const na = normalizeHeadlineSmart(aTitle);
+  const nb = normalizeHeadlineSmart(bTitle);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const minPrefix = Math.min(na.length, nb.length, 28);
+  if (minPrefix >= 20 && na.slice(0, minPrefix) === nb.slice(0, minPrefix)) return true;
+
+  const ta = headlineTokensSmart(na);
+  const tb = headlineTokensSmart(nb);
+  if (ta.size < 2 || tb.size < 2) return false;
+  let inter = 0;
+  for (const tok of ta) if (tb.has(tok)) inter++;
+  const union = ta.size + tb.size - inter;
+  const jaccard = union > 0 ? inter / union : 0;
+  const contain = inter / Math.min(ta.size, tb.size);
+
+  const jaccardTh = mode === "strict" ? 0.5 : mode === "smart" ? 0.68 : 0.58;
+  const containTh = mode === "strict" ? 0.7 : mode === "smart" ? 0.85 : 0.76;
+  return (inter >= 3 && jaccard >= jaccardTh) || (inter >= 4 && contain >= containTh);
+}
+
+function articleStrengthScore(art) {
+  let s = 0;
+  const img = String(art?.imageUrl || "");
+  if (img && !img.includes("/assets/studio.jpg")) s += 30;
+  if (art?.breaking) s += 20;
+  if (art?.pinned) s += 15;
+  if (!art?.isWire && !String(art?.id || "").startsWith("wire_")) s += 18;
+  s += Math.min(25, Math.floor(String(art?.summary || art?.content || "").length / 40));
+  return s;
+}
+
+function dedupeArticlesSmart(list, mode = "balanced") {
+  const kept = [];
+  let suppressedCount = 0;
+  for (const item of list || []) {
+    if (!item || !item.title) continue;
+    const dupIdx = kept.findIndex((k) => areHeadlinesSimilarSmart(k.title, item.title, mode));
+    if (dupIdx === -1) {
+      kept.push(item);
+    } else {
+      suppressedCount++;
+      if (articleStrengthScore(item) > articleStrengthScore(kept[dupIdx])) {
+        kept[dupIdx] = item;
+      }
+    }
+  }
+  return { items: kept, suppressedCount };
+}
+
+function updateAutoDedupBadgeUI() {
+  const el = $("ownerAutoDedupBadge");
+  if (!el) return;
+  const n = Number(state.suppressedDuplicateCount || 0);
+  el.textContent = n > 0
+    ? `🛡️ التصفية التلقائية فعّالة (تم حجب ${n} خبر مكرر)`
+    : "🛡️ التصفية التلقائية فعّالة (لا توجد عناوين مكررة)";
+}
+
 function getAllDisplayArticles() {
   const cloud = state.cloudArticles.map((a) => ({ ...a, isWire: false }));
   const wire = state.wireArticles.map((a) => ({ ...a, isWire: true }));
@@ -1169,13 +1254,10 @@ function getAllDisplayArticles() {
   else if (state.sourceFilter === "wire") merged = wire;
   else merged = [...cloud, ...wire];
 
-  const seen = new Set();
-  merged = merged.filter((item) => {
-    const key = (item.title || "").trim().toLowerCase();
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const dedupRes = dedupeArticlesSmart(merged, state.autoDedupMode || "balanced");
+  merged = dedupRes.items;
+  state.suppressedDuplicateCount = dedupRes.suppressedCount;
+  updateAutoDedupBadgeUI();
 
   const nowMs = Date.now();
   merged.sort((a, b) => {
@@ -3154,6 +3236,37 @@ function startPublicListeners() {
     },
     () => {}
   );
+  // Real-time cloud notifications listener (2-minute breaking push alerts across Web + App)
+  let initialNotifReady = false;
+  const seenCloudNotifIds = new Set();
+  onSnapshot(
+    query(collection(db, "notifications"), where("active", "==", true), limit(25)),
+    (snap) => {
+      if (!initialNotifReady) {
+        initialNotifReady = true;
+        snap.docs.forEach((d) => seenCloudNotifIds.add(d.id));
+        return;
+      }
+      for (const change of snap.docChanges()) {
+        if (change.type !== "added") continue;
+        if (seenCloudNotifIds.has(change.doc.id)) continue;
+        seenCloudNotifIds.add(change.doc.id);
+        const n = change.doc.data() || {};
+        if (!n.title || !state.pushEnabled) continue;
+        const body = String(n.body || n.title || "").slice(0, 260);
+        showToast(`🔔 ${String(n.title).slice(0, 88)}`);
+        try {
+          dispatchBrowserNotification({
+            title: String(n.title),
+            body,
+            newsId: String(n.newsId || ""),
+            useLogoIcon: true
+          });
+        } catch (_) {}
+      }
+    },
+    () => {}
+  );
 }
 
 function setCloudSyncBadge(online, text) {
@@ -3269,6 +3382,10 @@ async function handleAuthChange(user) {
     loadGuestBookmarks();
     renderVideoBulletins();
     renderProfileModalUI();
+    state.userNegmApiKey = "";
+    state.userNegmApiSiteName = "";
+    state.userNegmApiDomain = "";
+    renderNegmApiCardUI();
     return;
   }
 
@@ -3405,6 +3522,7 @@ async function handleAuthChange(user) {
   syncExtendedSettingsUI();
   renderVideoBulletins();
   renderProfileModalUI();
+  loadUserNegmApiKeyWeb(user);
 }
 
 function renderProfileModalUI() {
@@ -3605,7 +3723,12 @@ function startAdminListeners() {
 }
 
 function renderOwnerArticlesList() {
-  $("ownerArticlesList").innerHTML = state.adminAllArticles
+  const deduped = dedupeArticlesSmart(state.adminAllArticles, state.autoDedupMode || "balanced");
+  if (deduped.suppressedCount > 0) {
+    state.suppressedDuplicateCount = Math.max(state.suppressedDuplicateCount || 0, deduped.suppressedCount);
+    updateAutoDedupBadgeUI();
+  }
+  $("ownerArticlesList").innerHTML = deduped.items
     .map(
       (a) => `
     <div class="owner-art-row">
@@ -7121,8 +7244,171 @@ async function sendOneClickBroadcastAlertWeb() {
   }
 }
 
+let cloudBroadcast2MinTimer = null;
+
+function readCloudBroadcastSentIds() {
+  try {
+    const raw = localStorage.getItem("negm_cloud_broadcast_sent_ids") || "";
+    return raw ? raw.split(",").filter(Boolean) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveCloudBroadcastSentIds(ids) {
+  try {
+    localStorage.setItem("negm_cloud_broadcast_sent_ids", ids.slice(-80).join(","));
+  } catch (_) {}
+}
+
+async function runCloudBroadcast2MinTick() {
+  if (!state.user || !(state.isOwnerStaff || state.isPrimaryOwner)) return;
+  const all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
+  if (!all.length) return;
+  const sent = readCloudBroadcastSentIds();
+  const nextArt = all.find((a) => a && a.id && !sent.includes(a.id)) || all[0];
+  if (!nextArt) return;
+  try {
+    await addDoc(collection(db, "notifications"), {
+      title: `🔴 عاجل | ${String(nextArt.title || "").slice(0, 120)}`,
+      body: String(nextArt.summary || nextArt.title || "").slice(0, 380),
+      newsId: String(nextArt.id || ""),
+      categoryId: String(nextArt.categoryId || "breaking"),
+      targetTopic: "breaking_news",
+      sentByUid: state.user.uid,
+      active: true,
+      createdAt: serverTimestamp()
+    });
+    sent.push(String(nextArt.id));
+    saveCloudBroadcastSentIds(sent);
+    showToast(`⚡ إشعار سحابي تلقائي (كل دقيقتين): ${String(nextArt.title || "").slice(0, 52)}`);
+  } catch (_) {}
+}
+
+function syncCloudBroadcast2MinTimer(enabled) {
+  if (cloudBroadcast2MinTimer) {
+    clearInterval(cloudBroadcast2MinTimer);
+    cloudBroadcast2MinTimer = null;
+  }
+  if (!enabled) return;
+  cloudBroadcast2MinTimer = setInterval(runCloudBroadcast2MinTick, 2 * 60 * 1000);
+}
+
+function generateSecureNegmApiKey() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  let suffix = "";
+  for (let i = 0; i < bytes.length; i++) suffix += chars[bytes[i] % chars.length];
+  return `NEGM_NES_${suffix}`;
+}
+
+function renderNegmApiCardUI() {
+  const keyVal = $("profileNegmApiKeyVal");
+  const siteIn = $("profileNegmApiSiteInput");
+  const domIn = $("profileNegmApiDomainInput");
+  const portalLink = $("profileNegmApiPortalLink");
+  const key = state.userNegmApiKey || "";
+  if (keyVal) keyVal.textContent = key || "NEGM_NES_— (اضغط إصدار المفتاح)";
+  if (siteIn && document.activeElement !== siteIn) siteIn.value = state.userNegmApiSiteName || "";
+  if (domIn && document.activeElement !== domIn) domIn.value = state.userNegmApiDomain || "";
+  if (portalLink) portalLink.href = key ? `./api.html?key=${encodeURIComponent(key)}` : "./api.html";
+}
+
+async function loadUserNegmApiKeyWeb(user) {
+  if (!user) return;
+  try {
+    const snap = await getDoc(doc(db, "api_keys", user.uid));
+    if (snap.exists()) {
+      const d = snap.data() || {};
+      state.userNegmApiKey = String(d.apiKey || "");
+      state.userNegmApiSiteName = String(d.siteName || "");
+      state.userNegmApiDomain = String(d.allowedDomain || "");
+    }
+  } catch (_) {}
+  renderNegmApiCardUI();
+}
+
+async function saveOrGenerateNegmApiKeyWeb(regenerate = false) {
+  if (!state.user) {
+    showToast("سجّل دخولك أولاً لإصدار مفتاح NEGM_NES المجاني.");
+    return;
+  }
+  const siteName = ($("profileNegmApiSiteInput")?.value || "").trim().slice(0, 120);
+  const allowedDomain = ($("profileNegmApiDomainInput")?.value || "").trim().slice(0, 160);
+  const ref = doc(db, "api_keys", state.user.uid);
+  try {
+    const snap = await getDoc(ref);
+    const shouldNew = regenerate || !snap.exists() || !/^NEGM_NES_[a-zA-Z0-9_-]{12,48}$/.test(state.userNegmApiKey || "");
+    const nextKey = shouldNew ? generateSecureNegmApiKey() : state.userNegmApiKey;
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ownerUid: state.user.uid,
+        apiKey: nextKey,
+        siteName,
+        allowedDomain,
+        ownerEmail: String(state.user.email || "").slice(0, 150),
+        active: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      await updateDoc(ref, {
+        apiKey: nextKey,
+        siteName,
+        allowedDomain,
+        active: true,
+        updatedAt: serverTimestamp()
+      });
+    }
+    state.userNegmApiKey = nextKey;
+    state.userNegmApiSiteName = siteName;
+    state.userNegmApiDomain = allowedDomain;
+    renderNegmApiCardUI();
+    showToast(shouldNew ? "✓ تم إصدار مفتاح NEGM_NES الخاص بك وحفظه بنجاح!" : "✓ تم تحديث بيانات مفتاح NEGM_NES بنجاح!");
+  } catch (err) {
+    showToast(`تعذر حفظ المفتاح: ${err?.message || "تحقق من الاتصال والصلاحيات"}`);
+  }
+}
+
+function initNegmApiPortalBindings() {
+  $("profileNegmApiIssueBtn")?.addEventListener("click", () => saveOrGenerateNegmApiKeyWeb(false));
+  $("profileNegmApiRegenBtn")?.addEventListener("click", () => saveOrGenerateNegmApiKeyWeb(true));
+  $("profileNegmApiCopyBtn")?.addEventListener("click", async () => {
+    if (!state.userNegmApiKey) { showToast("أصدر المفتاح أولاً."); return; }
+    try { await navigator.clipboard.writeText(state.userNegmApiKey); } catch (_) {}
+    showToast("✓ تم نسخ مفتاح NEGM_NES!");
+  });
+  $("profileNegmApiCopySnippetBtn")?.addEventListener("click", async () => {
+    const key = state.userNegmApiKey || "NEGM_NES_YOUR_KEY";
+    const snippet = `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="6" data-theme="dark" data-cat="all" async></script>`;
+    try { await navigator.clipboard.writeText(snippet); } catch (_) {}
+    showToast("✓ تم نسخ كود التضمين الجاهز لموقعك!");
+  });
+  renderNegmApiCardUI();
+}
+
 function initOwnerFbAutoPublisher() {
   $("ownerOneClickBroadcastBtn")?.addEventListener("click", sendOneClickBroadcastAlertWeb);
+  const bcCheck = $("ownerCloudBroadcast2MinCheck");
+  if (bcCheck) {
+    const enabled = localStorage.getItem("negm_cloud_broadcast_2min") === "1";
+    bcCheck.checked = enabled;
+    syncCloudBroadcast2MinTimer(enabled);
+    bcCheck.addEventListener("change", (e) => {
+      const on = Boolean(e.target.checked);
+      localStorage.setItem("negm_cloud_broadcast_2min", on ? "1" : "0");
+      syncCloudBroadcast2MinTimer(on);
+      if (on) {
+        showToast("✓ تم تفعيل البث السحابي التلقائي للإشعارات كل دقيقتين.");
+        runCloudBroadcast2MinTick();
+      } else {
+        showToast("تم إيقاف البث السحابي التلقائي كل دقيقتين.");
+      }
+    });
+  }
+  initNegmApiPortalBindings();
+  updateAutoDedupBadgeUI();
   if (!$("ownerFbAutoCard")) return;
   let cfg = loadFbAutoCfg();
   renderFbAutoUI(cfg);

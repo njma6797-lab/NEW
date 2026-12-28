@@ -103,6 +103,14 @@ data class UserPreferences(
     val fbAutoPublishIntervalMinutes: Int = 2,
     val fbTargetGroupsCsv: String = "",
     val breakingTickerSpeed: String = "normal",
+    val autoDedupEnabled: Boolean = true,
+    val autoDedupMode: String = "balanced",
+    val cloudAlertIntervalMinutes: Int = 2,
+    val autoCloudBroadcast2MinEnabled: Boolean = false,
+    val autoCloudBroadcastIdsCsv: String = "",
+    val autoCloudBroadcastLastRunMs: Long = 0L,
+    val lastSeenCloudNotificationId: String = "",
+    val userNegmApiKey: String = "",
     val themeMode: String = "LIGHT",
     val hiddenCategories: Set<String> = emptySet(),
     val categoryOrderCsv: String = "",
@@ -238,6 +246,14 @@ class PreferencesStore(private val context: Context) {
         val FB_AUTO_PUBLISH_INTERVAL_MIN = intPreferencesKey("fb_auto_publish_interval_min")
         val FB_TARGET_GROUPS_CSV = stringPreferencesKey("fb_target_groups_csv")
         val BREAKING_TICKER_SPEED = stringPreferencesKey("breaking_ticker_speed")
+        val AUTO_DEDUP_ENABLED = booleanPreferencesKey("auto_dedup_enabled")
+        val AUTO_DEDUP_MODE = stringPreferencesKey("auto_dedup_mode")
+        val CLOUD_ALERT_INTERVAL_MIN = intPreferencesKey("cloud_alert_interval_min")
+        val AUTO_CLOUD_BROADCAST_2MIN = booleanPreferencesKey("auto_cloud_broadcast_2min")
+        val AUTO_CLOUD_BROADCAST_IDS_CSV = stringPreferencesKey("auto_cloud_broadcast_ids_csv")
+        val AUTO_CLOUD_BROADCAST_LAST_RUN_MS = longPreferencesKey("auto_cloud_broadcast_last_run_ms")
+        val LAST_SEEN_CLOUD_NOTIF_ID = stringPreferencesKey("last_seen_cloud_notif_id")
+        val USER_NEGM_API_KEY = stringPreferencesKey("user_negm_api_key")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HIDDEN_CATEGORIES = stringSetPreferencesKey("hidden_categories")
         val CATEGORY_ORDER_CSV = stringPreferencesKey("category_order_csv")
@@ -331,6 +347,14 @@ class PreferencesStore(private val context: Context) {
             fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 2).coerceIn(2, 180),
             fbTargetGroupsCsv = prefs[Keys.FB_TARGET_GROUPS_CSV] ?: "",
             breakingTickerSpeed = prefs[Keys.BREAKING_TICKER_SPEED]?.takeIf { it in setOf("slow", "normal", "fast") } ?: "normal",
+            autoDedupEnabled = prefs[Keys.AUTO_DEDUP_ENABLED] ?: true,
+            autoDedupMode = prefs[Keys.AUTO_DEDUP_MODE]?.takeIf { it in setOf("strict", "balanced", "smart") } ?: "balanced",
+            cloudAlertIntervalMinutes = (prefs[Keys.CLOUD_ALERT_INTERVAL_MIN] ?: 2).coerceIn(2, 60),
+            autoCloudBroadcast2MinEnabled = prefs[Keys.AUTO_CLOUD_BROADCAST_2MIN] ?: false,
+            autoCloudBroadcastIdsCsv = prefs[Keys.AUTO_CLOUD_BROADCAST_IDS_CSV] ?: "",
+            autoCloudBroadcastLastRunMs = prefs[Keys.AUTO_CLOUD_BROADCAST_LAST_RUN_MS] ?: 0L,
+            lastSeenCloudNotificationId = prefs[Keys.LAST_SEEN_CLOUD_NOTIF_ID] ?: "",
+            userNegmApiKey = prefs[Keys.USER_NEGM_API_KEY] ?: "",
             themeMode = prefs[Keys.THEME_MODE]?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
                 ?: if (prefs[Keys.DARK_THEME] == true) "DARK" else "LIGHT",
             hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet(),
@@ -802,6 +826,41 @@ class PreferencesStore(private val context: Context) {
     suspend fun setBreakingTickerSpeed(speed: String) {
         val safe = speed.takeIf { it in setOf("slow", "normal", "fast") } ?: "normal"
         context.negmDataStore.edit { it[Keys.BREAKING_TICKER_SPEED] = safe }
+    }
+
+    suspend fun setAutoDedupEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.AUTO_DEDUP_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoDedupMode(mode: String) {
+        val safe = mode.takeIf { it in setOf("strict", "balanced", "smart") } ?: "balanced"
+        context.negmDataStore.edit { it[Keys.AUTO_DEDUP_MODE] = safe }
+    }
+
+    suspend fun setCloudAlertIntervalMinutes(minutes: Int) {
+        context.negmDataStore.edit { it[Keys.CLOUD_ALERT_INTERVAL_MIN] = minutes.coerceIn(2, 60) }
+    }
+
+    suspend fun setAutoCloudBroadcast2MinEnabled(enabled: Boolean) {
+        context.negmDataStore.edit { it[Keys.AUTO_CLOUD_BROADCAST_2MIN] = enabled }
+    }
+
+    suspend fun recordCloudBroadcastSent(articleId: String) {
+        context.negmDataStore.edit { prefs ->
+            val existing = prefs[Keys.AUTO_CLOUD_BROADCAST_IDS_CSV].orEmpty()
+                .split("|")
+                .filter { it.isNotBlank() && it != articleId }
+            prefs[Keys.AUTO_CLOUD_BROADCAST_IDS_CSV] = (listOf(articleId) + existing).take(200).joinToString("|")
+            prefs[Keys.AUTO_CLOUD_BROADCAST_LAST_RUN_MS] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun setLastSeenCloudNotificationId(notifId: String) {
+        context.negmDataStore.edit { it[Keys.LAST_SEEN_CLOUD_NOTIF_ID] = notifId.trim() }
+    }
+
+    suspend fun setUserNegmApiKey(apiKey: String) {
+        context.negmDataStore.edit { it[Keys.USER_NEGM_API_KEY] = apiKey.trim() }
     }
 
     suspend fun recordFbAutoPublishSuccess(

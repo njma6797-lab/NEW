@@ -811,10 +811,10 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("admin_one_click_broadcast_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("admin_firebase_sync_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("admin_verify_firebase_sync_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("admin_auto_dedup_shield_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasText("التعليقات (1)"))
         composeTestRule.onNodeWithText("التعليقات (1)")
-            .performScrollTo()
             .performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("admin_dashboard_screen")
@@ -3170,8 +3170,76 @@ class ExampleRobolectricTest {
             .performClick()
         assertEquals(1, speedClicks)
     }
+
+    @Test
+    fun `headline deduplicator suppresses arabic near duplicates and keeps strongest article`() {
+        val wireShort = NewsArticle(
+            id = "wire_dup_1",
+            title = "عاجل: ارتفاع أسعار الذهب العالمية اليوم وسط ترقب الأسواق المالية",
+            summary = "ملخص قصير.",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            imageUrl = ""
+        )
+        val ownerRich = NewsArticle(
+            id = "owner_dup_1",
+            title = "ارتفاع اسعار الذهب العالميه اليوم وسط ترقب الاسواق الماليه!",
+            summary = "تقرير تفصيلي كامل عن تحركات أسعار الذهب والأسواق العالمية وتوقعات المحللين.",
+            content = "تقرير تفصيلي كامل عن تحركات أسعار الذهب والأسواق العالمية وتوقعات المحللين خلال الأسبوع الجاري.",
+            categoryId = "economy",
+            categoryName = "الاقتصاد",
+            imageUrl = "https://negmnews.web.app/assets/gold.jpg",
+            breaking = true
+        )
+        val distinct = NewsArticle(
+            id = "wire_other_2",
+            title = "المنتخب المصري يعلن قائمة معسكر القاهرة استعداداً للتصفيات الأفريقية",
+            summary = "قائمة اللاعبين كاملة.",
+            categoryId = "sports",
+            categoryName = "الرياضة",
+            imageUrl = "https://negmnews.web.app/assets/sport.jpg"
+        )
+        val res = com.example.util.HeadlineDeduplicator.deduplicateArticles(
+            listOf(wireShort, ownerRich, distinct),
+            com.example.util.HeadlineDeduplicator.Sensitivity.BALANCED
+        )
+        assertEquals(2, res.items.size)
+        assertEquals(1, res.suppressedCount)
+        assertTrue(res.items.any { it.id == "owner_dup_1" })
+        assertTrue(res.items.any { it.id == "wire_other_2" })
+        assertFalse(res.items.any { it.id == "wire_dup_1" })
+    }
+
+    @Test
+    fun `negm api portal screen renders hero card and key controls`() {
+        val session = AuthUserSession(
+            uid = "u_api_1",
+            email = "reader@example.com",
+            displayName = "قارئ تجريبي",
+            photoUrl = "",
+            isEmailVerified = true,
+            isPrimaryOwner = false,
+            isAdminVerified = false
+        )
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                com.example.ui.screens.NegmApiPortalScreen(
+                    session = session,
+                    apiKey = "NEGM_NES_ABCDEFGH12345678",
+                    initialSiteName = "مدونتي الإخبارية",
+                    initialDomain = "myblog.example.com",
+                    isSaving = false,
+                    previewArticles = emptyList(),
+                    onLoadExistingKey = {},
+                    onGenerateOrSaveKey = { _, _, _ -> },
+                    onRequestSignIn = {},
+                    onFeedback = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("negm_api_hero_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("negm_api_key_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("negm_api_key_value").assertIsDisplayed()
+    }
 }
-
-
-
-

@@ -50,6 +50,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -173,7 +174,11 @@ fun AdminDashboardScreen(
     isCheckingCloudHealth: Boolean = false,
     onVerifyAndSyncFirebase: () -> Unit = {},
     isSendingOneClickAlert: Boolean = false,
-    onOneClickBroadcastAlert: () -> Unit = {}
+    onOneClickBroadcastAlert: () -> Unit = {},
+    suppressedDuplicateCount: Int = 0,
+    onToggleAutoDedup: (Boolean) -> Unit = {},
+    onChangeAutoDedupMode: (String) -> Unit = {},
+    onToggleAutoCloudBroadcast2Min: (Boolean) -> Unit = {}
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -345,6 +350,95 @@ fun AdminDashboardScreen(
                                 Spacer(Modifier.width(4.dp))
                                 Text("إرسال فوري", color = NegmWhite, fontWeight = FontWeight.Bold)
                             }
+                        }
+                    }
+                }
+            }
+
+            // Automatic Headline Deduplication Shield (zero manual clicks)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        1.1.dp,
+                        if (preferences.autoDedupEnabled) NegmLiveEmerald.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_auto_dedup_shield_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "درع منع تكرار العناوين المماثلة (تلقائي)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (preferences.autoDedupEnabled) NegmLiveEmerald else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (preferences.autoDedupEnabled) {
+                                        "يعمل باستمرار دون تدخل يدوي • تم إخفاء $suppressedDuplicateCount عنوان مكرر/مشابه تلقائياً"
+                                    } else {
+                                        "التصفية التلقائية متوقفة مؤقتاً"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = preferences.autoDedupEnabled,
+                                onCheckedChange = onToggleAutoDedup,
+                                modifier = Modifier.testTag("admin_auto_dedup_switch")
+                            )
+                        }
+                        if (preferences.autoDedupEnabled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "strict" to "صارم",
+                                    "balanced" to "متوازن",
+                                    "smart" to "ذكي"
+                                ).forEach { (key, label) ->
+                                    FilterChip(
+                                        selected = preferences.autoDedupMode == key,
+                                        onClick = { onChangeAutoDedupMode(key) },
+                                        label = { Text(label, fontWeight = FontWeight.Bold) },
+                                        modifier = Modifier.testTag("admin_dedup_mode_$key")
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "بث سحابي تلقائي كل دقيقتين للمشتركين",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "يرسل أحدث خبر عاجل مختلف تلقائياً كل دقيقتين عبر إشعارات السحابة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = preferences.autoCloudBroadcast2MinEnabled,
+                                onCheckedChange = onToggleAutoCloudBroadcast2Min,
+                                modifier = Modifier.testTag("admin_cloud_broadcast_2min_switch")
+                            )
                         }
                     }
                 }

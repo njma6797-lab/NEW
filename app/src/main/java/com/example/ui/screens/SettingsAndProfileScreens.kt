@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
@@ -3309,6 +3310,7 @@ fun ProfileScreen(
     autoPlayCommercialBanner: Boolean = true,
     onNavigateToCommercialChannel: () -> Unit = {},
     onNavigateToStudioTools: () -> Unit = {},
+    onNavigateToApiPortal: () -> Unit = {},
     onToggleNeonEffects: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit = {},
     onToggleDarkTheme: (Boolean) -> Unit = {},
@@ -3484,6 +3486,24 @@ fun ProfileScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            OutlinedButton(
+                onClick = onNavigateToApiPortal,
+                border = BorderStroke(1.2.dp, NegmNeonCyan.copy(alpha = 0.72f)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_open_negm_api_btn")
+            ) {
+                Icon(Icons.Default.Code, contentDescription = null, tint = NegmNeonCyan, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (strings.isEnglish) "Free NEGM_NES News API (Watermarked)" else "مفتاح NEGM_NES API المجاني لنقل الأخبار المختومة",
+                    color = NegmNeonCyan,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             if (session == null) {
                 Card(

@@ -392,6 +392,55 @@ object NewsNotificationHelper {
         return true
     }
 
+    fun showCloudPushAlert(
+        context: Context,
+        notificationId: String,
+        title: String,
+        body: String,
+        newsId: String,
+        soundEnabled: Boolean = true,
+        vibrationEnabled: Boolean = true
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        val manager = ensureLatestChannel(context)
+        val channelId = resolveLatestChannelId(soundEnabled, vibrationEnabled)
+        val targetUri = if (newsId.isNotBlank()) {
+            Uri.parse("$DEEP_LINK_HOST/news/$newsId")
+        } else {
+            Uri.parse("$DEEP_LINK_HOST/")
+        }
+        val notifIntId = (notificationId.hashCode() and 0x7FFFFFFF).coerceAtLeast(1000)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = targetUri
+            if (newsId.isNotBlank()) putExtra(EXTRA_OPEN_MINI_BUBBLE, newsId)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notifIntId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_negm_notification)
+            .setContentTitle(title.ifBlank { "🔴 عاجل • نجم نيوز" })
+            .setContentText(body.ifBlank { title })
+            .setSubText("NEGM NEWS • إشعار سحابي فوري")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifBlank { title }))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setGroup(GROUP_KEY_BREAKING)
+            .setAutoCancel(true)
+            .setSilent(!soundEnabled && !vibrationEnabled)
+            .setPriority(if (!soundEnabled && !vibrationEnabled) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(pendingIntent)
+
+        manager.notify(notifIntId, builder.build())
+        return true
+    }
+
     internal suspend fun loadArticleBitmapOrFallback(context: Context, imageUrl: String): Bitmap? =
         withContext(Dispatchers.IO) {
             if (imageUrl.startsWith("http", ignoreCase = true)) {

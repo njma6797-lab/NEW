@@ -298,6 +298,10 @@ fun NegmNewsAppRoot(
     val isSplittingVideo by viewModel.isSplittingVideo.collectAsStateWithLifecycle()
     val videoSplitProgress by viewModel.videoSplitProgress.collectAsStateWithLifecycle()
     val splitVideoClips by viewModel.splitVideoClips.collectAsStateWithLifecycle()
+    val suppressedDuplicateCount by viewModel.suppressedDuplicateCount.collectAsStateWithLifecycle()
+    val userNegmApiSiteName by viewModel.userNegmApiSiteName.collectAsStateWithLifecycle()
+    val userNegmApiDomain by viewModel.userNegmApiDomain.collectAsStateWithLifecycle()
+    val isSavingNegmApiKey by viewModel.isSavingNegmApiKey.collectAsStateWithLifecycle()
     val isOwnerStaff = session.canPublishAsOwner()
 
     var isOnline by remember { mutableStateOf(true) }
@@ -489,6 +493,7 @@ fun NegmNewsAppRoot(
         currentRoute == NegmRoutes.PROFILE -> strings.profileTitle
         currentRoute == NegmRoutes.COMMERCIAL_PROFILE -> strings.commercialChannelTitle
         currentRoute == NegmRoutes.STUDIO_TOOLS -> strings.studioToolsTitle
+        currentRoute == NegmRoutes.NEGM_API -> if (strings.isEnglish) "NEGM_NES Free API" else "بوابة NEGM_NES API"
         currentRoute == NegmRoutes.ADMIN -> strings.adminDashboardTitle
         currentRoute == NegmRoutes.ADMIN_ADD -> if (strings.isEnglish) "Add Story" else "إضافة خبر"
         currentRoute == NegmRoutes.ADMIN_EDIT -> if (strings.isEnglish) "Edit Story" else "تعديل خبر"
@@ -1098,6 +1103,7 @@ fun NegmNewsAppRoot(
                     autoPlayCommercialBanner = preferences.autoPlayCommercialBanner,
                     onNavigateToCommercialChannel = openCommercialProfile,
                     onNavigateToStudioTools = { navigateSingleTop(NegmRoutes.STUDIO_TOOLS) },
+                    onNavigateToApiPortal = { navigateSingleTop(NegmRoutes.NEGM_API) },
                     onToggleNeonEffects = viewModel::setNeonEffectsEnabled,
                     onToggleNotifications = viewModel::setNotificationsEnabled,
                     onToggleDarkTheme = viewModel::setDarkTheme,
@@ -1143,6 +1149,21 @@ fun NegmNewsAppRoot(
                     onToggleInvoicePaid = viewModel::toggleInvoicePaid,
                     onDeleteInvoice = viewModel::deleteInvoice,
                     onExportInvoicesCsv = { viewModel.exportInvoicesCsv(context) },
+                    onFeedback = viewModel::postStatusMessage
+                )
+            }
+
+            composable(NegmRoutes.NEGM_API) {
+                com.example.ui.screens.NegmApiPortalScreen(
+                    session = session,
+                    apiKey = preferences.userNegmApiKey,
+                    initialSiteName = userNegmApiSiteName,
+                    initialDomain = userNegmApiDomain,
+                    isSaving = isSavingNegmApiKey,
+                    previewArticles = publishedNews.take(2),
+                    onLoadExistingKey = viewModel::loadUserNegmApiKey,
+                    onGenerateOrSaveKey = viewModel::generateOrSaveNegmApiKey,
+                    onRequestSignIn = { showSignInSheet = true },
                     onFeedback = viewModel::postStatusMessage
                 )
             }
@@ -1215,7 +1236,11 @@ fun NegmNewsAppRoot(
                     isCheckingCloudHealth = isCheckingCloudHealth,
                     onVerifyAndSyncFirebase = viewModel::syncAnalyticsAndVerifyFirebase,
                     isSendingOneClickAlert = isSendingOneClickAlert,
-                    onOneClickBroadcastAlert = viewModel::sendOneClickBroadcastAlert
+                    onOneClickBroadcastAlert = viewModel::sendOneClickBroadcastAlert,
+                    suppressedDuplicateCount = suppressedDuplicateCount,
+                    onToggleAutoDedup = viewModel::setAutoDedupEnabled,
+                    onChangeAutoDedupMode = viewModel::setAutoDedupMode,
+                    onToggleAutoCloudBroadcast2Min = viewModel::setAutoCloudBroadcast2MinEnabled
                 )
             }
 

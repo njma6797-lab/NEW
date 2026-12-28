@@ -264,10 +264,20 @@ class NegmMainViewModel @JvmOverloads constructor(
         .map { it.appLanguage }
         .distinctUntilChanged()
 
+    private val _suppressedDuplicateCount = MutableStateFlow(0)
+    val suppressedDuplicateCount: StateFlow<Int> = _suppressedDuplicateCount.asStateFlow()
+
     val publishedNews: StateFlow<List<NewsArticle>> = combine(_pageLimit, activeLanguageFlow) { limit, lang ->
         limit to lang
     }
         .flatMapLatest { (limit, lang) -> newsRepository.observePublishedNews(limit, lang) }
+        .combine(preferences.map { it.autoDedupEnabled to it.autoDedupMode }.distinctUntilChanged()) { articles, (dedupOn, mode) ->
+            if (!dedupOn) articles
+            else com.example.util.HeadlineDeduplicator.deduplicateArticles(
+                articles,
+                com.example.util.HeadlineDeduplicator.Sensitivity.fromKey(mode)
+            ).items
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val todayTop50News: StateFlow<List<NewsArticle>> = publishedNews
@@ -311,6 +321,19 @@ class NegmMainViewModel @JvmOverloads constructor(
         .flatMapLatest { s ->
             if (s.canPublishAsOwner()) newsRepository.observeAllNewsForAdmin()
             else flowOf(emptyList())
+        }
+        .combine(preferences.map { it.autoDedupEnabled to it.autoDedupMode }.distinctUntilChanged()) { articles, (dedupOn, mode) ->
+            if (!dedupOn) {
+                _suppressedDuplicateCount.value = 0
+                articles
+            } else {
+                val res = com.example.util.HeadlineDeduplicator.deduplicateArticles(
+                    articles,
+                    com.example.util.HeadlineDeduplicator.Sensitivity.fromKey(mode)
+                )
+                _suppressedDuplicateCount.value = res.suppressedCount
+                res.items
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
@@ -434,6 +457,8 @@ class NegmMainViewModel @JvmOverloads constructor(
         observeOwnerInvoicesFromCloud()
         resyncFcmTopics(silent = true)
         resumeFbAutoPublishIfEnabled()
+        observeCloudPushAlertsLive()
+        resumeCloudBroadcast2MinIfEnabled()
     }
 
     private fun observeOwnerInvoicesFromCloud() {
@@ -638,9 +663,46 @@ class NegmMainViewModel @JvmOverloads constructor(
     private fun startFifteenMinuteAutoRefreshLoop() {
         viewModelScope.launch {
             while (isActive) {
-                delay(NewsSyncScheduler.REFRESH_INTERVAL_MS)
+                val mins = preferences.value.cloudAlertIntervalMinutes.coerceIn(2, 60)
+                delay(mins * 60_000L)
                 if (preferences.value.autoSyncEnabled) {
                     performOnlineRefresh(showSpinner = false)
+                }
+            }
+        }
+    }
+
+    private fun observeCloudPushAlertsLive() {
+        viewModelScope.launch {
+            var initialized = false
+            notifications.collect { list ->
+                val newest = list.firstOrNull() ?: return@collect
+                val prefs = preferencesStore.preferences.first()
+                if (!initialized) {
+                    initialized = true
+                    if (prefs.lastSeenCloudNotificationId.isBlank()) {
+                        preferencesStore.setLastSeenCloudNotificationId(newest.id)
+                    }
+                    return@collect
+                }
+                if (newest.id.isNotBlank() && newest.id != prefs.lastSeenCloudNotificationId) {
+                    preferencesStore.setLastSeenCloudNotificationId(newest.id)
+                    if (prefs.notificationsEnabled && NewsNotificationHelper.hasNotificationPermission(getApplication())) {
+                        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                        val inQuiet = prefs.isInQuietHours(hour)
+                        NewsNotificationHelper.showCloudPushAlert(
+                            context = getApplication(),
+                            notificationId = newest.id,
+                            title = newest.title,
+                            body = newest.body,
+                            newsId = newest.newsId,
+                            soundEnabled = prefs.notificationSoundEnabled && !inQuiet,
+                            vibrationEnabled = prefs.notificationVibrationEnabled && !inQuiet
+                        )
+                    }
+                    if (newest.newsId.isNotBlank()) {
+                        syncFloatingBubbleFromNotification(newest.newsId)
+                    }
                 }
             }
         }
@@ -1666,6 +1728,157 @@ class NegmMainViewModel @JvmOverloads constructor(
                 }
             } finally {
                 _isSendingOneClickAlert.value = false
+            }
+        }
+    }
+
+    // --- AUTO-DEDUPLICATION SHIELD CONTROLS ---
+    fun setAutoDedupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setAutoDedupEnabled(enabled)
+            _statusMessage.value = if (enabled) {
+                "تم تفعيل الدرع التلقائي لمنع تكرار العناوين المماثلة."
+            } else {
+                "تم إيقاف التصفية التلقائية للتكرار مؤقتاً."
+            }
+        }
+    }
+
+    fun setAutoDedupMode(mode: String) {
+        viewModelScope.launch {
+            preferencesStore.setAutoDedupMode(mode)
+            val label = when (mode) {
+                "strict" -> "صارم (يمنع أدنى تشابه)"
+                "smart" -> "ذكي (متوازن للأخبار المتقاربة)"
+                else -> "متوازن"
+            }
+            _statusMessage.value = "تم ضبط حساسية منع التكرار: $label"
+        }
+    }
+
+    fun setCloudAlertIntervalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            preferencesStore.setCloudAlertIntervalMinutes(minutes)
+            _statusMessage.value = "تم ضبط وتيرة تنبيهات الأخبار العاجلة إلى كل $minutes دقيقة."
+        }
+    }
+
+    // --- 2-MINUTE AUTO CLOUD BROADCAST LOOP (OWNER ONLY) ---
+    private var cloudBroadcastLoopJob: kotlinx.coroutines.Job? = null
+
+    private fun resumeCloudBroadcast2MinIfEnabled() {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            if (prefs.autoCloudBroadcast2MinEnabled) {
+                ensureCloudBroadcastLoop(true)
+            }
+        }
+    }
+
+    fun setAutoCloudBroadcast2MinEnabled(enabled: Boolean) {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "بث الإشعارات السحابية التلقائي متاح للمالك فقط"
+            return
+        }
+        viewModelScope.launch {
+            preferencesStore.setAutoCloudBroadcast2MinEnabled(enabled)
+            ensureCloudBroadcastLoop(enabled)
+            _statusMessage.value = if (enabled) {
+                "⚡ تم تفعيل البث السحابي الفوري: خبر عاجل فريد كل دقيقتين لجميع المشتركين."
+            } else {
+                "تم إيقاف البث السحابي التلقائي كل دقيقتين."
+            }
+        }
+    }
+
+    private fun ensureCloudBroadcastLoop(enabled: Boolean) {
+        cloudBroadcastLoopJob?.cancel()
+        cloudBroadcastLoopJob = null
+        if (!enabled) return
+        cloudBroadcastLoopJob = viewModelScope.launch {
+            while (isActive) {
+                val prefs = preferencesStore.preferences.first()
+                if (!prefs.autoCloudBroadcast2MinEnabled || !_session.value.canPublishAsOwner()) break
+                val elapsed = System.currentTimeMillis() - prefs.autoCloudBroadcastLastRunMs
+                if (prefs.autoCloudBroadcastLastRunMs <= 0L || elapsed >= 110_000L) {
+                    val sentSet = prefs.autoCloudBroadcastIdsCsv.split("|").filter { it.isNotBlank() }.toSet()
+                    val candidate = publishedNews.value
+                        .sortedByDescending { if (it.breaking) 2 else if (it.pinned) 1 else 0 }
+                        .firstOrNull { it.id !in sentSet }
+                    if (candidate != null) {
+                        val title = "${if (candidate.breaking) "🔴 عاجل" else "📰 تحديث"} | ${candidate.title.take(120)}"
+                        val body = candidate.summary.ifBlank { candidate.title }.take(380)
+                        val res = newsRepository.sendNotificationBroadcast(
+                            title = title,
+                            body = body,
+                            newsId = candidate.id,
+                            categoryId = candidate.categoryId,
+                            targetTopic = "breaking_news"
+                        )
+                        if (res.isSuccess) {
+                            preferencesStore.recordCloudBroadcastSent(candidate.id)
+                        }
+                    }
+                }
+                delay(120_000L)
+            }
+        }
+    }
+
+    // --- REGISTERED-USER NEGM_NES API KEY ---
+    private val _userNegmApiSiteName = MutableStateFlow("")
+    val userNegmApiSiteName: StateFlow<String> = _userNegmApiSiteName.asStateFlow()
+
+    private val _userNegmApiDomain = MutableStateFlow("")
+    val userNegmApiDomain: StateFlow<String> = _userNegmApiDomain.asStateFlow()
+
+    private val _isSavingNegmApiKey = MutableStateFlow(false)
+    val isSavingNegmApiKey: StateFlow<Boolean> = _isSavingNegmApiKey.asStateFlow()
+
+    fun loadUserNegmApiKey() {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            val loaded = newsRepository.fetchUserNegmApiKey(s.uid)
+            if (loaded != null) {
+                preferencesStore.setUserNegmApiKey(loaded.first)
+                _userNegmApiSiteName.value = loaded.second.first
+                _userNegmApiDomain.value = loaded.second.second
+            }
+        }
+    }
+
+    fun generateOrSaveNegmApiKey(siteName: String, allowedDomain: String, regenerate: Boolean) {
+        val s = _session.value
+        if (s == null) {
+            _statusMessage.value = "سجّل دخولك أولاً لإصدار مفتاح NEGM_NES المجاني."
+            return
+        }
+        if (_isSavingNegmApiKey.value) return
+        viewModelScope.launch {
+            _isSavingNegmApiKey.value = true
+            try {
+                val existing = preferencesStore.preferences.first().userNegmApiKey
+                newsRepository.saveOrGenerateNegmApiKey(
+                    uid = s.uid,
+                    email = s.email,
+                    existingKey = existing,
+                    siteName = siteName,
+                    allowedDomain = allowedDomain,
+                    regenerate = regenerate
+                ).onSuccess { key ->
+                    preferencesStore.setUserNegmApiKey(key)
+                    _userNegmApiSiteName.value = siteName.trim()
+                    _userNegmApiDomain.value = allowedDomain.trim()
+                    _statusMessage.value = if (regenerate) {
+                        "✓ تم توليد مفتاح NEGM_NES جديد بنجاح!"
+                    } else {
+                        "✓ تم حفظ بيانات مفتاح NEGM_NES بنجاح!"
+                    }
+                }.onFailure { err ->
+                    _statusMessage.value = err.localizedMessage ?: "تعذر حفظ مفتاح NEGM_NES."
+                }
+            } finally {
+                _isSavingNegmApiKey.value = false
             }
         }
     }

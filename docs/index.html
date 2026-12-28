@@ -774,6 +774,13 @@
               </div>
               <button id="ownerOneClickBroadcastBtn" type="button" class="btn-coral">إرسال فوري</button>
             </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(148,163,184,0.28);">
+              <label class="chk" style="margin:0;font-size:0.84rem;font-weight:700;">
+                <input id="ownerCloudBroadcast2MinCheck" type="checkbox" />
+                <span>بث سحابي تلقائي كل دقيقتين (خبر مختلف في كل مرة)</span>
+              </label>
+              <span id="ownerAutoDedupBadge" class="badge-pill" style="font-size:0.75rem;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-weight:800;">🛡️ التصفية التلقائية فعّالة</span>
+            </div>
           </div>
 
           <!-- Owner-Only Facebook 2-Minute / 2-Posts Numbered Auto-Publisher (All 5 Meta Graph API v21.0 Features + Groups + Real MP4) -->
@@ -1628,6 +1635,28 @@
             <button id="profileSignOutBtn" type="button" class="btn-outline-sm">تسجيل الخروج</button>
           </div>
         </form>
+
+        <div id="profileNegmApiCard" class="upgrade-box-card" style="border:1px solid rgba(0,229,255,0.42);">
+          <div class="why-matters-head" style="margin-bottom:8px;">
+            <span class="crimson-bar"></span>
+            <strong>🔑 مفتاح NEGM_NES API المجاني لموقعك</strong>
+          </div>
+          <p class="muted-note" style="margin-top:0;">اعرض أخبار وصور شبكة نجم نيوز مباشرة في موقعك أو مدونتك بنفس الجودة، مختومة تلقائياً بشعار <strong>NEGM NEWS</strong> ورابط المصدر الرسمي <strong>Mohamed negm ✓</strong>.</p>
+          <div style="background:#05080f;border:1px solid rgba(0,229,255,0.35);border-radius:10px;padding:10px 12px;direction:ltr;text-align:left;font-family:ui-monospace,monospace;font-size:0.84rem;color:#00e5ff;word-break:break-all;margin-bottom:10px;">
+            <span id="profileNegmApiKeyVal">NEGM_NES_—</span>
+          </div>
+          <div class="stack-form" style="gap:8px;">
+            <input id="profileNegmApiSiteInput" type="text" maxlength="120" placeholder="اسم موقعك أو مدونتك (اختياري)" />
+            <input id="profileNegmApiDomainInput" type="text" maxlength="160" placeholder="نطاق الموقع مثال: mysite.com (اختياري)" />
+            <div class="form-actions-row" style="flex-wrap:wrap;gap:8px;">
+              <button id="profileNegmApiIssueBtn" type="button" class="btn-update-emerald">إصدار / حفظ المفتاح</button>
+              <button id="profileNegmApiRegenBtn" type="button" class="btn-outline-sm">توليد مفتاح جديد</button>
+              <button id="profileNegmApiCopyBtn" type="button" class="btn-outline-sm">نسخ المفتاح</button>
+              <button id="profileNegmApiCopySnippetBtn" type="button" class="btn-coral">نسخ كود التضمين</button>
+              <a id="profileNegmApiPortalLink" href="./api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">دليل الاستخدام والتجربة ↗</a>
+            </div>
+          </div>
+        </div>
 
         <div class="upgrade-box-card">
           <div class="why-matters-head" style="margin-bottom:8px;">
