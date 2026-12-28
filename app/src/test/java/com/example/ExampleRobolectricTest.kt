@@ -810,14 +810,16 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_one_click_broadcast_btn").assertIsDisplayed()
         composeTestRule.onNodeWithTag("admin_firebase_sync_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("admin_verify_firebase_sync_btn").assertIsDisplayed()
         composeTestRule.onNodeWithText("التعليقات (1)")
             .performScrollTo()
             .performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasText("تعليق تجريبي للإدارة"))
         composeTestRule.onNodeWithText("تعليق تجريبي للإدارة")
-            .performScrollTo()
             .assertIsDisplayed()
     }
 
@@ -3125,6 +3127,48 @@ class ExampleRobolectricTest {
             }
         }
         return false
+    }
+
+    @Test
+    fun `facebook dedup fingerprint skips edition header and ticker shows speed toggle`() {
+        val legacyMsg = """
+            📊 ملف الاقتصاد | نشرة #002 — negm news
+            ━━━━━━━━━━━━━━━━━━
+            📌 العراق: كيف يمكن احتواء التصعيد الجاري بين الحكومة وكتائب حزب الله؟
+            متابعة وتحرير: Mohamed negm ✓
+            #نجم_نيوز #عاجل
+        """.trimIndent()
+        val fp = com.example.worker.FacebookGraphPublisher.extractLivePostFingerprint(legacyMsg)
+        assertTrue("Expected headline fingerprint instead of edition header, got: $fp", fp.contains("العراق") && !fp.contains("002"))
+        assertTrue(
+            com.example.worker.FacebookGraphPublisher.isTitleSimilarToAny(
+                "العراق كيف يمكن احتواء التصعيد الجاري بين الحكومة وكتائب حزب الله",
+                setOf(fp)
+            )
+        )
+        assertFalse(
+            com.example.worker.FacebookGraphPublisher.isTitleSimilarToAny(
+                "المنتخب المصري يعلن قائمة معسكر القاهرة استعداداً للتصفيات الأفريقية",
+                setOf(fp)
+            )
+        )
+
+        var speedClicks = 0
+        composeTestRule.setContent {
+            NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
+                com.example.ui.components.BreakingNewsTicker(
+                    items = listOf(BreakingNewsItem(id = "b1", title = "خبر عاجل تجريبي", newsId = "n1", active = true)),
+                    enabled = true,
+                    speedMode = "normal",
+                    onCycleSpeed = { speedClicks++ },
+                    onItemClick = {}
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("breaking_ticker_speed_toggle")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, speedClicks)
     }
 }
 

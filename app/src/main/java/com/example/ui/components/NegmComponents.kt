@@ -867,6 +867,8 @@ fun BreakingNewsTicker(
     enabled: Boolean,
     techItems: List<BreakingNewsItem> = emptyList(),
     economyItems: List<BreakingNewsItem> = emptyList(),
+    speedMode: String = "normal",
+    onCycleSpeed: (() -> Unit)? = null,
     onItemClick: (BreakingNewsItem) -> Unit
 ) {
     val context = LocalContext.current
@@ -1014,6 +1016,16 @@ fun BreakingNewsTicker(
                         }
                     }
                     Spacer(Modifier.width(8.dp))
+                    val baseVelocityDp = when (speedMode) {
+                        "slow" -> 26.dp
+                        "fast" -> 82.dp
+                        else -> 48.dp
+                    }
+                    val speedBadgeText = when (speedMode) {
+                        "slow" -> "0.5×"
+                        "fast" -> "2×"
+                        else -> "1×"
+                    }
                     val tickerSignature = remember(displayedItems, selectedFilter) {
                         "$selectedFilter|" + displayedItems.take(5).joinToString("|") { it.title }
                     }
@@ -1030,7 +1042,7 @@ fun BreakingNewsTicker(
                                 .fillMaxWidth()
                                 .basicMarquee(
                                     iterations = Int.MAX_VALUE,
-                                    velocity = if (isHovered) 26.dp else 48.dp
+                                    velocity = if (isHovered) baseVelocityDp * 0.5f else baseVelocityDp
                                 ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1053,6 +1065,32 @@ fun BreakingNewsTicker(
                                         color = borderColor.copy(alpha = 0.9f)
                                     )
                                 }
+                            }
+                        }
+                    }
+                    if (onCycleSpeed != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clickable(onClick = onCycleSpeed)
+                                .testTag("breaking_ticker_speed_toggle")
+                        ) {
+                            Surface(
+                                color = if (speedMode == "fast") Color(0xFF00E5FF).copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (speedMode == "fast") Color(0xFF00E5FF) else Color.White.copy(alpha = 0.35f)
+                                )
+                            ) {
+                                Text(
+                                    text = speedBadgeText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = NegmWhite,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
                             }
                         }
                     }

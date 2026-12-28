@@ -291,6 +291,7 @@ fun NegmNewsAppRoot(
     val isSyncingFbMetadata by viewModel.isSyncingFbMetadata.collectAsStateWithLifecycle()
     val isCleaningFbPosts by viewModel.isCleaningFbPosts.collectAsStateWithLifecycle()
     val isPublishingFbVideo by viewModel.isPublishingFbVideo.collectAsStateWithLifecycle()
+    val isSendingOneClickAlert by viewModel.isSendingOneClickAlert.collectAsStateWithLifecycle()
     val cloudAnalyticsSummary by viewModel.cloudAnalyticsSummary.collectAsStateWithLifecycle()
     val cloudHealthStatus by viewModel.cloudHealthStatus.collectAsStateWithLifecycle()
     val isCheckingCloudHealth by viewModel.isCheckingCloudHealth.collectAsStateWithLifecycle()
@@ -606,6 +607,8 @@ fun NegmNewsAppRoot(
                         BreakingNewsTicker(
                             items = effectiveBreakingTicker,
                             enabled = publicSettings.breakingTickerEnabled,
+                            speedMode = preferences.breakingTickerSpeed,
+                            onCycleSpeed = viewModel::cycleBreakingTickerSpeed,
                             onItemClick = { item ->
                                 if (item.newsId.isNotBlank()) {
                                     navigateSingleTop(NegmRoutes.newsDetail(item.newsId))
@@ -672,6 +675,8 @@ fun NegmNewsAppRoot(
                         followedTopics = preferences.followedTopics,
                         followedJournalists = preferences.followedJournalists,
                         breakingTickerItems = effectiveBreakingTicker,
+                        tickerSpeedMode = preferences.breakingTickerSpeed,
+                        onCycleTickerSpeed = viewModel::cycleBreakingTickerSpeed,
                         liveVideos = liveVideos,
                         onOpenReels = { navigateSingleTop(NegmRoutes.REELS) },
                         appSettings = publicSettings,
@@ -1208,7 +1213,9 @@ fun NegmNewsAppRoot(
                     cloudAnalyticsSummary = cloudAnalyticsSummary,
                     cloudHealthStatus = cloudHealthStatus,
                     isCheckingCloudHealth = isCheckingCloudHealth,
-                    onVerifyAndSyncFirebase = viewModel::syncAnalyticsAndVerifyFirebase
+                    onVerifyAndSyncFirebase = viewModel::syncAnalyticsAndVerifyFirebase,
+                    isSendingOneClickAlert = isSendingOneClickAlert,
+                    onOneClickBroadcastAlert = viewModel::sendOneClickBroadcastAlert
                 )
             }
 

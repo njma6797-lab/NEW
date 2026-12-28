@@ -102,6 +102,7 @@ data class UserPreferences(
     val fbAutoPublishLastStatus: String = "",
     val fbAutoPublishIntervalMinutes: Int = 2,
     val fbTargetGroupsCsv: String = "",
+    val breakingTickerSpeed: String = "normal",
     val themeMode: String = "LIGHT",
     val hiddenCategories: Set<String> = emptySet(),
     val categoryOrderCsv: String = "",
@@ -236,6 +237,7 @@ class PreferencesStore(private val context: Context) {
         val FB_AUTO_PUBLISH_LAST_STATUS = stringPreferencesKey("fb_auto_publish_last_status")
         val FB_AUTO_PUBLISH_INTERVAL_MIN = intPreferencesKey("fb_auto_publish_interval_min")
         val FB_TARGET_GROUPS_CSV = stringPreferencesKey("fb_target_groups_csv")
+        val BREAKING_TICKER_SPEED = stringPreferencesKey("breaking_ticker_speed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HIDDEN_CATEGORIES = stringSetPreferencesKey("hidden_categories")
         val CATEGORY_ORDER_CSV = stringPreferencesKey("category_order_csv")
@@ -328,6 +330,7 @@ class PreferencesStore(private val context: Context) {
             fbAutoPublishLastStatus = prefs[Keys.FB_AUTO_PUBLISH_LAST_STATUS] ?: "",
             fbAutoPublishIntervalMinutes = (prefs[Keys.FB_AUTO_PUBLISH_INTERVAL_MIN] ?: 2).coerceIn(2, 180),
             fbTargetGroupsCsv = prefs[Keys.FB_TARGET_GROUPS_CSV] ?: "",
+            breakingTickerSpeed = prefs[Keys.BREAKING_TICKER_SPEED]?.takeIf { it in setOf("slow", "normal", "fast") } ?: "normal",
             themeMode = prefs[Keys.THEME_MODE]?.takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") }
                 ?: if (prefs[Keys.DARK_THEME] == true) "DARK" else "LIGHT",
             hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES] ?: emptySet(),
@@ -794,6 +797,11 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun saveFbTargetGroupsCsv(csv: String) {
         context.negmDataStore.edit { it[Keys.FB_TARGET_GROUPS_CSV] = csv.trim() }
+    }
+
+    suspend fun setBreakingTickerSpeed(speed: String) {
+        val safe = speed.takeIf { it in setOf("slow", "normal", "fast") } ?: "normal"
+        context.negmDataStore.edit { it[Keys.BREAKING_TICKER_SPEED] = safe }
     }
 
     suspend fun recordFbAutoPublishSuccess(

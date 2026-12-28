@@ -433,6 +433,7 @@ class NegmMainViewModel @JvmOverloads constructor(
         observeAppUpdates()
         observeOwnerInvoicesFromCloud()
         resyncFcmTopics(silent = true)
+        resumeFbAutoPublishIfEnabled()
     }
 
     private fun observeOwnerInvoicesFromCloud() {
@@ -1571,7 +1572,21 @@ class NegmMainViewModel @JvmOverloads constructor(
     private val _isPublishingFbVideo = MutableStateFlow(false)
     val isPublishingFbVideo: StateFlow<Boolean> = _isPublishingFbVideo.asStateFlow()
 
+    private val _isSendingOneClickAlert = MutableStateFlow(false)
+    val isSendingOneClickAlert: StateFlow<Boolean> = _isSendingOneClickAlert.asStateFlow()
+
     private var fbForegroundLoopJob: kotlinx.coroutines.Job? = null
+
+    private fun resumeFbAutoPublishIfEnabled() {
+        viewModelScope.launch {
+            val prefs = preferencesStore.preferences.first()
+            if (prefs.fbAutoPublishEnabled) {
+                val safeMins = prefs.fbAutoPublishIntervalMinutes.coerceIn(2, 180)
+                FacebookAutoPublishScheduler.schedulePeriodic(getApplication(), safeMins)
+                ensureFbForegroundLoop(true, safeMins)
+            }
+        }
+    }
 
     private fun ensureFbForegroundLoop(enabled: Boolean, intervalMinutes: Int) {
         fbForegroundLoopJob?.cancel()
@@ -1579,16 +1594,78 @@ class NegmMainViewModel @JvmOverloads constructor(
         if (!enabled) return
         val intervalMs = (intervalMinutes.coerceIn(2, 180) * 60_000L)
         fbForegroundLoopJob = viewModelScope.launch {
+            var firstCheck = true
             while (true) {
-                kotlinx.coroutines.delay(intervalMs)
                 val latest = preferencesStore.preferences.first()
                 if (!latest.fbAutoPublishEnabled) break
-                if (latest.fbAutoPublishPageId.isNotBlank() && latest.fbAutoPublishPageToken.isNotBlank()) {
+                val configured = latest.fbAutoPublishPageId.isNotBlank() && latest.fbAutoPublishPageToken.isNotBlank()
+                if (configured) {
                     val elapsed = System.currentTimeMillis() - latest.fbAutoPublishLastRunMs
-                    if (elapsed >= (intervalMs - 25_000L)) {
-                        FacebookAutoPublishScheduler.triggerImmediate(getApplication())
+                    if (latest.fbAutoPublishLastRunMs <= 0L || elapsed >= (intervalMs - 25_000L)) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.example.worker.FacebookGraphPublisher.runBatchNow(getApplication(), isManual = false)
+                        }
+                    } else if (firstCheck) {
+                        val remainingMs = (intervalMs - elapsed).coerceIn(15_000L, intervalMs)
+                        kotlinx.coroutines.delay(remainingMs)
+                        firstCheck = false
+                        continue
                     }
                 }
+                firstCheck = false
+                kotlinx.coroutines.delay(intervalMs)
+            }
+        }
+    }
+
+    fun cycleBreakingTickerSpeed() {
+        viewModelScope.launch {
+            val current = preferencesStore.preferences.first().breakingTickerSpeed
+            val next = when (current) {
+                "slow" -> "normal"
+                "normal" -> "fast"
+                else -> "slow"
+            }
+            preferencesStore.setBreakingTickerSpeed(next)
+            val label = when (next) {
+                "slow" -> "بطيء (0.5×)"
+                "fast" -> "سريع (2×)"
+                else -> "عادي (1×)"
+            }
+            _statusMessage.value = "تم ضبط سرعة شريط الأخبار العاجلة: $label"
+        }
+    }
+
+    fun sendOneClickBroadcastAlert() {
+        if (!_session.value.canPublishAsOwner()) {
+            _statusMessage.value = "إرسال الإشعار الفوري متاح للمالك فقط"
+            return
+        }
+        if (_isSendingOneClickAlert.value) return
+        val topArticle = publishedNews.value.firstOrNull { it.breaking }
+            ?: publishedNews.value.firstOrNull()
+        if (topArticle == null) {
+            _statusMessage.value = "لا توجد أخبار منشورة حالياً لإرسال إشعار فوري بها."
+            return
+        }
+        viewModelScope.launch {
+            _isSendingOneClickAlert.value = true
+            try {
+                val title = "🔴 عاجل | ${topArticle.title.take(120)}"
+                val body = topArticle.summary.ifBlank { topArticle.title }.take(380)
+                newsRepository.sendNotificationBroadcast(
+                    title = title,
+                    body = body,
+                    newsId = topArticle.id,
+                    categoryId = topArticle.categoryId,
+                    targetTopic = "breaking_news"
+                ).onSuccess {
+                    _statusMessage.value = "⚡ تم إرسال إشعار عاجل فوري لجميع المشتركين بنجاح!"
+                }.onFailure { err ->
+                    _statusMessage.value = err.localizedMessage ?: "تعذر إرسال الإشعار الفوري."
+                }
+            } finally {
+                _isSendingOneClickAlert.value = false
             }
         }
     }

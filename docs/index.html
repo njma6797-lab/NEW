@@ -380,6 +380,7 @@
         <span class="ticker-item">مرحباً بكم في شبكة نجم نيوز الإخبارية — تغطية متواصلة للأحداث العربية والعالمية</span>
       </div>
     </div>
+    <button id="tickerSpeedToggleBtn" type="button" class="ticker-speed-btn" aria-label="تغيير سرعة شريط الأخبار العاجلة" title="تغيير سرعة حركة الشريط العاجل (بطيء / عادي / سريع)">1×</button>
     <button id="tickerAudioToggleBtn" type="button" class="ticker-audio-btn" aria-label="تشغيل صوت الأخبار العاجلة" aria-pressed="false" title="تشغيل أو كتم قراءة الأخبار العاجلة">
       <svg id="tickerAudioIconOff" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
       <svg id="tickerAudioIconOn" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
@@ -764,6 +765,17 @@
         </div>
 
         <div class="owner-side-col">
+          <!-- One-Click Instant Broadcast Push Notification Alert -->
+          <div id="ownerOneClickBroadcastCard" class="owner-card owner-broadcast-card">
+            <div class="owner-broadcast-row">
+              <div>
+                <h3 style="margin:0;">⚡ إشعار فوري بضغطة واحدة</h3>
+                <p class="muted-note" style="margin:4px 0 0;">يرسل أحدث خبر عاجل مباشرة إلى جميع القراء المشتركين في التطبيق والموقع.</p>
+              </div>
+              <button id="ownerOneClickBroadcastBtn" type="button" class="btn-coral">إرسال فوري</button>
+            </div>
+          </div>
+
           <!-- Owner-Only Facebook 2-Minute / 2-Posts Numbered Auto-Publisher (All 5 Meta Graph API v21.0 Features + Groups + Real MP4) -->
           <div id="ownerFbAutoCard" class="owner-card fb-auto-card">
             <div class="fb-auto-head">
@@ -1574,6 +1586,7 @@
             <div class="form-actions-row">
               <button id="invoiceAddBtn" type="submit" class="btn-coral">حفظ الفاتورة</button>
               <button id="invoicePrintBtn" type="button" class="btn-outline-sm">🖨️ طباعة السجل</button>
+              <button id="invoiceExportPdfBtn" type="button" class="btn-coral">📄 تصدير PDF</button>
               <button id="invoiceExportCsvBtn" type="button" class="btn-outline-sm">تصدير CSV</button>
             </div>
           </form>

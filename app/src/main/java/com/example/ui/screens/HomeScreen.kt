@@ -128,6 +128,8 @@ fun HomeScreen(
     followedTopics: Set<String> = emptySet(),
     followedJournalists: Set<String> = emptySet(),
     breakingTickerItems: List<BreakingNewsItem> = emptyList(),
+    tickerSpeedMode: String = "normal",
+    onCycleTickerSpeed: (() -> Unit)? = null,
     liveVideos: List<NewsVideoItem> = emptyList(),
     onOpenReels: () -> Unit = {},
     homeLayoutMode: String = "BROADSHEET",
@@ -381,6 +383,8 @@ fun HomeScreen(
                             enabled = true,
                             techItems = techTickerItems,
                             economyItems = economyTickerItems,
+                            speedMode = tickerSpeedMode,
+                            onCycleSpeed = onCycleTickerSpeed,
                             onItemClick = { item ->
                                 if (item.newsId.isNotBlank()) {
                                     onNavigate(NegmRoutes.newsDetail(item.newsId))

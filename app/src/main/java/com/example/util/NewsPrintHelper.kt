@@ -1,6 +1,12 @@
 package com.example.util
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.os.Handler
 import android.os.Looper
 import android.print.PrintAttributes
@@ -8,9 +14,12 @@ import android.print.PrintManager
 import android.util.Log
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.FileProvider
 import com.example.data.local.InvoiceRecord
 import com.example.data.model.NewsArticle
 import com.example.data.model.VERIFIED_JOURNALIST_NAME
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -171,6 +180,164 @@ object NewsPrintHelper {
     ): Boolean {
         val html = buildPrintableInvoiceHtml(invoices, isEnglish)
         return printHtmlDocument(context, "NEGM_NEWS_Invoices", html)
+    }
+
+    /** Generates a real A4 PDF file for the commercial invoice registry and returns it. */
+    fun exportInvoicesPdf(
+        context: Context,
+        invoices: List<InvoiceRecord>,
+        isEnglish: Boolean = false
+    ): File? {
+        if (invoices.isEmpty()) return null
+        return runCatching {
+            val doc = PdfDocument()
+            val pageW = 595
+            val pageH = 842
+            val margin = 36f
+            val rowHeight = 28f
+            val maxRowsPerPage = 22
+
+            val headerBarPaint = Paint().apply { color = Color.rgb(200, 16, 46) }
+            val brandPaint = Paint().apply {
+                color = Color.WHITE
+                textSize = 18f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                isAntiAlias = true
+            }
+            val subPaint = Paint().apply {
+                color = Color.rgb(241, 245, 249)
+                textSize = 10f
+                isAntiAlias = true
+            }
+            val thBgPaint = Paint().apply { color = Color.rgb(226, 232, 240) }
+            val thPaint = Paint().apply {
+                color = Color.rgb(15, 23, 42)
+                textSize = 9.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                isAntiAlias = true
+            }
+            val cellPaint = Paint().apply {
+                color = Color.rgb(30, 41, 59)
+                textSize = 9f
+                isAntiAlias = true
+            }
+            val linePaint = Paint().apply {
+                color = Color.rgb(203, 213, 225)
+                strokeWidth = 0.8f
+            }
+            val paidPaint = Paint(cellPaint).apply { color = Color.rgb(16, 185, 129); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+            val pendingPaint = Paint(cellPaint).apply { color = Color.rgb(217, 119, 6); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+            val totalPaint = Paint().apply {
+                color = Color.rgb(15, 23, 42)
+                textSize = 11.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                isAntiAlias = true
+            }
+
+            val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
+            val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ENGLISH).format(Date())
+            val chunks = invoices.chunked(maxRowsPerPage)
+            val total = invoices.sumOf { it.amount }
+            val collected = invoices.filter { it.isPaid }.sumOf { it.amount }
+
+            chunks.forEachIndexed { pageIdx, rows ->
+                val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, pageIdx + 1).create()
+                val page = doc.startPage(pageInfo)
+                val canvas: Canvas = page.canvas
+
+                // Top crimson broadcast header
+                canvas.drawRect(0f, 0f, pageW.toFloat(), 74f, headerBarPaint)
+                canvas.drawText(
+                    if (isEnglish) "NEGM NEWS | Commercial Invoice Registry" else "NEGM NEWS | سجل الفواتير التجارية",
+                    margin,
+                    32f,
+                    brandPaint
+                )
+                canvas.drawText(
+                    "Owner: $VERIFIED_JOURNALIST_NAME • njma6797@gmail.com • $stamp • Page ${pageIdx + 1}/${chunks.size}",
+                    margin,
+                    54f,
+                    subPaint
+                )
+
+                var y = 104f
+                canvas.drawRect(margin, y, pageW - margin, y + 26f, thBgPaint)
+                val colX = floatArrayOf(margin + 6f, margin + 88f, margin + 235f, margin + 350f, margin + 432f, margin + 492f)
+                val headers = if (isEnglish) {
+                    arrayOf("Invoice #", "Client", "Service", "Amount", "Status", "Date")
+                } else {
+                    arrayOf("الرقم", "العميل", "البند", "المبلغ", "الحالة", "التاريخ")
+                }
+                headers.forEachIndexed { i, h ->
+                    canvas.drawText(h, colX[i], y + 17f, thPaint)
+                }
+                y += 26f
+
+                rows.forEach { inv ->
+                    val statusText = if (inv.isPaid) {
+                        if (isEnglish) "Paid" else "مدفوعة"
+                    } else {
+                        if (isEnglish) "Pending" else "قيد التحصيل"
+                    }
+                    canvas.drawText(inv.invoiceNumber.take(12), colX[0], y + 18f, cellPaint)
+                    canvas.drawText(inv.clientName.take(22), colX[1], y + 18f, cellPaint)
+                    canvas.drawText(inv.category.take(18), colX[2], y + 18f, cellPaint)
+                    canvas.drawText("${String.format(Locale.US, "%.2f", inv.amount)} ${inv.currency}", colX[3], y + 18f, cellPaint)
+                    canvas.drawText(statusText, colX[4], y + 18f, if (inv.isPaid) paidPaint else pendingPaint)
+                    canvas.drawText(dateFmt.format(Date(inv.createdEpochMs)), colX[5] - 18f, y + 18f, cellPaint)
+                    y += rowHeight
+                    canvas.drawLine(margin, y, pageW - margin, y, linePaint)
+                }
+
+                if (pageIdx == chunks.lastIndex) {
+                    y += 26f
+                    canvas.drawText(
+                        "${if (isEnglish) "Total" else "الإجمالي"}: ${String.format(Locale.US, "%.2f", total)}   |   " +
+                            "${if (isEnglish) "Collected" else "المحصّل"}: ${String.format(Locale.US, "%.2f", collected)}   |   " +
+                            "${if (isEnglish) "Pending" else "المتبقي"}: ${String.format(Locale.US, "%.2f", (total - collected).coerceAtLeast(0.0))}",
+                        margin,
+                        y,
+                        totalPaint
+                    )
+                }
+                doc.finishPage(page)
+            }
+
+            val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val outFile = File(dir, "NEGM_NEWS_Invoices_${System.currentTimeMillis()}.pdf")
+            FileOutputStream(outFile).use { fos -> doc.writeTo(fos) }
+            doc.close()
+            outFile
+        }.onFailure {
+            Log.w(TAG, "PDF export error: ${it.message}")
+        }.getOrNull()
+    }
+
+    fun exportAndShareInvoicePdf(
+        context: Context,
+        invoices: List<InvoiceRecord>,
+        isEnglish: Boolean = false
+    ): File? {
+        val file = exportInvoicesPdf(context, invoices, isEnglish) ?: return null
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "NEGM NEWS Commercial Invoice Registry")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(
+                intent,
+                if (isEnglish) "Share or Save Invoice PDF" else "مشاركة أو حفظ ملف الفواتير PDF"
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        }.onFailure {
+            Log.w(TAG, "PDF share chooser error: ${it.message}")
+        }
+        return file
     }
 
     private fun printHtmlDocument(context: Context, jobName: String, html: String): Boolean {

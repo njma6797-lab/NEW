@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PersonAdd
@@ -170,7 +171,9 @@ fun AdminDashboardScreen(
     cloudAnalyticsSummary: AnalyticsSummary? = null,
     cloudHealthStatus: String = "",
     isCheckingCloudHealth: Boolean = false,
-    onVerifyAndSyncFirebase: () -> Unit = {}
+    onVerifyAndSyncFirebase: () -> Unit = {},
+    isSendingOneClickAlert: Boolean = false,
+    onOneClickBroadcastAlert: () -> Unit = {}
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -281,6 +284,70 @@ fun AdminDashboardScreen(
             // Quick 1-Tap Breaking Dispatch Studio
             item {
                 QuickBreakingStudioCard(onPublish = onQuickPublishBreaking)
+            }
+
+            // One-Click Instant Broadcast Push Notification Alert
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = NegmCrimson.copy(alpha = 0.11f)),
+                    border = BorderStroke(1.2.dp, NegmCrimson.copy(alpha = 0.72f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_one_click_broadcast_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = NegmCrimson,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "إشعار فوري بضغطة واحدة",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "يرسل أحدث خبر عاجل فوراً لجميع القراء المشتركين",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = onOneClickBroadcastAlert,
+                            enabled = !isSendingOneClickAlert,
+                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.testTag("admin_one_click_broadcast_btn")
+                        ) {
+                            if (isSendingOneClickAlert) {
+                                CircularProgressIndicator(Modifier.size(16.dp), color = NegmWhite, strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.FlashOn, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("إرسال فوري", color = NegmWhite, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
 
             // Prominent Facebook 15-Minute Auto-Publish Quick Access Banner

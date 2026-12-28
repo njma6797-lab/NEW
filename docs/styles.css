@@ -933,8 +933,46 @@ html[data-reduce-motion="1"] .breaking-neon-banner::before {
   gap: 40px;
   white-space: nowrap;
   padding-inline: 20px;
-  animation: tickerFadeIn 0.45s ease-out both, tickerScroll 42s linear infinite;
+  animation: tickerFadeIn 0.45s ease-out both, tickerScroll var(--ticker-duration, 42s) linear infinite;
   transition: filter 0.3s ease;
+}
+
+.ticker-speed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(8, 12, 22, 0.65);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+}
+
+.ticker-speed-btn:hover,
+.ticker-speed-btn.is-fast {
+  border-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.22);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
+}
+
+.owner-broadcast-card {
+  border: 1px solid rgba(255, 34, 82, 0.58) !important;
+  background: linear-gradient(135deg, rgba(200, 16, 46, 0.14), rgba(14, 20, 36, 0.92)) !important;
+}
+
+.owner-broadcast-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .breaking-neon-banner:hover .ticker-track,

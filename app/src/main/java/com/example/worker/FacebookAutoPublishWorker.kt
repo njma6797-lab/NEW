@@ -600,44 +600,194 @@ object FacebookGraphPublisher {
 
     /** Extract normalized headline fingerprint from an existing live Facebook post message. */
     fun extractLivePostFingerprint(message: String): String {
-        val firstLine = message.lineSequence()
+        val candidateLine = message.lineSequence()
             .map { it.trim() }
-            .firstOrNull { it.length > 8 }
+            .firstOrNull { line ->
+                line.length > 10 &&
+                    !line.contains("━") &&
+                    !line.contains("نشرة #") &&
+                    !line.contains("نشرة فيديو #") &&
+                    !line.contains("متابعة وتحرير") &&
+                    !line.contains("توقيت القاهرة") &&
+                    !line.contains("اقرأ التفاصيل") &&
+                    !line.startsWith("#") &&
+                    !line.equals("negm news", ignoreCase = true)
+            }
             .orEmpty()
-        val cleaned = if (firstLine.contains("|")) {
-            firstLine.substringAfter("|").trim()
+        val cleaned = if (candidateLine.contains("|")) {
+            val after = candidateLine.substringAfter("|").trim()
+            val before = candidateLine.substringBefore("|").trim()
+            if (after.contains("نشرة") || after.contains("negm", ignoreCase = true)) before else after
         } else {
-            firstLine
+            candidateLine
         }
         return normalizeTitleFingerprint(cleaned)
+    }
+
+    private fun tokenizeForSimilarity(normalized: String): Set<String> {
+        val stop = setOf("من", "في", "على", "إلى", "عن", "مع", "بعد", "قبل", "بين", "حول", "وسط", "عاجل", "أخبار", "تقرير", "خاص", "العالم", "اليوم")
+        return normalized.split(" ")
+            .map { it.trim() }
+            .filter { it.length >= 3 && it !in stop }
+            .toSet()
+    }
+
+    fun isTitleSimilarToAny(title: String, existingNormalizedTitles: Set<String>): Boolean {
+        val norm = normalizeTitleFingerprint(title)
+        if (norm.isBlank()) return false
+        if (norm in existingNormalizedTitles) return true
+        val prefix = norm.take(30)
+        if (prefix.length >= 22 && existingNormalizedTitles.any { it.startsWith(prefix) || norm.startsWith(it.take(30)) && it.length >= 22 }) {
+            return true
+        }
+        val tokens = tokenizeForSimilarity(norm)
+        if (tokens.size < 3) return false
+        for (existing in existingNormalizedTitles) {
+            val exTokens = tokenizeForSimilarity(existing)
+            if (exTokens.size < 3) continue
+            val intersection = tokens.intersect(exTokens).size
+            val union = tokens.union(exTokens).size
+            if (union > 0 && (intersection.toDouble() / union.toDouble()) >= 0.62) {
+                return true
+            }
+        }
+        return false
+    }
+
+    data class LivePageAuditResult(
+        val ok: Boolean,
+        val fingerprints: Set<String> = emptySet(),
+        val articleIds: Set<String> = emptySet(),
+        val highestEdition: Int = 0,
+        val duplicatePostIdsToDelete: List<String> = emptyList(),
+        val errorMessage: String = ""
+    )
+
+    /**
+     * Scans up to 100 live Facebook Page posts (fail-closed on network/API errors) to collect:
+     * - normalized headline fingerprints
+     * - embedded `?news=<id>` IDs
+     * - highest `نشرة #NNN` edition number
+     * - older duplicate post IDs for automatic silent cleanup
+     */
+    suspend fun auditLivePagePosts(
+        pageId: String,
+        pageAccessToken: String,
+        limit: Int = 100
+    ): LivePageAuditResult = withContext(Dispatchers.IO) {
+        val pid = pageId.trim()
+        val tok = pageAccessToken.trim()
+        if (pid.isBlank() || tok.isBlank()) {
+            return@withContext LivePageAuditResult(ok = false, errorMessage = "بيانات الصفحة غير مكتملة.")
+        }
+        try {
+            val encTok = URLEncoder.encode(tok, "UTF-8")
+            val primaryUrl = "$GRAPH_BASE/$pid/posts?fields=id,message,full_picture,created_time&limit=$limit&access_token=$encTok"
+            val rawPosts = mutableListOf<Triple<String, String, Boolean>>()
+            var lastError = ""
+            var fetchSucceeded = false
+
+            for (url in listOf(
+                primaryUrl,
+                "$GRAPH_BASE/$pid/published_posts?fields=id,message,full_picture,created_time&limit=$limit&access_token=$encTok"
+            )) {
+                client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    val json = runCatching { JSONObject(body) }.getOrNull()
+                    if (resp.isSuccessful && json != null) {
+                        val arr = json.optJSONArray("data")
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val obj = arr.optJSONObject(i) ?: continue
+                                val id = obj.optString("id")
+                                if (id.isNotBlank()) {
+                                    rawPosts.add(
+                                        Triple(
+                                            id,
+                                            obj.optString("message"),
+                                            obj.optString("full_picture").isNotBlank()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        fetchSucceeded = true
+                    } else {
+                        lastError = json?.optJSONObject("error")?.optString("message")
+                            ?.takeIf { it.isNotBlank() } ?: "HTTP ${resp.code}"
+                    }
+                }
+                if (fetchSucceeded) break
+            }
+
+            if (!fetchSucceeded) {
+                return@withContext LivePageAuditResult(ok = false, errorMessage = lastError.ifBlank { "تعذر فحص منشورات الصفحة" })
+            }
+
+            val fps = mutableSetOf<String>()
+            val ids = mutableSetOf<String>()
+            var maxEd = 0
+            val editionRegex = Regex("نشرة\\s*#(\\d{1,5})")
+            val newsIdRegex = Regex("[?&]news=([a-zA-Z0-9_-]+)")
+            val keptFingerprints = mutableListOf<String>()
+            val duplicateIds = mutableListOf<String>()
+
+            // Posts arrive newest-first: keep newest post (preferring posts with picture) and flag duplicates
+            val ordered = rawPosts.sortedByDescending { (_, _, hasPic) -> if (hasPic) 1 else 0 }
+            for ((postId, msg, _) in ordered) {
+                editionRegex.findAll(msg).forEach { m ->
+                    val n = m.groupValues[1].toIntOrNull() ?: 0
+                    if (n > maxEd) maxEd = n
+                }
+                newsIdRegex.find(msg)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                val fp = extractLivePostFingerprint(msg)
+                if (fp.length >= 12) {
+                    if (isTitleSimilarToAny(fp, keptFingerprints.toSet())) {
+                        duplicateIds.add(postId)
+                    } else {
+                        keptFingerprints.add(fp)
+                        fps.add(fp)
+                    }
+                }
+            }
+
+            LivePageAuditResult(
+                ok = true,
+                fingerprints = fps,
+                articleIds = ids,
+                highestEdition = maxEd,
+                duplicatePostIdsToDelete = duplicateIds.distinct()
+            )
+        } catch (e: Exception) {
+            LivePageAuditResult(ok = false, errorMessage = e.message ?: "خطأ اتصال بـ Facebook")
+        }
+    }
+
+    /** Silently deletes known duplicate post IDs on the Facebook Page. */
+    suspend fun deleteDuplicatePostsQuietly(pageAccessToken: String, postIds: List<String>): Int = withContext(Dispatchers.IO) {
+        if (postIds.isEmpty() || pageAccessToken.isBlank()) return@withContext 0
+        val encTok = URLEncoder.encode(pageAccessToken.trim(), "UTF-8")
+        var deleted = 0
+        for (postId in postIds.take(15)) {
+            val ok = runCatching {
+                val delUrl = "$GRAPH_BASE/$postId?access_token=$encTok"
+                client.newCall(Request.Builder().url(delUrl).delete().build()).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            if (ok) deleted++
+            delay(180L)
+        }
+        deleted
     }
 
     /** Fetches live post title fingerprints from Facebook to guarantee zero duplicates across Android + Web. */
     suspend fun fetchLivePageTitleFingerprints(
         pageId: String,
         pageAccessToken: String,
-        limit: Int = 30
-    ): Set<String> = withContext(Dispatchers.IO) {
-        val pid = pageId.trim()
-        val tok = pageAccessToken.trim()
-        if (pid.isBlank() || tok.isBlank()) return@withContext emptySet()
-        runCatching {
-            val encTok = URLEncoder.encode(tok, "UTF-8")
-            val url = "$GRAPH_BASE/$pid/posts?fields=id,message&limit=$limit&access_token=$encTok"
-            client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext emptySet()
-                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("data") ?: return@withContext emptySet()
-                val out = mutableSetOf<String>()
-                for (i in 0 until arr.length()) {
-                    val msg = arr.optJSONObject(i)?.optString("message").orEmpty()
-                    val fp = extractLivePostFingerprint(msg)
-                    if (fp.length >= 12) out.add(fp)
-                    val newsParam = Regex("[?&]news=([a-zA-Z0-9_-]+)").find(msg)?.groupValues?.getOrNull(1)
-                    if (!newsParam.isNullOrBlank()) out.add("id:$newsParam")
-                }
-                out
-            }
-        }.getOrDefault(emptySet())
+        limit: Int = 80
+    ): Set<String> {
+        val audit = auditLivePagePosts(pageId, pageAccessToken, limit)
+        if (!audit.ok) return emptySet()
+        return audit.fingerprints + audit.articleIds.map { "id:$it" }
     }
 
     /** Returns the highest live `#NNN` edition number found on the Facebook Page so Android & Web stay synchronized. */
@@ -941,72 +1091,73 @@ object FacebookGraphPublisher {
             Result.failure(e)
         }
     }
-}
 
-class FacebookAutoPublishWorker(
-    appContext: Context,
-    workerParams: WorkerParameters
-) : CoroutineWorker(appContext, workerParams) {
-
-    override suspend fun doWork(): Result {
+    /**
+     * Reusable in-process batch publisher called by both WorkManager AND the 2-minute foreground loop
+     * so publishing stays rock-solid even when Android Doze throttles background jobs.
+     */
+    suspend fun runBatchNow(applicationContext: Context, isManual: Boolean = false): Boolean {
         val store = PreferencesStore(applicationContext)
         val prefs = store.preferences.first()
-        val isManual = inputData.getBoolean(KEY_MANUAL_TRIGGER, false)
 
         if (!prefs.fbAutoPublishEnabled && !isManual) {
-            return Result.success()
+            return true
         }
         if (prefs.fbAutoPublishPageId.isBlank() || prefs.fbAutoPublishPageToken.isBlank()) {
             store.recordFbAutoPublishStatus("بانتظار تحديد معرف الصفحة ورمز Page Access Token الصالح.")
-            return Result.success()
+            return true
         }
 
-        // Guard against safety-net PeriodicWork overlapping a recent short run
         val minGapMs = ((prefs.fbAutoPublishIntervalMinutes * 60_000L) - 25_000L).coerceAtLeast(85_000L)
         if (!isManual && prefs.fbAutoPublishLastRunMs > 0L && (System.currentTimeMillis() - prefs.fbAutoPublishLastRunMs) < minGapMs) {
-            return Result.success()
+            return true
         }
 
         if (!FacebookGraphPublisher.publishMutex.tryLock()) {
-            return Result.success()
+            return true
         }
         return try {
             val repo = NewsRepository(applicationContext)
-            var allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 80)
+            var allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 100)
             val seenIds = prefs.fbAutoPublishPublishedIdsCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
             val seenTitles = prefs.fbAutoPublishPublishedTitlesCsv.split("|").filter { it.isNotBlank() }.toMutableSet()
 
-            // Live cross-platform deduplication + live edition counter sync against Facebook Page
-            val liveFingerprints = FacebookGraphPublisher.fetchLivePageTitleFingerprints(
+            // Fail-closed live audit against Facebook Page (up to 100 posts + auto-cleanup of any existing duplicates)
+            val audit = FacebookGraphPublisher.auditLivePagePosts(
                 pageId = prefs.fbAutoPublishPageId,
                 pageAccessToken = prefs.fbAutoPublishPageToken,
-                limit = 30
+                limit = 100
             )
-            liveFingerprints.forEach { fp ->
-                if (fp.startsWith("id:")) seenIds.add(fp.removePrefix("id:"))
-                else seenTitles.add(fp)
+            if (!audit.ok) {
+                store.recordFbAutoPublishStatus("⏸ تم تأجيل الدفعة مؤقتاً لمنع التكرار (${audit.errorMessage}). سيتم إعادة المحاولة تلقائياً.")
+                return false
             }
-            val liveMaxEdition = FacebookGraphPublisher.fetchHighestLiveEditionNumber(
-                pageId = prefs.fbAutoPublishPageId,
-                pageAccessToken = prefs.fbAutoPublishPageToken,
-                limit = 25
-            )
+            seenIds.addAll(audit.articleIds)
+            seenTitles.addAll(audit.fingerprints)
 
-            // Auto-refresh live RSS feeds whenever the unpublished pool gets low so 2-min cadence keeps renewing!
+            // Auto-clean any duplicate posts found live on the page so user never has to tap cleanup manually!
+            val autoDeleted = if (audit.duplicatePostIdsToDelete.isNotEmpty()) {
+                FacebookGraphPublisher.deleteDuplicatePostsQuietly(
+                    prefs.fbAutoPublishPageToken,
+                    audit.duplicatePostIdsToDelete
+                )
+            } else 0
+
+            // Auto-refresh live RSS feeds whenever unpublished fresh pool is low (< 4)
             val initialFreshCount = allRecent.count { art ->
-                val fp = FacebookGraphPublisher.normalizeTitleFingerprint(art.title)
-                !seenIds.contains(art.id) && (fp.isBlank() || !seenTitles.contains(fp))
+                !seenIds.contains(art.id) && !FacebookGraphPublisher.isTitleSimilarToAny(art.title, seenTitles)
             }
             if (initialFreshCount < 4) {
                 runCatching { repo.refreshLiveWireNews(prefs.appLanguage) }
-                allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 80)
+                allRecent = repo.getRecentPublishedArticlesOnce(prefs.appLanguage, limit = 100)
             }
 
             val batch = allRecent
                 .sortedByDescending { FacebookGraphPublisher.scoreArticleStrength(it) }
                 .filter { art ->
                     val fp = FacebookGraphPublisher.normalizeTitleFingerprint(art.title)
-                    val isDup = seenIds.contains(art.id) || (fp.isNotBlank() && seenTitles.contains(fp))
+                    val isDup = seenIds.contains(art.id) ||
+                        FacebookGraphPublisher.isTitleSimilarToAny(art.title, seenTitles)
                     if (!isDup) {
                         seenIds.add(art.id)
                         if (fp.isNotBlank()) seenTitles.add(fp)
@@ -1016,14 +1167,12 @@ class FacebookAutoPublishWorker(
                 .take(FacebookGraphPublisher.DEFAULT_BATCH_SIZE)
 
             if (batch.isEmpty()) {
-                store.recordFbAutoPublishStatus("جاري انتظار أخبار جديدة بعد تحديث الخلاصات الحية (تم منع التكرار بنجاح).")
-                if (prefs.fbAutoPublishEnabled && prefs.fbAutoPublishIntervalMinutes < 15) {
-                    FacebookAutoPublishScheduler.scheduleNextShortRun(applicationContext, prefs.fbAutoPublishIntervalMinutes)
-                }
-                return Result.success()
+                val cleanNote = if (autoDeleted > 0) " • تم حذف $autoDeleted منشور مكرر تلقائياً" else ""
+                store.recordFbAutoPublishStatus("⏳ بانتظار أخبار جديدة بعد تحديث الخلاصات الحية (حماية ضد التكرار نشطة$cleanNote).")
+                return true
             }
 
-            var currentEdition = maxOf(prefs.fbAutoPublishEditionNumber, liveMaxEdition + 1)
+            var currentEdition = maxOf(prefs.fbAutoPublishEditionNumber, audit.highestEdition + 1)
             val pageName = prefs.fbAutoPublishPageName.ifBlank { "NEGM NEWS" }
             val receipts = mutableListOf<String>()
             var lastError: String? = null
@@ -1058,33 +1207,44 @@ class FacebookAutoPublishWorker(
                     },
                     onFailure = { err ->
                         lastError = err.message
-                        Log.w(TAG, "FB auto-publish item failed: ${err.message}")
+                        Log.w("FbAutoPublish", "FB auto-publish item failed: ${err.message}")
                     }
                 )
                 if (idx < batch.lastIndex) delay(1600L)
             }
 
+            val cleanNote = if (autoDeleted > 0) " • تم تنظيف $autoDeleted مكرر تلقائياً" else ""
             if (receipts.isNotEmpty()) {
-                val summary = "✓ تم نشر ${receipts.size} خبر ببنر رسمي بدون تكرار: ${receipts.joinToString(" • ")}" +
+                val summary = "✓ تم نشر ${receipts.size} خبر ببنر رسمي بدون تكرار: ${receipts.joinToString(" • ")}$cleanNote" +
                     (lastError?.let { " | تعذر: $it" } ?: "")
                 store.recordFbAutoPublishStatus(summary)
             } else {
-                store.recordFbAutoPublishStatus(lastError ?: "تعذر النشر التلقائي على فيسبوك.")
+                store.recordFbAutoPublishStatus((lastError ?: "تعذر النشر التلقائي على فيسبوك.") + cleanNote)
             }
 
-            // Re-arm chained 5-minute run when interval < WorkManager's 15-min periodic floor
+            receipts.isNotEmpty()
+        } catch (e: Exception) {
+            Log.w("FbAutoPublish", "FB auto-publish worker error: ${e.message}")
+            store.recordFbAutoPublishStatus("خطأ غير متوقع: ${e.message}")
+            false
+        } finally {
+            FacebookGraphPublisher.publishMutex.unlock()
             if (prefs.fbAutoPublishEnabled && prefs.fbAutoPublishIntervalMinutes < 15) {
                 FacebookAutoPublishScheduler.scheduleNextShortRun(applicationContext, prefs.fbAutoPublishIntervalMinutes)
             }
-
-            if (receipts.isNotEmpty()) Result.success() else Result.retry()
-        } catch (e: Exception) {
-            Log.w(TAG, "FB auto-publish worker error: ${e.message}")
-            store.recordFbAutoPublishStatus("خطأ غير متوقع: ${e.message}")
-            Result.retry()
-        } finally {
-            FacebookGraphPublisher.publishMutex.unlock()
         }
+    }
+}
+
+class FacebookAutoPublishWorker(
+    appContext: Context,
+    workerParams: WorkerParameters
+) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun doWork(): Result {
+        val isManual = inputData.getBoolean(KEY_MANUAL_TRIGGER, false)
+        val ok = FacebookGraphPublisher.runBatchNow(applicationContext, isManual = isManual)
+        return if (ok) Result.success() else Result.retry()
     }
 
     companion object {

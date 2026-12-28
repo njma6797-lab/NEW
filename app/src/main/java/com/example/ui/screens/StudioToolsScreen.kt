@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MovieCreation
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Share
@@ -613,6 +614,35 @@ fun StudioToolsScreen(
                                         Spacer(Modifier.width(6.dp))
                                         Text(if (isEn) "Export CSV" else "تصدير CSV")
                                     }
+                                }
+                                Button(
+                                    onClick = {
+                                        if (invoices.isEmpty()) {
+                                            onFeedback(if (isEn) "No invoices to export" else "لا توجد فواتير لتصدير PDF")
+                                        } else {
+                                            val file = NewsPrintHelper.exportAndShareInvoicePdf(context, invoices, isEn)
+                                            onFeedback(
+                                                if (file != null) {
+                                                    if (isEn) "PDF invoice registry exported successfully" else "تم تصدير سجل الفواتير بصيغة PDF بنجاح"
+                                                } else {
+                                                    if (isEn) "Could not generate PDF file" else "تعذر إنشاء ملف PDF للفواتير"
+                                                }
+                                            )
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("invoice_export_pdf_btn")
+                                ) {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isEn) "Export Registry as PDF" else "تصدير سجل الفواتير مباشرة PDF",
+                                        color = NegmWhite,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }

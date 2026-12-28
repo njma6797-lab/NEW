@@ -1377,6 +1377,32 @@ function renderArticleCardHtml(art) {
 let tickerAudioEnabled = false;
 let tickerFilterMode = "all";
 let tickerControlsWired = false;
+const TICKER_SPEED_KEY = "negm_ticker_speed";
+const TICKER_SPEED_MAP = {
+  slow: { label: "0.5×", duration: "64s", title: "بطيء" },
+  normal: { label: "1×", duration: "42s", title: "عادي" },
+  fast: { label: "2×", duration: "22s", title: "سريع" }
+};
+let tickerSpeedMode = (() => {
+  try {
+    const saved = localStorage.getItem(TICKER_SPEED_KEY) || "normal";
+    return TICKER_SPEED_MAP[saved] ? saved : "normal";
+  } catch (_) {
+    return "normal";
+  }
+})();
+
+function applyTickerSpeedUI() {
+  const cfg = TICKER_SPEED_MAP[tickerSpeedMode] || TICKER_SPEED_MAP.normal;
+  const bar = $("breakingTickerBar");
+  const btn = $("tickerSpeedToggleBtn");
+  if (bar) bar.style.setProperty("--ticker-duration", cfg.duration);
+  if (btn) {
+    btn.textContent = cfg.label;
+    btn.classList.toggle("is-fast", tickerSpeedMode === "fast");
+    btn.setAttribute("aria-label", `سرعة الشريط العاجل: ${cfg.title} (${cfg.label})`);
+  }
+}
 
 function stopTickerSpeech() {
   try {
@@ -1455,6 +1481,14 @@ function wireTickerControlsOnce() {
       }
     });
   }
+  applyTickerSpeedUI();
+  $("tickerSpeedToggleBtn")?.addEventListener("click", () => {
+    tickerSpeedMode = tickerSpeedMode === "slow" ? "normal" : tickerSpeedMode === "normal" ? "fast" : "slow";
+    try { localStorage.setItem(TICKER_SPEED_KEY, tickerSpeedMode); } catch (_) {}
+    applyTickerSpeedUI();
+    const cfg = TICKER_SPEED_MAP[tickerSpeedMode];
+    showToast(`سرعة شريط الأخبار العاجلة: ${cfg.title} (${cfg.label})`);
+  });
 }
 
 function renderBreakingTicker() {
@@ -4209,6 +4243,104 @@ function exportInvoicesCsvWeb() {
   showToast("تم تصدير سجل الفواتير CSV بنجاح.");
 }
 
+function exportInvoicesPdfWeb() {
+  if (!state.invoices || !state.invoices.length) {
+    showToast("لا توجد فواتير مسجلة لتصدير PDF.");
+    return;
+  }
+  const isEn = state.lang === "en";
+  const dir = isEn ? "ltr" : "rtl";
+  let total = 0;
+  let collected = 0;
+  const rowsHtml = state.invoices.map((inv, idx) => {
+    const amt = Number(inv.amount) || 0;
+    total += amt;
+    if (inv.paid) collected += amt;
+    const statusText = inv.paid ? (isEn ? "Paid" : "مدفوعة") : (isEn ? "Pending" : "معلقة");
+    const statusColor = inv.paid ? "#047857" : "#b91c1c";
+    return `<tr>
+      <td>${idx + 1}</td>
+      <td>${escapeHtml(inv.client || "-")}</td>
+      <td>${amt.toFixed(2)} ${escapeHtml(inv.currency || "EGP")}</td>
+      <td>${escapeHtml(inv.date || "-")}</td>
+      <td style="color:${statusColor};font-weight:700;">${statusText}</td>
+      <td>${escapeHtml(inv.note || "")}</td>
+    </tr>`;
+  }).join("");
+  const reportHtml = `<!doctype html>
+<html lang="${isEn ? "en" : "ar"}" dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<title>${isEn ? "NEGM NEWS Invoice Registry" : "سجل فواتير نجم نيوز"}</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;margin:24px;color:#0f172a;direction:${dir};}
+  .hdr{background:#c8102e;color:#fff;padding:18px 22px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;}
+  .hdr h1{margin:0;font-size:20px;}
+  .hdr small{opacity:.9;font-size:12px;}
+  .kpis{display:flex;gap:12px;margin:16px 0;}
+  .kpi{flex:1;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;}
+  .kpi small{display:block;color:#475569;font-size:12px;}
+  .kpi strong{font-size:17px;}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px;}
+  th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:${isEn ? "left" : "right"};}
+  th{background:#0f172a;color:#fff;}
+  tr:nth-child(even) td{background:#f8fafc;}
+  .ftr{margin-top:18px;font-size:11px;color:#64748b;text-align:center;}
+  @media print{body{margin:10px;}}
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>${isEn ? "NEGM NEWS — Commercial Invoice Registry" : "نجم نيوز — سجل الفواتير التجارية"}</h1>
+      <small>${new Date().toLocaleString(isEn ? "en-US" : "ar-EG")}</small>
+    </div>
+    <strong>NEGM NEWS</strong>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><small>${isEn ? "Invoices" : "عدد الفواتير"}</small><strong>${state.invoices.length}</strong></div>
+    <div class="kpi"><small>${isEn ? "Total" : "الإجمالي"}</small><strong>${total.toFixed(2)}</strong></div>
+    <div class="kpi"><small>${isEn ? "Collected" : "المحصّل"}</small><strong style="color:#047857;">${collected.toFixed(2)}</strong></div>
+    <div class="kpi"><small>${isEn ? "Remaining" : "المتبقي"}</small><strong style="color:#b91c1c;">${(total - collected).toFixed(2)}</strong></div>
+  </div>
+  <table>
+    <thead><tr>
+      <th>#</th>
+      <th>${isEn ? "Client" : "العميل"}</th>
+      <th>${isEn ? "Amount" : "المبلغ"}</th>
+      <th>${isEn ? "Date" : "التاريخ"}</th>
+      <th>${isEn ? "Status" : "الحالة"}</th>
+      <th>${isEn ? "Note" : "الوصف"}</th>
+    </tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <div class="ftr">NEGM NEWS • negmnews.web.app</div>
+</body></html>`;
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+  document.body.appendChild(frame);
+  const docWin = frame.contentWindow;
+  const docRef = frame.contentDocument || docWin?.document;
+  if (!docRef || !docWin) {
+    document.body.removeChild(frame);
+    window.print();
+    return;
+  }
+  docRef.open();
+  docRef.write(reportHtml);
+  docRef.close();
+  setTimeout(() => {
+    try {
+      docWin.focus();
+      docWin.print();
+    } catch (_) {
+      window.print();
+    }
+    setTimeout(() => frame.remove(), 1200);
+  }, 260);
+  showToast("جاري تجهيز ملف PDF لسجل الفواتير — اختر «حفظ بتنسيق PDF».");
+}
+
 function openStudioToolsModal(tab = "split") {
   const modal = $("studioToolsModal");
   if (!modal) return;
@@ -4643,6 +4775,7 @@ function initEvents() {
     showToast("تمت إضافة الفاتورة بنجاح.");
   });
   $("invoicePrintBtn")?.addEventListener("click", () => window.print());
+  $("invoiceExportPdfBtn")?.addEventListener("click", exportInvoicesPdfWeb);
   $("invoiceExportCsvBtn")?.addEventListener("click", exportInvoicesCsvWeb);
   $("invoiceListContainer")?.addEventListener("click", async (e) => {
     const tog = e.target.closest("[data-inv-toggle]");
@@ -6155,6 +6288,37 @@ function scoreArticleForFb(art) {
   return score;
 }
 
+function tokenizeFbTitle(title) {
+  const stop = new Set(["في", "من", "على", "إلى", "عن", "مع", "هذا", "هذه", "ذلك", "التي", "الذي", "بين", "بعد", "قبل", "حول", "خلال", "نجم", "نيوز", "the", "and", "for", "with", "from", "that"]);
+  return new Set(
+    normalizeFbTitleKey(title)
+      .split(/\s+/)
+      .filter((t) => t.length >= 3 && !stop.has(t))
+  );
+}
+
+function isFbTitleSimilarToAny(title, existingSet) {
+  const fp = normalizeFbTitleKey(title);
+  if (!fp) return false;
+  if (existingSet.has(fp)) return true;
+  const candTokens = tokenizeFbTitle(title);
+  for (const prev of existingSet) {
+    if (!prev || prev.length < 12) continue;
+    const minPrefix = Math.min(24, fp.length, prev.length);
+    if (minPrefix >= 18 && fp.slice(0, minPrefix) === prev.slice(0, minPrefix)) return true;
+    if (candTokens.size >= 3) {
+      const prevTokens = tokenizeFbTitle(prev);
+      if (prevTokens.size >= 3) {
+        let overlap = 0;
+        for (const t of candTokens) if (prevTokens.has(t)) overlap++;
+        const union = candTokens.size + prevTokens.size - overlap;
+        if (union > 0 && overlap / union >= 0.62) return true;
+      }
+    }
+  }
+  return false;
+}
+
 function pickDistinctArticlesForFb(allArticles, cfg, count = FB_AUTO_BATCH_SIZE) {
   const seenIds = new Set(cfg.publishedIds || []);
   const seenTitles = new Set(cfg.publishedTitles || []);
@@ -6162,8 +6326,8 @@ function pickDistinctArticlesForFb(allArticles, cfg, count = FB_AUTO_BATCH_SIZE)
   const picked = [];
   for (const art of ranked) {
     if (!art || !art.id || !String(art.title || "").trim()) continue;
+    if (seenIds.has(art.id) || isFbTitleSimilarToAny(art.title, seenTitles)) continue;
     const tKey = normalizeFbTitleKey(art.title);
-    if (seenIds.has(art.id) || (tKey && seenTitles.has(tKey))) continue;
     seenIds.add(art.id);
     if (tKey) seenTitles.add(tKey);
     picked.push(art);
@@ -6388,53 +6552,122 @@ function renderFbAutoUI(cfg) {
 let isFbAutoPublishRunning = false;
 
 function extractLiveFbPostFingerprint(msg) {
-  const firstLine = String(msg || "")
+  const lines = String(msg || "")
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .find((l) => l.length > 8) || "";
-  const cleaned = firstLine.includes("|") ? firstLine.slice(firstLine.indexOf("|") + 1).trim() : firstLine;
+    .filter((l) => l.length > 0);
+  const candidate = lines.find((l) => {
+    const low = l.toLowerCase();
+    if (l.length < 10) return false;
+    if (/^[━─—\-_*•]{4,}$/.test(l)) return false;
+    if (l.startsWith("#") || l.startsWith("http")) return false;
+    if (/(?:متابعة وتحرير|توقيت القاهرة|اقرأ التفاصيل|شاهد الفيديو|القسم:|المصدر:|negm news)/i.test(low)) return false;
+    return true;
+  }) || "";
+  if (!candidate) return "";
+  let cleaned = candidate;
+  if (cleaned.includes("|")) {
+    const parts = cleaned.split("|").map((p) => p.trim()).filter(Boolean);
+    const nonMeta = parts.find((p) => p.length >= 12 && !/نشرة\s*#|نشرة فيديو\s*#|negm news/i.test(p));
+    cleaned = nonMeta || parts[parts.length - 1] || cleaned;
+  }
+  cleaned = cleaned.replace(/^(?:🔴|🚨|📌|📊|🌍|▶️|🎬|⚡|📰|🔥|✅)\s*/gu, "");
+  cleaned = cleaned.replace(/نشرة(?:\s+فيديو)?\s*#\s*\d+/gi, "").trim();
   return normalizeFbTitleKey(cleaned);
 }
 
-async function fetchLiveFbPageFingerprints(cfg, limit = 30) {
-  const out = new Set();
-  if (!cfg.pageId || !cfg.token) return out;
-  try {
-    const url = `${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/posts?fields=id,message&limit=${limit}&access_token=${encodeURIComponent(cfg.token)}`;
-    const resp = await fetch(url);
-    if (!resp.ok) return out;
-    const data = await resp.json().catch(() => ({}));
-    for (const p of data.data || []) {
-      const msg = String(p.message || "");
-      const fp = extractLiveFbPostFingerprint(msg);
-      if (fp.length >= 12) out.add(fp);
-      const m = msg.match(/[?&]news=([a-zA-Z0-9_-]+)/);
-      if (m && m[1]) out.add(`id:${m[1]}`);
+async function auditLiveFbPage(cfg, limit = 100) {
+  if (!cfg.pageId || !cfg.token) {
+    return { ok: false, error: "Page ID / Token غير متوفر", fingerprints: new Set(), ids: new Set(), highestEdition: 0, duplicatePostIds: [] };
+  }
+  const endpoints = ["posts", "published_posts"];
+  let lastErr = "تعذر الاتصال بصفحة فيسبوك";
+  for (const ep of endpoints) {
+    try {
+      const url = `${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/${ep}?fields=id,message,full_picture,created_time&limit=${limit}&access_token=${encodeURIComponent(cfg.token)}`;
+      const resp = await fetch(url);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        lastErr = data?.error?.message || `HTTP ${resp.status}`;
+        continue;
+      }
+      const posts = data.data || [];
+      const fingerprints = new Set();
+      const ids = new Set();
+      const keptByFp = new Map();
+      const duplicatePostIds = [];
+      let highestEdition = 0;
+
+      for (const p of posts) {
+        const postId = String(p.id || "");
+        const msg = String(p.message || "");
+        const hasPic = Boolean(p.full_picture);
+        const fp = extractLiveFbPostFingerprint(msg);
+        const mId = msg.match(/[?&]news=([a-zA-Z0-9_-]+)/);
+        if (mId && mId[1]) ids.add(mId[1]);
+        for (const em of msg.matchAll(/نشرة(?:\s+فيديو)?\s*#\s*(\d+)/g)) {
+          const n = Number(em[1]) || 0;
+          if (n > highestEdition) highestEdition = n;
+        }
+        if (fp.length >= 12) {
+          let matchKey = null;
+          for (const existingFp of keptByFp.keys()) {
+            if (isFbTitleSimilarToAny(fp, new Set([existingFp]))) {
+              matchKey = existingFp;
+              break;
+            }
+          }
+          if (matchKey) {
+            const existing = keptByFp.get(matchKey);
+            if (hasPic && !existing.hasPic) {
+              duplicatePostIds.push(existing.postId);
+              keptByFp.set(matchKey, { postId, hasPic });
+            } else if (postId) {
+              duplicatePostIds.push(postId);
+            }
+          } else {
+            keptByFp.set(fp, { postId, hasPic });
+          }
+          fingerprints.add(fp);
+        }
+      }
+      return {
+        ok: true,
+        error: "",
+        fingerprints,
+        ids,
+        highestEdition,
+        duplicatePostIds: [...new Set(duplicatePostIds)].slice(0, 15)
+      };
+    } catch (err) {
+      lastErr = err?.message || lastErr;
     }
-  } catch (_) {}
+  }
+  return { ok: false, error: lastErr, fingerprints: new Set(), ids: new Set(), highestEdition: 0, duplicatePostIds: [] };
+}
+
+async function deleteDuplicateFbPostsQuietly(cfg, postIds) {
+  let deleted = 0;
+  for (const postId of (postIds || []).slice(0, 15)) {
+    try {
+      const resp = await fetch(`${FB_GRAPH_BASE}/${encodeURIComponent(postId)}?access_token=${encodeURIComponent(cfg.token)}`, { method: "DELETE" });
+      if (resp.ok) deleted++;
+    } catch (_) {}
+    await new Promise((r) => setTimeout(r, 180));
+  }
+  return deleted;
+}
+
+async function fetchLiveFbPageFingerprints(cfg, limit = 80) {
+  const audit = await auditLiveFbPage(cfg, limit);
+  const out = new Set(audit.fingerprints);
+  audit.ids.forEach((id) => out.add(`id:${id}`));
   return out;
 }
 
-async function fetchHighestLiveFbEdition(cfg, limit = 25) {
-  if (!cfg.pageId || !cfg.token) return 0;
-  try {
-    const url = `${FB_GRAPH_BASE}/${encodeURIComponent(cfg.pageId)}/posts?fields=message&limit=${limit}&access_token=${encodeURIComponent(cfg.token)}`;
-    const resp = await fetch(url);
-    if (!resp.ok) return 0;
-    const data = await resp.json().catch(() => ({}));
-    let maxEd = 0;
-    for (const p of data.data || []) {
-      const msg = String(p.message || "");
-      const matches = msg.matchAll(/نشرة\s*#\s*(\d+)/g);
-      for (const m of matches) {
-        const n = Number(m[1]) || 0;
-        if (n > maxEd) maxEd = n;
-      }
-    }
-    return maxEd;
-  } catch (_) {
-    return 0;
-  }
+async function fetchHighestLiveFbEdition(cfg, limit = 60) {
+  const audit = await auditLiveFbPage(cfg, limit);
+  return audit.highestEdition || 0;
 }
 
 async function buildBrandedVideoBannerBlob(video, editionNumber, pageName = "NEGM NEWS") {
@@ -6748,23 +6981,27 @@ async function runFbAutoPublishOnce(manual = false) {
   }
   isFbAutoPublishRunning = true;
   try {
-    // Live dedup + live edition sync against Facebook Page so Android & Web never duplicate #005
-    const [liveFps, liveMaxEdition] = await Promise.all([
-      fetchLiveFbPageFingerprints(cfg, 30),
-      fetchHighestLiveFbEdition(cfg, 25)
-    ]);
-    if (liveMaxEdition >= cfg.edition) {
-      cfg.edition = liveMaxEdition + 1;
+    // Fail-closed live audit (up to 100 posts) + auto-cleanup of existing duplicates before publishing
+    const audit = await auditLiveFbPage(cfg, 100);
+    if (!audit.ok) {
+      cfg.lastStatus = `⏸ تم تأجيل الدفعة مؤقتاً لمنع التكرار (${audit.error}) — ستتم إعادة المحاولة تلقائياً.`;
+      cfg.nextRunAt = Date.now() + 45 * 1000;
+      saveFbAutoCfg(cfg);
+      renderFbAutoUI(cfg);
+      return;
+    }
+    let autoDeleted = 0;
+    if (audit.duplicatePostIds.length) {
+      autoDeleted = await deleteDuplicateFbPostsQuietly(cfg, audit.duplicatePostIds);
+    }
+    if (audit.highestEdition >= cfg.edition) {
+      cfg.edition = audit.highestEdition + 1;
     }
     const mergedCfg = {
       ...cfg,
-      publishedIds: [...cfg.publishedIds],
-      publishedTitles: [...cfg.publishedTitles]
+      publishedIds: [...cfg.publishedIds, ...audit.ids],
+      publishedTitles: [...cfg.publishedTitles, ...audit.fingerprints]
     };
-    liveFps.forEach((fp) => {
-      if (fp.startsWith("id:")) mergedCfg.publishedIds.push(fp.slice(3));
-      else mergedCfg.publishedTitles.push(fp);
-    });
 
     let all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
     let batch = pickDistinctArticlesForFb(all, mergedCfg, FB_AUTO_BATCH_SIZE);
@@ -6774,8 +7011,9 @@ async function runFbAutoPublishOnce(manual = false) {
       all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
       batch = pickDistinctArticlesForFb(all, mergedCfg, FB_AUTO_BATCH_SIZE);
     }
+    const cleanNote = autoDeleted > 0 ? ` • تم حذف ${autoDeleted} منشور مكرر تلقائياً` : "";
     if (!batch.length) {
-      cfg.lastStatus = "جاري انتظار أخبار جديدة بعد تحديث الخلاصات الحية (تم منع التكرار بنجاح).";
+      cfg.lastStatus = `⏳ بانتظار أخبار جديدة بعد تحديث الخلاصات الحية (حماية ضد التكرار نشطة${cleanNote}).`;
       cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
       saveFbAutoCfg(cfg);
       renderFbAutoUI(cfg);
@@ -6793,8 +7031,8 @@ async function runFbAutoPublishOnce(manual = false) {
         cfg.publishedIds.push(art.id);
         const tKey = normalizeFbTitleKey(art.title);
         if (tKey) cfg.publishedTitles.push(tKey);
-        if (cfg.publishedIds.length > 250) cfg.publishedIds = cfg.publishedIds.slice(-250);
-        if (cfg.publishedTitles.length > 250) cfg.publishedTitles = cfg.publishedTitles.slice(-250);
+        if (cfg.publishedIds.length > 350) cfg.publishedIds = cfg.publishedIds.slice(-350);
+        if (cfg.publishedTitles.length > 350) cfg.publishedTitles = cfg.publishedTitles.slice(-350);
         cfg.edition = Math.max(cfg.edition + 1, currentEdition + 1);
         publishedResults.push(`#${numStr} (بنر نجم نيوز+خبر كامل)`);
         saveFbAutoCfg(cfg);
@@ -6808,9 +7046,9 @@ async function runFbAutoPublishOnce(manual = false) {
 
     cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
     if (publishedResults.length) {
-      cfg.lastStatus = `✓ تم نشر ${publishedResults.length} خبر ببنر رسمي بدون تكرار: ${publishedResults.join(" • ")}` + (errors.length ? ` | تعذر: ${errors[0]}` : "");
+      cfg.lastStatus = `✓ تم نشر ${publishedResults.length} خبر ببنر رسمي بدون تكرار: ${publishedResults.join(" • ")}${cleanNote}` + (errors.length ? ` | تعذر: ${errors[0]}` : "");
     } else {
-      cfg.lastStatus = `تعذر النشر عبر Meta: ${errors[0] || "خطأ غير معروف"}`;
+      cfg.lastStatus = `تعذر النشر عبر Meta: ${errors[0] || "خطأ غير معروف"}${cleanNote}`;
     }
     saveFbAutoCfg(cfg);
     renderFbAutoUI(cfg);
@@ -6831,17 +7069,60 @@ function scheduleFbAutoTimer() {
   }
   const cfg = loadFbAutoCfg();
   if (cfg.enabled && cfg.pageId && cfg.token) {
-    if (!cfg.nextRunAt || cfg.nextRunAt < Date.now() - 60000) {
-      cfg.nextRunAt = Date.now() + cfg.intervalMin * 60 * 1000;
+    if (!cfg.nextRunAt) {
+      cfg.nextRunAt = Date.now() + 5000;
       saveFbAutoCfg(cfg);
     }
-    fbAutoTimerHandle = setInterval(() => runFbAutoPublishOnce(false), cfg.intervalMin * 60 * 1000);
+    // 15-second resilient watchdog prevents browser tab throttling from stalling the 2-minute cadence
+    fbAutoTimerHandle = setInterval(() => {
+      const latest = loadFbAutoCfg();
+      if (!latest.enabled || !latest.pageId || !latest.token || isFbAutoPublishRunning) return;
+      if (Date.now() >= (latest.nextRunAt || 0)) {
+        runFbAutoPublishOnce(false);
+      }
+    }, 15000);
     fbAutoCountdownHandle = setInterval(updateFbCountdownDisplay, 1000);
+    if (Date.now() >= cfg.nextRunAt) {
+      setTimeout(() => runFbAutoPublishOnce(false), 1200);
+    }
   }
   updateFbCountdownDisplay();
 }
 
+async function sendOneClickBroadcastAlertWeb() {
+  const btn = $("ownerOneClickBroadcastBtn");
+  if (!state.user || !(state.isOwnerStaff || state.isPrimaryOwner)) {
+    showToast("إرسال الإشعار الفوري متاح للمالك فقط.");
+    return;
+  }
+  const all = typeof getAllDisplayArticles === "function" ? getAllDisplayArticles() : [];
+  const top = all.find((a) => a && (a.breaking || a.categoryId === "breaking")) || all[0];
+  if (!top) {
+    showToast("لا توجد أخبار منشورة لإرسال إشعار فوري بها حالياً.");
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    await addDoc(collection(db, "notifications"), {
+      title: `🔴 عاجل | ${String(top.title || "").slice(0, 120)}`,
+      body: String(top.summary || top.title || "").slice(0, 380),
+      newsId: String(top.id || ""),
+      categoryId: String(top.categoryId || "breaking"),
+      targetTopic: "breaking_news",
+      sentByUid: state.user.uid,
+      active: true,
+      createdAt: serverTimestamp()
+    });
+    showToast("⚡ تم إرسال الإشعار العاجل الفوري لجميع المشتركين بنجاح!");
+  } catch (err) {
+    showToast(`تعذر إرسال الإشعار الفوري: ${err?.message || "تحقق من الصلاحيات"}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function initOwnerFbAutoPublisher() {
+  $("ownerOneClickBroadcastBtn")?.addEventListener("click", sendOneClickBroadcastAlertWeb);
   if (!$("ownerFbAutoCard")) return;
   let cfg = loadFbAutoCfg();
   renderFbAutoUI(cfg);
