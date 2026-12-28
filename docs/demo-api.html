@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>تجربة HTML حية — NEGM_NES API v2.0 | نجم نيوز</title>
+  <style>
+    :root{--bg:#060911;--card:#0e1424;--crimson:#e11d48;--cyan:#00e5ff;--emerald:#10b981;--gold:#f59e0b;--text:#f8fafc;--muted:#94a3b8;--border:rgba(148,163,184,.24);}
+    *{box-sizing:border-box;}
+    body{margin:0;background:radial-gradient(circle at top,#1c0a14,var(--bg) 52%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6;}
+    .wrap{max-width:1120px;margin:0 auto;padding:22px 16px 56px;display:flex;flex-direction:column;gap:18px;}
+    header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 20px;border-radius:16px;background:var(--card);border:1px solid rgba(0,229,255,.4);}
+    h1{margin:0;font-size:1.25rem;}
+    .note{color:var(--muted);font-size:.86rem;margin:3px 0 0;}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;}
+    button,a.btn{cursor:pointer;border:0;border-radius:10px;padding:10px 15px;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:transform .16s ease,box-shadow .2s ease;}
+    button:active,a.btn:active{transform:scale(.94);box-shadow:0 0 18px rgba(0,229,255,.5);}
+    .btn-primary{background:var(--crimson);color:#fff;}
+    .btn-emerald{background:var(--emerald);color:#04150e;}
+    .btn-sec{background:transparent;border:1px solid var(--cyan);color:var(--cyan);}
+    .telemetry{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-radius:12px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.4);font-size:.86rem;font-weight:700;}
+    .pill{padding:3px 10px;border-radius:999px;background:#070b14;border:1px solid var(--border);}
+    h2{margin:0 0 8px;font-size:1rem;color:var(--cyan);}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+    input,select{padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:#070b14;color:var(--text);font-family:ui-monospace,monospace;}
+    .panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;}
+    pre{background:#05080f;border:1px solid var(--border);border-radius:10px;padding:12px;overflow-x:auto;direction:ltr;text-align:left;font-size:.8rem;color:#e2e8f0;margin:0;max-height:320px;}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>صفحة HTML تجريبية حيّة — NEGM_NES API v2.0</h1>
+        <p class="note">تعرض الشريط العاجل + شبكة البطاقات + القائمة التحريرية بنفس المفتاح ومباشرة من سحابة نجم نيوز.</p>
+      </div>
+      <div class="actions">
+        <button id="copyFullHtmlBtn" class="btn-emerald" type="button">نسخ كود HTML كامل</button>
+        <button id="downloadHtmlBtn" class="btn-primary" type="button">تنزيل ملف .html جاهز</button>
+        <a href="./api.html" class="btn btn-sec">استوديو المفاتيح</a>
+      </div>
+    </header>
+
+    <div class="panel">
+      <div class="controls">
+        <input id="demoKey" type="text" placeholder="NEGM_NES_..." style="min-width:240px;flex:1;" />
+        <select id="demoCat">
+          <option value="all">كل الأقسام</option>
+          <option value="breaking">عاجل</option>
+          <option value="politics">سياسة</option>
+          <option value="economy">اقتصاد</option>
+          <option value="tech">تكنولوجيا</option>
+          <option value="sports">رياضة</option>
+          <option value="world">عالم</option>
+        </select>
+        <select id="demoAccent">
+          <option value="cyan">سيان نيون</option>
+          <option value="crimson">أحمر نجم</option>
+          <option value="emerald">زمردي</option>
+          <option value="gold">ذهبي</option>
+        </select>
+        <select id="demoTheme">
+          <option value="dark">وضع ليلي</option>
+          <option value="light">وضع نهاري</option>
+        </select>
+        <button id="reloadDemoBtn" class="btn-sec" type="button">تشغيل المعاينة</button>
+      </div>
+    </div>
+
+    <div class="telemetry">
+      <span>حالة البث الحي:</span>
+      <span id="statLatency" class="pill">⚡ السرعة: جاري القياس...</span>
+      <span id="statCache" class="pill">المصدر: ...</span>
+      <span id="statCount" class="pill">الأخبار: ...</span>
+    </div>
+
+    <section>
+      <h2>1) شريط الأخبار العاجلة المتوهج (Ticker Mode)</h2>
+      <div id="mountTicker"></div>
+    </section>
+
+    <section>
+      <h2>2) شبكة البطاقات بالصور المختومة (Grid Mode)</h2>
+      <div id="mountGrid"></div>
+    </section>
+
+    <section>
+      <h2>3) القائمة التحريرية السريعة (List Mode)</h2>
+      <div id="mountList"></div>
+    </section>
+
+    <section class="panel">
+      <h2>4) الكود الجاهز للصفحة التجريبية (جاهز للصق في أي ملف HTML)</h2>
+      <pre id="standaloneCode"></pre>
+    </section>
+  </div>
+
+  <script src="./embed.js"></script>
+  <script>
+    (function () {
+      const qs = new URLSearchParams(location.search);
+      const demoKey = document.getElementById("demoKey");
+      const demoCat = document.getElementById("demoCat");
+      const demoAccent = document.getElementById("demoAccent");
+      const demoTheme = document.getElementById("demoTheme");
+      const statLatency = document.getElementById("statLatency");
+      const statCache = document.getElementById("statCache");
+      const statCount = document.getElementById("statCount");
+      const standaloneCode = document.getElementById("standaloneCode");
+
+      demoKey.value = (qs.get("key") || "NEGM_NES_DEMO2026FREE").trim();
+      if (qs.get("cat")) demoCat.value = qs.get("cat");
+      if (qs.get("accent")) demoAccent.value = qs.get("accent");
+      if (qs.get("theme")) demoTheme.value = qs.get("theme");
+
+      function buildHtmlFile() {
+        const key = (demoKey.value || "NEGM_NES_YOUR_KEY").trim();
+        const cat = demoCat.value;
+        const accent = demoAccent.value;
+        const theme = demoTheme.value;
+        const bg = theme === "light" ? "#f1f5f9" : "#060911";
+        const fg = theme === "light" ? "#0f172a" : "#f8fafc";
+        return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>تجربة NEGM_NES API — نجم نيوز</title>
+  <style>body{margin:0;padding:24px;background:${bg};color:${fg};font-family:system-ui,sans-serif;} .wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:20px;}</style>
+</head>
+<body>
+  <div class="wrap">
+    <script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="10" data-theme="${theme}" data-cat="${cat}" data-layout="ticker" data-accent="${accent}" data-refresh="120" async><\/script>
+    <script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="6" data-theme="${theme}" data-cat="${cat}" data-layout="grid" data-accent="${accent}" data-summary="1" data-refresh="120" async><\/script>
+  </div>
+</body>
+</html>`;
+      }
+
+      function renderAll() {
+        const key = (demoKey.value || "NEGM_NES_DEMO2026FREE").trim();
+        const category = demoCat.value;
+        const accent = demoAccent.value;
+        const theme = demoTheme.value;
+        standaloneCode.textContent = buildHtmlFile();
+
+        if (!window.NEGM_NES) return;
+        window.NEGM_NES.mount(document.getElementById("mountTicker"), {
+          key, limit: 10, category, accent, theme, layout: "ticker", refreshSec: 120
+        });
+        window.NEGM_NES.mount(document.getElementById("mountGrid"), {
+          key, limit: 6, category, accent, theme, layout: "grid", summary: true, refreshSec: 120,
+          onMeta: (res) => {
+            statLatency.textContent = "⚡ السرعة: " + res.latencyMs + " ms";
+            statCache.textContent = res.cacheHit ? "المصدر: ذاكرة فورية (Cache)" : "المصدر: سحابة مباشرة";
+            statCount.textContent = "الأخبار: " + res.items.length;
+          }
+        });
+        window.NEGM_NES.mount(document.getElementById("mountList"), {
+          key, limit: 4, category, accent, theme, layout: "list", summary: true, refreshSec: 0
+        });
+      }
+
+      document.getElementById("reloadDemoBtn").addEventListener("click", renderAll);
+      demoCat.addEventListener("change", renderAll);
+      demoAccent.addEventListener("change", renderAll);
+      demoTheme.addEventListener("change", renderAll);
+      document.getElementById("copyFullHtmlBtn").addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(buildHtmlFile()); } catch (_) {}
+        alert("✓ تم نسخ كود صفحة HTML التجريبية كاملة!");
+      });
+      document.getElementById("downloadHtmlBtn").addEventListener("click", () => {
+        const blob = new Blob([buildHtmlFile()], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "negm_nes_demo.html";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

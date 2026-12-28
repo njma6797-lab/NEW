@@ -279,6 +279,24 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidApiKeyItem(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.apiKey is string && data.apiKey.matches('^NEGM_NES_[a-zA-Z0-9_\\-]{12,48}$') &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+             (!('allowedDomain' in data) || (data.allowedDomain is string && data.allowedDomain.size() <= 160)) &&
+             (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 150)) &&
+             data.defaultCategory in ['all', 'breaking', 'politics', 'world', 'economy', 'sports', 'tech', 'local', 'art', 'variety'] &&
+             data.defaultLimit is int && data.defaultLimit >= 1 && data.defaultLimit <= 20 &&
+             data.defaultTheme in ['dark', 'light'] &&
+             data.layoutMode in ['grid', 'list', 'ticker'] &&
+             data.accentColor in ['crimson', 'cyan', 'emerald', 'gold'] &&
+             data.showSummary is bool &&
+             data.refreshSec is int && data.refreshSec >= 0 && data.refreshSec <= 3600 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- COLLECTION RULES ---
 
     match /users/{userId} {
@@ -699,6 +717,28 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['apiKey', 'siteName', 'allowedDomain', 'active', 'updatedAt']);
 
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /keys/{keyId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(keyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['ownerUid', 'apiKey', 'label', 'defaultCategory', 'defaultLimit', 'defaultTheme', 'layoutMode', 'accentColor', 'showSummary', 'refreshSec', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['ownerUid', 'apiKey', 'label', 'allowedDomain', 'ownerEmail', 'defaultCategory', 'defaultLimit', 'defaultTheme', 'layoutMode', 'accentColor', 'showSummary', 'refreshSec', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidApiKeyItem(incoming());
+
+        allow update: if isValidId(userId) &&
+                         isValidId(keyId) &&
+                         isOwner(userId) &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidApiKeyItem(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['apiKey', 'label', 'allowedDomain', 'defaultCategory', 'defaultLimit', 'defaultTheme', 'layoutMode', 'accentColor', 'showSummary', 'refreshSec', 'active', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(keyId) && (isOwner(userId) || isAdmin());
+      }
     }
   }
 }

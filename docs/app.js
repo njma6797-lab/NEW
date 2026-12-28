@@ -326,6 +326,7 @@ const state = {
   authMode: "login",
   activeTab: "home",
   activeCategory: "all",
+  activeTag: "",
   sourceFilter: "all",
   videoFilter: "all",
   reelsMode: true,
@@ -333,6 +334,8 @@ const state = {
   posterStyle: "classic",
   posterPlatform: "facebook",
   searchQuery: "",
+  userNegmApiKeys: [],
+  editingNegmKeyId: "",
   user: null,
   isPrimaryOwner: false,
   cloudArticles: [],
@@ -1293,7 +1296,82 @@ function getAllDisplayArticles() {
     );
   }
 
+  const activeTag = (state.activeTag || "").trim().toLowerCase();
+  if (activeTag) {
+    merged = merged.filter((a) =>
+      (a.title || "").toLowerCase().includes(activeTag) ||
+      (a.summary || "").toLowerCase().includes(activeTag) ||
+      (a.categoryName || "").toLowerCase().includes(activeTag) ||
+      (a.tags || []).some((t) => String(t).toLowerCase().includes(activeTag))
+    );
+  }
+
   return merged;
+}
+
+const NEGM_TAG_STOP_WORDS = new Set([
+  "في","من","على","إلى","عن","مع","هذا","هذه","ذلك","تلك","التي","الذي","الذين",
+  "بعد","قبل","خلال","حول","بين","أو","ثم","كما","لكن","حتى","منذ","نحو","دون",
+  "فوق","تحت","أمام","عند","كل","بعض","غير","أكثر","أقل","قد","لقد","كان","كانت",
+  "يكون","تكون","يتم","تم","قال","قالت","أعلن","أكد","يعلن","بسبب","رغم","عبر",
+  "ضد","لدى","نحن","هم","هي","هو","أن","إن","لا","ما","لم","لن","هل","عاجل",
+  "أخبار","نجم","نيوز","فيديو","صور","مباشر","اليوم","جديد","جديدة","التقرير",
+  "the","and","for","with","that","this","from","are","was","were","has","have","news","live","video","breaking"
+]);
+
+function renderTagCloud(allUnfiltered) {
+  const bar = $("tagCloudBar");
+  const listEl = $("tagCloudList");
+  const clearBtn = $("tagCloudClearBtn");
+  if (!bar || !listEl) return;
+  const counts = new Map();
+  const labels = new Map();
+  const source = Array.isArray(allUnfiltered) ? allUnfiltered : [];
+  source.slice(0, 80).forEach((art) => {
+    const tokens = [
+      ...(Array.isArray(art.tags) ? art.tags : []),
+      ...String(art.title || "").split(/[\s,،.;:!?؟"'()\[\]{}|/\\—–\-•]+/)
+    ];
+    const seen = new Set();
+    tokens.forEach((raw) => {
+      const cleaned = String(raw || "").trim().replace(/^[#«»“”]+|[#«»“”]+$/g, "");
+      if (cleaned.length < 3 || cleaned.length > 20 || /^\d+$/.test(cleaned)) return;
+      const key = cleaned.toLowerCase().replace(/[أإآ]/g, "ا");
+      if (NEGM_TAG_STOP_WORDS.has(key) || NEGM_TAG_STOP_WORDS.has(cleaned.toLowerCase())) return;
+      if (seen.has(key)) return;
+      seen.add(key);
+      counts.set(key, (counts.get(key) || 0) + 1);
+      if (!labels.has(key)) labels.set(key, cleaned);
+    });
+  });
+
+  const sorted = [...counts.entries()]
+    .filter(([, c]) => c >= 2 || counts.size <= 10)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10);
+
+  if (!sorted.length) {
+    bar.classList.add("hidden");
+    return;
+  }
+  bar.classList.remove("hidden");
+  if (clearBtn) clearBtn.classList.toggle("hidden", !state.activeTag);
+
+  listEl.innerHTML = sorted
+    .map(([key, cnt]) => {
+      const disp = labels.get(key) || key;
+      const isAct = state.activeTag && state.activeTag.toLowerCase() === disp.toLowerCase();
+      return `<button type="button" class="tag-cloud-pill${isAct ? " active" : ""}" data-tag-pill="${escapeHtml(disp)}">#${escapeHtml(disp)} <span class="tag-cnt">${cnt}</span></button>`;
+    })
+    .join("");
+
+  listEl.querySelectorAll("[data-tag-pill]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tag = btn.getAttribute("data-tag-pill") || "";
+      state.activeTag = state.activeTag.toLowerCase() === tag.toLowerCase() ? "" : tag;
+      renderFeed();
+    });
+  });
 }
 
 // --- RENDER FRONT PAGE HERO, TRENDING SIDEBAR & GRID ---
@@ -1382,6 +1460,7 @@ function renderFeed() {
   document.querySelectorAll("[data-dyn-cat]").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-dyn-cat") === (state.activeCategory || "all"));
   });
+  renderTagCloud([...state.cloudArticles, ...state.wireArticles]);
   updateEditorialDateline(items.length);
   renderEditorialDesks(items);
 }
@@ -3392,6 +3471,8 @@ async function handleAuthChange(user) {
     state.userNegmApiKey = "";
     state.userNegmApiSiteName = "";
     state.userNegmApiDomain = "";
+    state.userNegmApiKeys = [];
+    state.editingNegmKeyId = "";
     renderNegmApiCardUI();
     return;
   }
@@ -7347,6 +7428,13 @@ function syncCloudBroadcast2MinTimer(enabled) {
   cloudBroadcast2MinTimer = setInterval(runCloudBroadcast2MinTick, 2 * 60 * 1000);
 }
 
+const NEGM_ACCENT_HEX = {
+  crimson: "#e11d48",
+  cyan: "#00e5ff",
+  emerald: "#10b981",
+  gold: "#f59e0b"
+};
+
 function generateSecureNegmApiKey() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   const bytes = new Uint8Array(18);
@@ -7356,87 +7444,446 @@ function generateSecureNegmApiKey() {
   return `NEGM_NES_${suffix}`;
 }
 
+function buildNegmWidgetSnippet(cfg) {
+  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
+  const rAttr = Number(cfg.refreshSec) > 0 ? ` data-refresh="${Number(cfg.refreshSec)}"` : "";
+  const sumAttr = cfg.showSummary === false ? "0" : "1";
+  return `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="${cfg.defaultLimit || 6}" data-theme="${cfg.defaultTheme || "dark"}" data-cat="${cfg.defaultCategory || "all"}" data-layout="${cfg.layoutMode || "grid"}" data-accent="${cfg.accentColor || "crimson"}" data-summary="${sumAttr}"${rAttr} async><\/script>`;
+}
+
+function buildNegmTickerSnippet(cfg) {
+  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
+  const rSec = Number(cfg.refreshSec) > 0 ? Number(cfg.refreshSec) : 120;
+  return `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="10" data-theme="${cfg.defaultTheme || "dark"}" data-cat="${cfg.defaultCategory || "all"}" data-layout="ticker" data-accent="${cfg.accentColor || "crimson"}" data-refresh="${rSec}" async><\/script>`;
+}
+
+function buildNegmStandaloneDemoHtml(cfg) {
+  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
+  const label = escapeHtml(cfg.label || "نجم نيوز");
+  const isLight = cfg.defaultTheme === "light";
+  const bg = isLight ? "#f1f5f9" : "#060911";
+  const cardBg = isLight ? "#ffffff" : "#0e1424";
+  const fg = isLight ? "#0f172a" : "#f8fafc";
+  const muted = isLight ? "#475569" : "#94a3b8";
+  const border = isLight ? "rgba(15,23,42,.15)" : "rgba(148,163,184,.26)";
+  const accentHex = NEGM_ACCENT_HEX[cfg.accentColor] || NEGM_ACCENT_HEX.crimson;
+  const rLabel = Number(cfg.refreshSec) > 0 ? `كل ${cfg.refreshSec} ثانية` : "يدوي";
+  return `<!doctype html>
+<!--
+  NEGM_NES Free News Syndication API v2.0 — Standalone Demo Page
+  Key: ${key}
+  Label: ${cfg.label || "نجم نيوز"}
+  Script: https://negmnews.web.app/embed.js
+  Layouts: grid | list | ticker | Accents: crimson | cyan | emerald | gold
+  Categories: all | breaking | politics | economy | tech | sports | world
+  JS API: window.NEGM_NES.fetchArticlesWithMeta({ key, limit, category })
+  Attribution: Keep NEGM NEWS watermark & Mohamed negm ✓ backlink.
+-->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>تجربة NEGM_NES API — ${label}</title>
+  <style>
+    *{box-sizing:border-box;}
+    body{margin:0;padding:18px;background:${bg};color:${fg};font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6;}
+    .wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:16px;}
+    .head{padding:14px 18px;border-radius:14px;background:${cardBg};border:1px solid ${accentHex};display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}
+    .head h1{margin:0;font-size:1.15rem;}
+    .head a{color:${accentHex};font-weight:800;text-decoration:none;}
+    .specs{background:${cardBg};border:1px solid ${border};border-radius:14px;padding:14px 16px;}
+    .specs h2{margin:0 0 8px;font-size:.98rem;color:${accentHex};}
+    .spec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;font-size:.82rem;}
+    .spec-item{padding:7px 10px;border-radius:10px;border:1px solid ${border};background:rgba(128,128,128,.06);}
+    .spec-item small{display:block;color:${muted};font-size:.72rem;}
+    .spec-item code{direction:ltr;display:inline-block;word-break:break-all;font-family:ui-monospace,monospace;}
+    .specs ul{margin:10px 0 0;padding-inline-start:18px;font-size:.8rem;color:${muted};}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>صفحة HTML تجريبية — ${label}</h1>
+        <small style="color:${muted};">مفتاح NEGM_NES مباشر • صور مختومة بشعار نجم نيوز</small>
+      </div>
+      <a href="https://negmnews.web.app" target="_blank" rel="noopener noreferrer">المصدر الرسمي: نجم نيوز ↗</a>
+    </div>
+    <div class="specs">
+      <h2>مواصفات استخدام هذا الـ API</h2>
+      <div class="spec-grid">
+        <div class="spec-item"><small>المفتاح (Key)</small><code>${escapeHtml(key)}</code></div>
+        <div class="spec-item"><small>القسم (data-cat)</small><code>${escapeHtml(cfg.defaultCategory || "all")}</code></div>
+        <div class="spec-item"><small>النمط (data-layout)</small><code>${escapeHtml(cfg.layoutMode || "grid")}</code></div>
+        <div class="spec-item"><small>اللون والثيم</small><code>${escapeHtml((cfg.accentColor || "crimson") + " / " + (cfg.defaultTheme || "dark"))}</code></div>
+        <div class="spec-item"><small>العدد (data-limit)</small><code>${Number(cfg.defaultLimit) || 6}</code></div>
+        <div class="spec-item"><small>التحديث (data-refresh)</small><code>${escapeHtml(rLabel)}</code></div>
+      </div>
+      <ul>
+        <li>السكربت: <code>https://negmnews.web.app/embed.js</code></li>
+        <li>الأنماط: <code>grid</code> | <code>list</code> | <code>ticker</code></li>
+        <li>جلب JSON: <code>await window.NEGM_NES.fetchArticlesWithMeta({ key: "${escapeHtml(key)}", limit: ${Number(cfg.defaultLimit) || 6}, category: "${escapeHtml(cfg.defaultCategory || "all")}" })</code></li>
+      </ul>
+    </div>
+    ${buildNegmTickerSnippet(cfg)}
+    ${buildNegmWidgetSnippet(cfg)}
+  </div>
+</body>
+</html>`;
+}
+
+function buildNegmAiPrompt(cfg) {
+  const key = cfg.apiKey || "NEGM_NES_YOUR_KEY";
+  return `أريدك أن تبني لي موقع أخبار عربي RTL احترافي وحديث يعمل بملف HTML/CSS/JS كامل ومشابه تماماً للصفحة التجريبية المرفقة بالأسفل، مع ربطه مباشرة بواجهة NEGM_NES API المجانية.
+
+مواصفات الـ API الرسمية:
+- اسم المفتاح: ${cfg.label || "نجم نيوز"}
+- مفتاح الـ API: ${key}
+- رابط المكتبة الرسمية: https://negmnews.web.app/embed.js
+- الأنماط (data-layout): grid | list | ticker
+- الأقسام (data-cat): all, breaking, politics, economy, tech, sports, world
+- الألوان (data-accent): crimson, cyan, emerald, gold
+- الثيم: ${cfg.defaultTheme || "dark"} | العدد: ${cfg.defaultLimit || 6} | التحديث التلقائي: ${Number(cfg.refreshSec) || 120} ثانية
+- دالة JSON: const res = await window.NEGM_NES.fetchArticlesWithMeta({ key: "${key}", limit: ${cfg.defaultLimit || 6}, category: "${cfg.defaultCategory || "all"}" });
+- شرط مهم: حافظ على شعار NEGM NEWS • نجم نيوز على الصور ورابط المصدر الرسمي https://negmnews.web.app (Mohamed negm ✓).
+
+إليك ملف HTML التجريبي المرجعي:
+\`\`\`html
+${buildNegmStandaloneDemoHtml(cfg)}
+\`\`\``;
+}
+
+function readNegmKeyFormConfig() {
+  return {
+    id: state.editingNegmKeyId || "",
+    label: ($("negmKeyLabelInput")?.value || "").trim().slice(0, 80) || "مفتاح نجم نيوز",
+    allowedDomain: ($("negmKeyDomainInput")?.value || "").trim().slice(0, 160),
+    layoutMode: $("negmKeyLayoutSelect")?.value || "grid",
+    defaultCategory: $("negmKeyCatSelect")?.value || "all",
+    accentColor: $("negmKeyAccentSelect")?.value || "crimson",
+    defaultTheme: $("negmKeyThemeSelect")?.value || "dark",
+    defaultLimit: Math.max(1, Math.min(20, Number($("negmKeyLimitSelect")?.value) || 6)),
+    refreshSec: Math.max(0, Math.min(3600, Number($("negmKeyRefreshSelect")?.value) || 0)),
+    showSummary: Boolean($("negmKeySummaryCheck")?.checked),
+    active: true
+  };
+}
+
+function fillNegmKeyForm(cfg) {
+  state.editingNegmKeyId = cfg?.id || "";
+  if ($("negmKeyLabelInput")) $("negmKeyLabelInput").value = cfg?.label || "";
+  if ($("negmKeyDomainInput")) $("negmKeyDomainInput").value = cfg?.allowedDomain || "";
+  if ($("negmKeyLayoutSelect")) $("negmKeyLayoutSelect").value = cfg?.layoutMode || "grid";
+  if ($("negmKeyCatSelect")) $("negmKeyCatSelect").value = cfg?.defaultCategory || "all";
+  if ($("negmKeyAccentSelect")) $("negmKeyAccentSelect").value = cfg?.accentColor || "crimson";
+  if ($("negmKeyThemeSelect")) $("negmKeyThemeSelect").value = cfg?.defaultTheme || "dark";
+  if ($("negmKeyLimitSelect")) $("negmKeyLimitSelect").value = String(cfg?.defaultLimit || 6);
+  if ($("negmKeyRefreshSelect")) $("negmKeyRefreshSelect").value = String(cfg?.refreshSec ?? 120);
+  if ($("negmKeySummaryCheck")) $("negmKeySummaryCheck").checked = cfg?.showSummary !== false;
+  const saveBtn = $("negmKeySaveBtn");
+  if (saveBtn) {
+    saveBtn.textContent = state.editingNegmKeyId
+      ? "حفظ التعديلات + معاينة HTML"
+      : "إنشاء مفتاح جديد + HTML تجريبي";
+  }
+}
+
+let currentDemoModalCfg = null;
+function openNegmDemoPackModal(cfg) {
+  currentDemoModalCfg = cfg;
+  const modal = $("negmApiDemoResultModal");
+  if (!modal) return;
+  const html = buildNegmStandaloneDemoHtml(cfg);
+  if ($("negmDemoKeyBadge")) $("negmDemoKeyBadge").textContent = cfg.apiKey || "NEGM_NES_—";
+  if ($("negmDemoCodePreview")) $("negmDemoCodePreview").textContent = html;
+  const iframe = $("negmDemoPreviewIframe");
+  if (iframe) iframe.srcdoc = html;
+  modal.classList.remove("hidden");
+}
+
+function downloadNegmDemoHtml(cfg) {
+  const html = buildNegmStandaloneDemoHtml(cfg);
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "negm_nes_demo.html";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("✓ تم تنزيل ملف negm_nes_demo.html الجاهز للتشغيل!");
+}
+
 function renderNegmApiCardUI() {
-  const keyVal = $("profileNegmApiKeyVal");
-  const siteIn = $("profileNegmApiSiteInput");
-  const domIn = $("profileNegmApiDomainInput");
+  const listEl = $("profileNegmKeysList");
   const portalLink = $("profileNegmApiPortalLink");
-  const key = state.userNegmApiKey || "";
-  if (keyVal) keyVal.textContent = key || "NEGM_NES_— (اضغط إصدار المفتاح)";
-  if (siteIn && document.activeElement !== siteIn) siteIn.value = state.userNegmApiSiteName || "";
-  if (domIn && document.activeElement !== domIn) domIn.value = state.userNegmApiDomain || "";
-  if (portalLink) portalLink.href = key ? `./api.html?key=${encodeURIComponent(key)}` : "./api.html";
+  const keys = Array.isArray(state.userNegmApiKeys) ? state.userNegmApiKeys : [];
+  const primaryKey = keys[0]?.apiKey || state.userNegmApiKey || "";
+  if (portalLink) portalLink.href = primaryKey ? `./api.html?key=${encodeURIComponent(primaryKey)}` : "./api.html";
+  if (!listEl) return;
+
+  if (!keys.length) {
+    listEl.innerHTML = `<div class="muted-note" style="font-size:0.82rem;">لم تُنشئ أي مفتاح بعد. اختر الإعدادات بالأسفل واضغط «إنشاء مفتاح جديد + HTML تجريبي».</div>`;
+    return;
+  }
+
+  listEl.innerHTML = keys
+    .map((k) => {
+      const hex = NEGM_ACCENT_HEX[k.accentColor] || NEGM_ACCENT_HEX.crimson;
+      const isSel = state.editingNegmKeyId === k.id;
+      const layoutAr = k.layoutMode === "ticker" ? "شريط عاجل" : k.layoutMode === "list" ? "قائمة" : "بطاقات";
+      return `
+      <div class="negm-key-row${isSel ? " is-selected" : ""}">
+        <div class="negm-key-top">
+          <span class="negm-key-title"><span class="negm-key-dot" style="background:${hex};"></span>${escapeHtml(k.label || "مفتاح")}</span>
+          <span class="drawer-free-badge" style="color:${k.active ? "#10b981" : "#f43f5e"};background:${k.active ? "rgba(16,185,129,.18)" : "rgba(244,63,94,.16)"};">${k.active ? "مفعّل" : "متوقف"}</span>
+        </div>
+        <div class="negm-key-code">${escapeHtml(k.apiKey)}</div>
+        <div class="negm-key-meta">${escapeHtml(layoutAr)} • ${escapeHtml(k.defaultCategory || "all")} • ${Number(k.defaultLimit) || 6} أخبار • ${k.defaultTheme === "light" ? "نهاري" : "ليلي"}${k.allowedDomain ? " • " + escapeHtml(k.allowedDomain) : ""}</div>
+        <div class="negm-key-actions">
+          <button type="button" class="btn-update-emerald" style="padding:4px 9px;font-size:0.74rem;" data-nk-run="${escapeHtml(k.id)}">▶ تشغيل HTML</button>
+          <button type="button" class="btn-coral" style="padding:4px 9px;font-size:0.74rem;" data-nk-ai="${escapeHtml(k.id)}">✨ للذكاء الاصطناعي</button>
+          <button type="button" class="btn-outline-sm" style="padding:4px 9px;font-size:0.74rem;" data-nk-copy="${escapeHtml(k.id)}">نسخ المفتاح</button>
+          <button type="button" class="btn-outline-sm" style="padding:4px 9px;font-size:0.74rem;" data-nk-edit="${escapeHtml(k.id)}">تعديل</button>
+          <button type="button" class="btn-outline-sm" style="padding:4px 9px;font-size:0.74rem;" data-nk-toggle="${escapeHtml(k.id)}">${k.active ? "إيقاف" : "تفعيل"}</button>
+          ${k.id !== "legacy_primary" ? `<button type="button" class="btn-outline-sm" style="padding:4px 9px;font-size:0.74rem;color:#f43f5e;" data-nk-del="${escapeHtml(k.id)}">حذف</button>` : ""}
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  const byId = (id) => keys.find((x) => x.id === id);
+  listEl.querySelectorAll("[data-nk-run]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const item = byId(b.getAttribute("data-nk-run"));
+      if (item) openNegmDemoPackModal(item);
+    })
+  );
+  listEl.querySelectorAll("[data-nk-ai]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const item = byId(b.getAttribute("data-nk-ai"));
+      if (!item) return;
+      try { await navigator.clipboard.writeText(buildNegmAiPrompt(item)); } catch (_) {}
+      showToast("✓ تم نسخ برومبت الذكاء الاصطناعي مع ملف HTML والمواصفات!");
+    })
+  );
+  listEl.querySelectorAll("[data-nk-copy]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const item = byId(b.getAttribute("data-nk-copy"));
+      if (!item) return;
+      try { await navigator.clipboard.writeText(item.apiKey); } catch (_) {}
+      showToast("✓ تم نسخ مفتاح NEGM_NES!");
+    })
+  );
+  listEl.querySelectorAll("[data-nk-edit]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const item = byId(b.getAttribute("data-nk-edit"));
+      if (item) {
+        fillNegmKeyForm(item);
+        renderNegmApiCardUI();
+      }
+    })
+  );
+  listEl.querySelectorAll("[data-nk-toggle]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const item = byId(b.getAttribute("data-nk-toggle"));
+      if (item) toggleNegmApiKeyActiveWeb(item);
+    })
+  );
+  listEl.querySelectorAll("[data-nk-del]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const id = b.getAttribute("data-nk-del");
+      if (id) deleteNegmApiKeyWeb(id);
+    })
+  );
 }
 
 async function loadUserNegmApiKeyWeb(user) {
   if (!user) return;
+  const loaded = [];
   try {
-    const snap = await getDoc(doc(db, "api_keys", user.uid));
-    if (snap.exists()) {
-      const d = snap.data() || {};
-      state.userNegmApiKey = String(d.apiKey || "");
-      state.userNegmApiSiteName = String(d.siteName || "");
-      state.userNegmApiDomain = String(d.allowedDomain || "");
-    }
+    const snap = await getDocs(collection(db, "api_keys", user.uid, "keys"));
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() || {};
+      const keyStr = String(d.apiKey || "");
+      if (keyStr) {
+        loaded.push({
+          id: docSnap.id,
+          apiKey: keyStr,
+          label: String(d.label || "مفتاح نجم نيوز"),
+          allowedDomain: String(d.allowedDomain || ""),
+          defaultCategory: String(d.defaultCategory || "all"),
+          defaultLimit: Number(d.defaultLimit) || 6,
+          defaultTheme: String(d.defaultTheme || "dark"),
+          layoutMode: String(d.layoutMode || "grid"),
+          accentColor: String(d.accentColor || "crimson"),
+          showSummary: d.showSummary !== false,
+          refreshSec: Number(d.refreshSec ?? 120),
+          active: d.active !== false
+        });
+      }
+    });
   } catch (_) {}
+
+  if (!loaded.length) {
+    try {
+      const legacy = await getDoc(doc(db, "api_keys", user.uid));
+      if (legacy.exists()) {
+        const d = legacy.data() || {};
+        if (d.apiKey) {
+          loaded.push({
+            id: "legacy_primary",
+            apiKey: String(d.apiKey),
+            label: String(d.siteName || "المفتاح الرئيسي"),
+            allowedDomain: String(d.allowedDomain || ""),
+            defaultCategory: "all",
+            defaultLimit: 6,
+            defaultTheme: "dark",
+            layoutMode: "grid",
+            accentColor: "crimson",
+            showSummary: true,
+            refreshSec: 120,
+            active: d.active !== false
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  state.userNegmApiKeys = loaded;
+  state.userNegmApiKey = loaded[0]?.apiKey || "";
   renderNegmApiCardUI();
 }
 
-async function saveOrGenerateNegmApiKeyWeb(regenerate = false) {
+async function saveNegmApiKeyWeb() {
   if (!state.user) {
-    showToast("سجّل دخولك أولاً لإصدار مفتاح NEGM_NES المجاني.");
+    showToast("سجّل دخولك أولاً لإنشاء مفاتيح NEGM_NES المجانية.");
     return;
   }
-  const siteName = ($("profileNegmApiSiteInput")?.value || "").trim().slice(0, 120);
-  const allowedDomain = ($("profileNegmApiDomainInput")?.value || "").trim().slice(0, 160);
-  const ref = doc(db, "api_keys", state.user.uid);
+  const form = readNegmKeyFormConfig();
+  const isNew = !form.id || form.id === "legacy_primary";
+  const keyId = isNew ? `k_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}` : form.id;
+  const existing = state.userNegmApiKeys.find((x) => x.id === form.id);
+  const apiKey = existing && !isNew ? existing.apiKey : generateSecureNegmApiKey();
+  const ref = doc(db, "api_keys", state.user.uid, "keys", keyId);
   try {
-    const snap = await getDoc(ref);
-    const shouldNew = regenerate || !snap.exists() || !/^NEGM_NES_[a-zA-Z0-9_-]{12,48}$/.test(state.userNegmApiKey || "");
-    const nextKey = shouldNew ? generateSecureNegmApiKey() : state.userNegmApiKey;
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        ownerUid: state.user.uid,
-        apiKey: nextKey,
-        siteName,
-        allowedDomain,
-        ownerEmail: String(state.user.email || "").slice(0, 150),
-        active: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
+    const payload = {
+      ownerUid: state.user.uid,
+      apiKey,
+      label: form.label,
+      allowedDomain: form.allowedDomain,
+      ownerEmail: String(state.user.email || "").slice(0, 150),
+      defaultCategory: form.defaultCategory,
+      defaultLimit: form.defaultLimit,
+      defaultTheme: form.defaultTheme,
+      layoutMode: form.layoutMode,
+      accentColor: form.accentColor,
+      showSummary: form.showSummary,
+      refreshSec: form.refreshSec,
+      active: true,
+      updatedAt: serverTimestamp()
+    };
+    if (isNew) {
+      payload.createdAt = serverTimestamp();
+      await setDoc(ref, payload);
     } else {
       await updateDoc(ref, {
-        apiKey: nextKey,
-        siteName,
-        allowedDomain,
+        apiKey,
+        label: form.label,
+        allowedDomain: form.allowedDomain,
+        defaultCategory: form.defaultCategory,
+        defaultLimit: form.defaultLimit,
+        defaultTheme: form.defaultTheme,
+        layoutMode: form.layoutMode,
+        accentColor: form.accentColor,
+        showSummary: form.showSummary,
+        refreshSec: form.refreshSec,
         active: true,
         updatedAt: serverTimestamp()
       });
     }
-    state.userNegmApiKey = nextKey;
-    state.userNegmApiSiteName = siteName;
-    state.userNegmApiDomain = allowedDomain;
+    const savedObj = { ...form, id: keyId, apiKey, active: true };
+    const nextList = state.userNegmApiKeys.filter((x) => x.id !== keyId);
+    nextList.unshift(savedObj);
+    state.userNegmApiKeys = nextList;
+    state.userNegmApiKey = apiKey;
+    state.editingNegmKeyId = keyId;
     renderNegmApiCardUI();
-    showToast(shouldNew ? "✓ تم إصدار مفتاح NEGM_NES الخاص بك وحفظه بنجاح!" : "✓ تم تحديث بيانات مفتاح NEGM_NES بنجاح!");
+    openNegmDemoPackModal(savedObj);
+    showToast(isNew ? "✓ تم إنشاء المفتاح وتجهيز صفحة HTML التجريبية!" : "✓ تم حفظ الإعدادات وتحديث المعاينة!");
   } catch (err) {
-    showToast(`تعذر حفظ المفتاح: ${err?.message || "تحقق من الاتصال والصلاحيات"}`);
+    showToast(`تعذر حفظ المفتاح: ${err?.message || "تحقق من الصلاحيات"}`);
+  }
+}
+
+async function toggleNegmApiKeyActiveWeb(item) {
+  if (!state.user || !item || item.id === "legacy_primary") return;
+  try {
+    await updateDoc(doc(db, "api_keys", state.user.uid, "keys", item.id), {
+      active: !item.active,
+      updatedAt: serverTimestamp()
+    });
+    state.userNegmApiKeys = state.userNegmApiKeys.map((x) =>
+      x.id === item.id ? { ...x, active: !item.active } : x
+    );
+    renderNegmApiCardUI();
+    showToast(!item.active ? "✓ تم تفعيل المفتاح" : "تم إيقاف المفتاح مؤقتاً");
+  } catch (err) {
+    showToast(`تعذر تحديث الحالة: ${err?.message || ""}`);
+  }
+}
+
+async function deleteNegmApiKeyWeb(keyId) {
+  if (!state.user || !keyId || keyId === "legacy_primary") return;
+  try {
+    await deleteDoc(doc(db, "api_keys", state.user.uid, "keys", keyId));
+    state.userNegmApiKeys = state.userNegmApiKeys.filter((x) => x.id !== keyId);
+    if (state.editingNegmKeyId === keyId) fillNegmKeyForm(null);
+    renderNegmApiCardUI();
+    showToast("✓ تم حذف المفتاح بنجاح.");
+  } catch (err) {
+    showToast(`تعذر حذف المفتاح: ${err?.message || ""}`);
   }
 }
 
 function initNegmApiPortalBindings() {
-  $("profileNegmApiIssueBtn")?.addEventListener("click", () => saveOrGenerateNegmApiKeyWeb(false));
-  $("profileNegmApiRegenBtn")?.addEventListener("click", () => saveOrGenerateNegmApiKeyWeb(true));
-  $("profileNegmApiCopyBtn")?.addEventListener("click", async () => {
-    if (!state.userNegmApiKey) { showToast("أصدر المفتاح أولاً."); return; }
-    try { await navigator.clipboard.writeText(state.userNegmApiKey); } catch (_) {}
-    showToast("✓ تم نسخ مفتاح NEGM_NES!");
+  $("tagCloudClearBtn")?.addEventListener("click", () => {
+    state.activeTag = "";
+    renderFeed();
   });
-  $("profileNegmApiCopySnippetBtn")?.addEventListener("click", async () => {
-    const key = state.userNegmApiKey || "NEGM_NES_YOUR_KEY";
-    const snippet = `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="6" data-theme="dark" data-cat="all" async></script>`;
-    try { await navigator.clipboard.writeText(snippet); } catch (_) {}
-    showToast("✓ تم نسخ كود التضمين الجاهز لموقعك!");
+  $("negmKeyNewBtn")?.addEventListener("click", () => {
+    fillNegmKeyForm(null);
+    renderNegmApiCardUI();
+  });
+  $("negmKeySaveBtn")?.addEventListener("click", saveNegmApiKeyWeb);
+  $("negmKeyDownloadDemoBtn")?.addEventListener("click", () => {
+    const form = readNegmKeyFormConfig();
+    const existing = state.userNegmApiKeys.find((x) => x.id === form.id) || state.userNegmApiKeys[0];
+    downloadNegmDemoHtml({ ...form, apiKey: existing?.apiKey || "NEGM_NES_YOUR_KEY" });
+  });
+  $("closeNegmDemoModalBtn")?.addEventListener("click", () => {
+    $("negmApiDemoResultModal")?.classList.add("hidden");
+  });
+  $("negmDemoCopyHtmlBtn")?.addEventListener("click", async () => {
+    if (!currentDemoModalCfg) return;
+    try { await navigator.clipboard.writeText(buildNegmStandaloneDemoHtml(currentDemoModalCfg)); } catch (_) {}
+    showToast("✓ تم نسخ كود HTML التجريبي الكامل!");
+  });
+  $("negmDemoDownloadBtn")?.addEventListener("click", () => {
+    if (currentDemoModalCfg) downloadNegmDemoHtml(currentDemoModalCfg);
+  });
+  $("negmDemoCopyAiBtn")?.addEventListener("click", async () => {
+    if (!currentDemoModalCfg) return;
+    try { await navigator.clipboard.writeText(buildNegmAiPrompt(currentDemoModalCfg)); } catch (_) {}
+    showToast("✓ تم نسخ برومبت الذكاء الاصطناعي مع ملف HTML والمواصفات!");
+  });
+  $("negmDemoShareAiBtn")?.addEventListener("click", async () => {
+    if (!currentDemoModalCfg) return;
+    const text = buildNegmAiPrompt(currentDemoModalCfg);
+    if (navigator.share) {
+      try { await navigator.share({ title: "NEGM_NES API Demo", text }); return; } catch (_) {}
+    }
+    try { await navigator.clipboard.writeText(text); } catch (_) {}
+    showToast("✓ تم نسخ البرومبت لإرساله لأي ذكاء اصطناعي!");
   });
   renderNegmApiCardUI();
 }

@@ -1,13 +1,10 @@
 /*!
- * NEGM_NES Free Watermarked News Syndication Widget & API
+ * NEGM_NES Free Watermarked News Syndication Widget & API v2.0
  * Official publisher: NEGM NEWS (https://negmnews.web.app)
- * Usage:
- *   <script src="https://negmnews.web.app/embed.js"
- *           data-negm-key="NEGM_NES_XXXXXXXXXXXX"
- *           data-limit="6"
- *           data-theme="dark"
- *           data-cat="all"
- *           async></script>
+ * Supports 3 layouts: grid (default), list, ticker (breaking marquee)
+ * 4 accent glows: crimson, cyan, emerald, gold
+ * Auto-refresh: data-refresh="120" (seconds, >=30)
+ * Summary toggle: data-summary="1" | "0"
  */
 (function () {
   "use strict";
@@ -17,6 +14,13 @@
   var REST_QUERY_URL = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents:runQuery";
   var KEY_REGEX = /^NEGM_NES_[A-Za-z0-9_-]{12,48}$/;
   var CACHE_TTL_MS = 60 * 1000;
+  var ACCENTS = {
+    crimson: { hex: "#e11d48", soft: "rgba(225,29,72,.16)", glow: "rgba(225,29,72,.38)" },
+    cyan: { hex: "#00e5ff", soft: "rgba(0,229,255,.15)", glow: "rgba(0,229,255,.38)" },
+    emerald: { hex: "#10b981", soft: "rgba(16,185,129,.16)", glow: "rgba(16,185,129,.38)" },
+    gold: { hex: "#f59e0b", soft: "rgba(245,158,11,.16)", glow: "rgba(245,158,11,.38)" }
+  };
+  var activeTimers = new WeakMap();
 
   function safeUrl(url) {
     var s = String(url || "").trim();
@@ -103,25 +107,34 @@
     };
   }
 
-  async function fetchArticles(options) {
+  async function fetchArticlesWithMeta(options) {
     options = options || {};
+    var t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
     var key = String(options.key || "").trim();
     if (!KEY_REGEX.test(key)) {
       throw new Error("Invalid NEGM_NES API key format. Expected NEGM_NES_XXXXXXXXXXXX");
     }
     var limit = Math.max(1, Math.min(20, Number(options.limit) || 6));
     var category = String(options.category || "all").trim().toLowerCase();
-    var cacheKey = "negm_nes_cache_" + category + "_" + limit;
+    var cacheKey = "negm_nes_cache_v2_" + category + "_" + limit;
 
-    try {
-      var rawCache = localStorage.getItem(cacheKey);
-      if (rawCache) {
-        var parsed = JSON.parse(rawCache);
-        if (parsed && Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.items)) {
-          return parsed.items;
+    if (!options.bypassCache) {
+      try {
+        var rawCache = localStorage.getItem(cacheKey);
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (parsed && Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.items)) {
+            var cNow = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+            return {
+              items: parsed.items,
+              latencyMs: Math.max(1, Math.round(cNow - t0)),
+              cacheHit: true,
+              fetchedAt: new Date(parsed.ts).toISOString()
+            };
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     var whereFilter = {
       fieldFilter: {
@@ -180,46 +193,111 @@
     });
     items = dedupeArticles(items).slice(0, limit);
 
+    var nowMs = Date.now();
     try {
-      localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), items: items }));
+      localStorage.setItem(cacheKey, JSON.stringify({ ts: nowMs, items: items }));
     } catch (_) {}
 
-    return items;
+    var t1 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    return {
+      items: items,
+      latencyMs: Math.max(1, Math.round(t1 - t0)),
+      cacheHit: false,
+      fetchedAt: new Date(nowMs).toISOString()
+    };
+  }
+
+  async function fetchArticles(options) {
+    var res = await fetchArticlesWithMeta(options);
+    return res.items;
   }
 
   function injectStylesOnce() {
     if (document.getElementById("negm-nes-widget-style")) return;
     var css = [
-      ".negm-nes-wrap{font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;direction:rtl;box-sizing:border-box;border-radius:14px;padding:14px;border:1px solid rgba(200,16,46,.38);background:#0c111e;color:#f8fafc;}",
-      ".negm-nes-wrap.is-light{background:#fff;color:#0f172a;border-color:rgba(200,16,46,.28);}",
-      ".negm-nes-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(148,163,184,.22);}",
+      ".negm-nes-wrap{--nn-accent:#e11d48;--nn-soft:rgba(225,29,72,.16);--nn-glow:rgba(225,29,72,.35);font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;direction:rtl;box-sizing:border-box;border-radius:14px;padding:14px;border:1px solid var(--nn-accent);box-shadow:0 8px 26px rgba(0,0,0,.28),0 0 18px var(--nn-soft);background:#0c111e;color:#f8fafc;}",
+      ".negm-nes-wrap.is-light{background:#fff;color:#0f172a;box-shadow:0 8px 22px rgba(15,23,42,.08);}",
+      ".negm-nes-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(148,163,184,.22);flex-wrap:wrap;}",
       ".negm-nes-brand{display:flex;align-items:center;gap:8px;font-weight:900;font-size:14px;color:#fff;}",
       ".negm-nes-wrap.is-light .negm-nes-brand{color:#0f172a;}",
-      ".negm-nes-dot{width:8px;height:8px;border-radius:999px;background:#ff2252;box-shadow:0 0 10px #ff2252;}",
-      ".negm-nes-head a{font-size:12px;color:#00e5ff;text-decoration:none;font-weight:700;}",
-      ".negm-nes-wrap.is-light .negm-nes-head a{color:#c8102e;}",
+      ".negm-nes-dot{width:8px;height:8px;border-radius:999px;background:var(--nn-accent);box-shadow:0 0 10px var(--nn-accent);}",
+      ".negm-nes-meta{font-size:11px;opacity:.78;display:flex;align-items:center;gap:8px;}",
+      ".negm-nes-head a{font-size:12px;color:var(--nn-accent);text-decoration:none;font-weight:800;}",
       ".negm-nes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;}",
-      ".negm-nes-card{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;border:1px solid rgba(148,163,184,.22);background:rgba(255,255,255,.04);text-decoration:none;color:inherit;transition:transform .2s ease,border-color .2s ease;}",
+      ".negm-nes-list{display:flex;flex-direction:column;gap:10px;}",
+      ".negm-nes-card{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;border:1px solid rgba(148,163,184,.22);background:rgba(255,255,255,.04);text-decoration:none;color:inherit;transition:transform .22s cubic-bezier(.2,.8,.2,1),border-color .22s ease,box-shadow .22s ease;}",
       ".negm-nes-wrap.is-light .negm-nes-card{background:#f8fafc;}",
-      ".negm-nes-card:hover{transform:translateY(-2px);border-color:#00e5ff;}",
+      ".negm-nes-card:hover{transform:translateY(-3px) scale(1.01);border-color:var(--nn-accent);box-shadow:0 12px 26px rgba(0,0,0,.32),0 0 14px var(--nn-soft);}",
+      ".negm-nes-list .negm-nes-card{flex-direction:row;align-items:stretch;}",
       ".negm-nes-imgbox{position:relative;aspect-ratio:16/10;background:#070a12;overflow:hidden;}",
+      ".negm-nes-list .negm-nes-imgbox{width:140px;min-width:140px;aspect-ratio:auto;min-height:94px;}",
+      "@media (max-width:520px){.negm-nes-list .negm-nes-card{flex-direction:column;}.negm-nes-list .negm-nes-imgbox{width:100%;aspect-ratio:16/9;}}",
       ".negm-nes-imgbox img{width:100%;height:100%;object-fit:cover;display:block;}",
-      ".negm-nes-wm{position:absolute;top:8px;right:8px;background:rgba(200,16,46,.92);color:#fff;font-size:10px;font-weight:900;padding:3px 7px;border-radius:5px;letter-spacing:.3px;box-shadow:0 2px 8px rgba(0,0,0,.45);}",
-      ".negm-nes-wm-foot{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.78));color:#fff;font-size:10px;font-weight:700;padding:12px 8px 5px;}",
-      ".negm-nes-body{padding:10px;display:flex;flex-direction:column;gap:6px;flex:1;}",
-      ".negm-nes-cat{font-size:11px;font-weight:800;color:#ff4d72;}",
+      ".negm-nes-wm{position:absolute;top:7px;right:7px;background:var(--nn-accent);color:#fff;font-size:9.5px;font-weight:900;padding:2.5px 7px;border-radius:5px;letter-spacing:.3px;box-shadow:0 2px 8px rgba(0,0,0,.45);}",
+      ".negm-nes-wm-foot{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;font-size:9.5px;font-weight:700;padding:12px 8px 4px;}",
+      ".negm-nes-body{padding:10px;display:flex;flex-direction:column;gap:5px;flex:1;}",
+      ".negm-nes-cat{font-size:11px;font-weight:800;color:var(--nn-accent);}",
       ".negm-nes-title{font-size:13.5px;font-weight:800;line-height:1.4;margin:0;}",
       ".negm-nes-sum{font-size:12px;opacity:.82;line-height:1.45;margin:0;flex:1;}",
-      ".negm-nes-attr{font-size:10.5px;color:#38bdf8;font-weight:700;padding-top:6px;border-top:1px dashed rgba(148,163,184,.25);}",
-      ".negm-nes-wrap.is-light .negm-nes-attr{color:#c8102e;}",
+      ".negm-nes-attr{font-size:10.5px;color:var(--nn-accent);font-weight:700;padding-top:5px;border-top:1px dashed rgba(148,163,184,.25);}",
+      ".negm-nes-ticker-bar{--nn-accent:#e11d48;--nn-soft:rgba(225,29,72,.2);display:flex;align-items:center;overflow:hidden;border-radius:12px;border:1px solid var(--nn-accent);background:#070b14;color:#f8fafc;direction:rtl;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;box-shadow:0 0 18px var(--nn-soft);}",
+      ".negm-nes-ticker-bar.is-light{background:#fff;color:#0f172a;}",
+      ".negm-nes-ticker-pill{background:var(--nn-accent);color:#fff;font-weight:900;font-size:12px;padding:10px 14px;white-space:nowrap;display:flex;align-items:center;gap:6px;flex-shrink:0;}",
+      ".negm-nes-ticker-viewport{flex:1;overflow:hidden;white-space:nowrap;padding:9px 0;}",
+      ".negm-nes-ticker-track{display:inline-flex;gap:32px;padding-inline:16px;animation:negmNesMarquee 36s linear infinite;}",
+      ".negm-nes-ticker-bar:hover .negm-nes-ticker-track{animation-play-state:paused;}",
+      ".negm-nes-ticker-item{color:inherit;text-decoration:none;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:8px;}",
+      ".negm-nes-ticker-item:hover{color:var(--nn-accent);}",
+      "@keyframes negmNesMarquee{0%{transform:translateX(0);}100%{transform:translateX(50%);}}",
       ".negm-nes-footer{margin-top:10px;font-size:11px;opacity:.8;text-align:center;}",
-      ".negm-nes-footer a{color:#00e5ff;font-weight:700;text-decoration:none;}",
-      ".negm-nes-wrap.is-light .negm-nes-footer a{color:#c8102e;}"
+      ".negm-nes-footer a{color:var(--nn-accent);font-weight:700;text-decoration:none;}"
     ].join("");
     var style = document.createElement("style");
     style.id = "negm-nes-widget-style";
     style.textContent = css;
     (document.head || document.documentElement).appendChild(style);
+  }
+
+  function applyAccentVars(el, accentKey) {
+    var acc = ACCENTS[String(accentKey || "crimson").toLowerCase()] || ACCENTS.crimson;
+    el.style.setProperty("--nn-accent", acc.hex);
+    el.style.setProperty("--nn-soft", acc.soft);
+    el.style.setProperty("--nn-glow", acc.glow);
+  }
+
+  function renderTickerBar(containerEl, items, theme, accent) {
+    var bar = document.createElement("div");
+    bar.className = "negm-nes-ticker-bar" + (theme === "light" ? " is-light" : "");
+    applyAccentVars(bar, accent);
+
+    var pill = document.createElement("a");
+    pill.className = "negm-nes-ticker-pill";
+    pill.href = HOST;
+    pill.target = "_blank";
+    pill.rel = "noopener noreferrer";
+    pill.textContent = "● NEGM NEWS عاجل";
+
+    var viewport = document.createElement("div");
+    viewport.className = "negm-nes-ticker-viewport";
+    var track = document.createElement("div");
+    track.className = "negm-nes-ticker-track";
+
+    var doubled = items.concat(items);
+    doubled.forEach(function (art) {
+      var a = document.createElement("a");
+      a.className = "negm-nes-ticker-item";
+      a.href = safeUrl(art.sourceUrl) || HOST;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = (art.breaking ? "🔴 " : "◆ ") + art.title;
+      track.appendChild(a);
+    });
+
+    viewport.appendChild(track);
+    bar.appendChild(pill);
+    bar.appendChild(viewport);
+    containerEl.innerHTML = "";
+    containerEl.appendChild(bar);
   }
 
   function mountIntoContainer(containerEl, opts) {
@@ -230,115 +308,160 @@
     var limit = Math.max(1, Math.min(20, Number(opts.limit) || 6));
     var theme = String(opts.theme || "dark").toLowerCase();
     var category = String(opts.category || "all").toLowerCase();
+    var layout = String(opts.layout || "grid").toLowerCase();
+    var accent = String(opts.accent || "crimson").toLowerCase();
+    var showSummary = opts.summary !== false && String(opts.summary) !== "0";
+    var refreshSec = Number(opts.refreshSec || opts.refresh || 0);
+    if (refreshSec > 0 && refreshSec < 30) refreshSec = 30;
+
+    var prevTimer = activeTimers.get(containerEl);
+    if (prevTimer) {
+      clearInterval(prevTimer);
+      activeTimers.delete(containerEl);
+    }
 
     injectStylesOnce();
-    var wrap = document.createElement("section");
-    wrap.className = "negm-nes-wrap" + (theme === "light" ? " is-light" : "");
 
-    var head = document.createElement("div");
-    head.className = "negm-nes-head";
-    var brand = document.createElement("div");
-    brand.className = "negm-nes-brand";
-    var dot = document.createElement("span");
-    dot.className = "negm-nes-dot";
-    var brandText = document.createElement("span");
-    brandText.textContent = "NEGM NEWS • نجم نيوز (بث مباشر)";
-    brand.appendChild(dot);
-    brand.appendChild(brandText);
+    function drawOnce(bypassCache) {
+      if (layout === "ticker") {
+        fetchArticlesWithMeta({ key: key, limit: Math.max(6, limit), category: category, bypassCache: bypassCache })
+          .then(function (res) {
+            if (!res.items.length) return;
+            renderTickerBar(containerEl, res.items, theme, accent);
+            if (typeof opts.onMeta === "function") opts.onMeta(res);
+          })
+          .catch(function (err) {
+            containerEl.textContent = "تعذر تحميل الشريط العاجل: " + (err && err.message ? err.message : "");
+          });
+        return;
+      }
 
-    var moreLink = document.createElement("a");
-    moreLink.href = HOST;
-    moreLink.target = "_blank";
-    moreLink.rel = "noopener noreferrer";
-    moreLink.textContent = "المصدر الرسمي ↗";
-    head.appendChild(brand);
-    head.appendChild(moreLink);
-    wrap.appendChild(head);
+      var wrap = document.createElement("section");
+      wrap.className = "negm-nes-wrap" + (theme === "light" ? " is-light" : "");
+      applyAccentVars(wrap, accent);
 
-    var status = document.createElement("div");
-    status.textContent = "جاري تحميل أحدث الأخبار من شبكة نجم نيوز...";
-    status.style.fontSize = "12px";
-    status.style.opacity = "0.8";
-    wrap.appendChild(status);
+      var head = document.createElement("div");
+      head.className = "negm-nes-head";
+      var brand = document.createElement("div");
+      brand.className = "negm-nes-brand";
+      var dot = document.createElement("span");
+      dot.className = "negm-nes-dot";
+      var brandText = document.createElement("span");
+      brandText.textContent = "NEGM NEWS • نجم نيوز (مباشر)";
+      brand.appendChild(dot);
+      brand.appendChild(brandText);
 
-    containerEl.innerHTML = "";
-    containerEl.appendChild(wrap);
+      var rightMeta = document.createElement("div");
+      rightMeta.className = "negm-nes-meta";
+      var speedBadge = document.createElement("span");
+      speedBadge.textContent = "⚡ ...";
+      var moreLink = document.createElement("a");
+      moreLink.href = HOST;
+      moreLink.target = "_blank";
+      moreLink.rel = "noopener noreferrer";
+      moreLink.textContent = "المصدر الرسمي ↗";
+      rightMeta.appendChild(speedBadge);
+      rightMeta.appendChild(moreLink);
 
-    fetchArticles({ key: key, limit: limit, category: category })
-      .then(function (items) {
-        status.remove();
-        if (!items.length) {
-          var empty = document.createElement("div");
-          empty.textContent = "لا توجد أخبار متاحة في هذا القسم حالياً.";
-          empty.style.fontSize = "12px";
-          wrap.appendChild(empty);
-          return;
-        }
-        var grid = document.createElement("div");
-        grid.className = "negm-nes-grid";
-        items.forEach(function (art) {
-          var card = document.createElement("a");
-          card.className = "negm-nes-card";
-          card.href = safeUrl(art.sourceUrl) || HOST;
-          card.target = "_blank";
-          card.rel = "noopener noreferrer";
+      head.appendChild(brand);
+      head.appendChild(rightMeta);
+      wrap.appendChild(head);
 
-          var imgBox = document.createElement("div");
-          imgBox.className = "negm-nes-imgbox";
-          var img = document.createElement("img");
-          img.src = safeUrl(art.imageUrl) || (HOST + "/assets/studio.jpg");
-          img.alt = art.title;
-          img.loading = "lazy";
-          var wm = document.createElement("span");
-          wm.className = "negm-nes-wm";
-          wm.textContent = "NEGM NEWS • نجم نيوز";
-          var wmFoot = document.createElement("div");
-          wmFoot.className = "negm-nes-wm-foot";
-          wmFoot.textContent = "✓ Mohamed negm • negmnews.web.app";
-          imgBox.appendChild(img);
-          imgBox.appendChild(wm);
-          imgBox.appendChild(wmFoot);
+      var status = document.createElement("div");
+      status.textContent = "جاري تحميل أحدث الأخبار من شبكة نجم نيوز...";
+      status.style.fontSize = "12px";
+      status.style.opacity = "0.8";
+      wrap.appendChild(status);
 
-          var body = document.createElement("div");
-          body.className = "negm-nes-body";
-          var cat = document.createElement("span");
-          cat.className = "negm-nes-cat";
-          cat.textContent = (art.breaking ? "🔴 عاجل • " : "") + art.categoryName;
-          var h = document.createElement("h4");
-          h.className = "negm-nes-title";
-          h.textContent = art.title;
-          var p = document.createElement("p");
-          p.className = "negm-nes-sum";
-          p.textContent = art.summary;
-          var attr = document.createElement("div");
-          attr.className = "negm-nes-attr";
-          attr.textContent = "المصدر: نجم نيوز • Mohamed negm ✓";
+      containerEl.innerHTML = "";
+      containerEl.appendChild(wrap);
 
-          body.appendChild(cat);
-          body.appendChild(h);
-          body.appendChild(p);
-          body.appendChild(attr);
+      fetchArticlesWithMeta({ key: key, limit: limit, category: category, bypassCache: bypassCache })
+        .then(function (res) {
+          var items = res.items;
+          speedBadge.textContent = "⚡ " + res.latencyMs + "ms" + (res.cacheHit ? " • فوري" : "");
+          if (typeof opts.onMeta === "function") opts.onMeta(res);
+          status.remove();
+          if (!items.length) {
+            var empty = document.createElement("div");
+            empty.textContent = "لا توجد أخبار متاحة في هذا القسم حالياً.";
+            empty.style.fontSize = "12px";
+            wrap.appendChild(empty);
+            return;
+          }
+          var listBox = document.createElement("div");
+          listBox.className = layout === "list" ? "negm-nes-list" : "negm-nes-grid";
+          items.forEach(function (art) {
+            var card = document.createElement("a");
+            card.className = "negm-nes-card";
+            card.href = safeUrl(art.sourceUrl) || HOST;
+            card.target = "_blank";
+            card.rel = "noopener noreferrer";
 
-          card.appendChild(imgBox);
-          card.appendChild(body);
-          grid.appendChild(card);
+            var imgBox = document.createElement("div");
+            imgBox.className = "negm-nes-imgbox";
+            var img = document.createElement("img");
+            img.src = safeUrl(art.imageUrl) || (HOST + "/assets/studio.jpg");
+            img.alt = art.title;
+            img.loading = "lazy";
+            var wm = document.createElement("span");
+            wm.className = "negm-nes-wm";
+            wm.textContent = "NEGM NEWS • نجم نيوز";
+            var wmFoot = document.createElement("div");
+            wmFoot.className = "negm-nes-wm-foot";
+            wmFoot.textContent = "✓ Mohamed negm • negmnews.web.app";
+            imgBox.appendChild(img);
+            imgBox.appendChild(wm);
+            imgBox.appendChild(wmFoot);
+
+            var body = document.createElement("div");
+            body.className = "negm-nes-body";
+            var cat = document.createElement("span");
+            cat.className = "negm-nes-cat";
+            cat.textContent = (art.breaking ? "🔴 عاجل • " : "") + art.categoryName;
+            var h = document.createElement("h4");
+            h.className = "negm-nes-title";
+            h.textContent = art.title;
+            body.appendChild(cat);
+            body.appendChild(h);
+            if (showSummary && art.summary) {
+              var p = document.createElement("p");
+              p.className = "negm-nes-sum";
+              p.textContent = art.summary;
+              body.appendChild(p);
+            }
+            var attr = document.createElement("div");
+            attr.className = "negm-nes-attr";
+            attr.textContent = "المصدر: نجم نيوز • Mohamed negm ✓";
+            body.appendChild(attr);
+
+            card.appendChild(imgBox);
+            card.appendChild(body);
+            listBox.appendChild(card);
+          });
+          wrap.appendChild(listBox);
+
+          var foot = document.createElement("div");
+          foot.className = "negm-nes-footer";
+          foot.appendChild(document.createTextNode("تغذية مجانية ومختومة عبر NEGM_NES v2.0 — "));
+          var fLink = document.createElement("a");
+          fLink.href = HOST;
+          fLink.target = "_blank";
+          fLink.rel = "noopener noreferrer";
+          fLink.textContent = "negmnews.web.app";
+          foot.appendChild(fLink);
+          wrap.appendChild(foot);
+        })
+        .catch(function (err) {
+          status.textContent = "تعذر تحميل الأخبار: " + (err && err.message ? err.message : "تحقق من مفتاح NEGM_NES");
         });
-        wrap.appendChild(grid);
+    }
 
-        var foot = document.createElement("div");
-        foot.className = "negm-nes-footer";
-        foot.appendChild(document.createTextNode("تغذية إخبارية مجانية ومختومة عبر NEGM_NES API — "));
-        var fLink = document.createElement("a");
-        fLink.href = HOST;
-        fLink.target = "_blank";
-        fLink.rel = "noopener noreferrer";
-        fLink.textContent = "negmnews.web.app";
-        foot.appendChild(fLink);
-        wrap.appendChild(foot);
-      })
-      .catch(function (err) {
-        status.textContent = "تعذر تحميل الأخبار: " + (err && err.message ? err.message : "تحقق من مفتاح NEGM_NES");
-      });
+    drawOnce(false);
+    if (refreshSec > 0) {
+      var timer = setInterval(function () { drawOnce(true); }, refreshSec * 1000);
+      activeTimers.set(containerEl, timer);
+    }
   }
 
   function renderWidget(scriptEl) {
@@ -350,14 +473,19 @@
       key: key,
       limit: scriptEl.getAttribute("data-limit"),
       theme: scriptEl.getAttribute("data-theme"),
-      category: scriptEl.getAttribute("data-cat")
+      category: scriptEl.getAttribute("data-cat"),
+      layout: scriptEl.getAttribute("data-layout") || "grid",
+      accent: scriptEl.getAttribute("data-accent") || "crimson",
+      summary: scriptEl.getAttribute("data-summary") !== "0",
+      refreshSec: scriptEl.getAttribute("data-refresh") || 0
     });
   }
 
   window.NEGM_NES = {
-    version: "1.1.0",
+    version: "2.0.0",
     host: HOST,
     fetchArticles: fetchArticles,
+    fetchArticlesWithMeta: fetchArticlesWithMeta,
     mount: mountIntoContainer
   };
 

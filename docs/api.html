@@ -3,24 +3,31 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>NEGM_NES API — بوابة المطورين المجانية | نجم نيوز</title>
+  <title>NEGM_NES API v2.0 — استوديو المطورين المجاني | نجم نيوز</title>
   <style>
-    :root{--bg:#060911;--card:#0e1424;--crimson:#c8102e;--cyan:#00e5ff;--emerald:#10b981;--text:#f8fafc;--muted:#94a3b8;--border:rgba(148,163,184,.24);}
+    :root{--bg:#060911;--card:#0e1424;--crimson:#e11d48;--cyan:#00e5ff;--emerald:#10b981;--gold:#f59e0b;--text:#f8fafc;--muted:#94a3b8;--border:rgba(148,163,184,.24);}
     *{box-sizing:border-box;}
     body{margin:0;background:radial-gradient(circle at top,#1c0a14,var(--bg) 52%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.65;}
-    .wrap{max-width:960px;margin:0 auto;padding:24px 16px 48px;}
+    .wrap{max-width:1020px;margin:0 auto;padding:24px 16px 56px;}
     header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 20px;border-radius:16px;background:var(--card);border:1px solid rgba(0,229,255,.4);}
     .brand{display:flex;align-items:center;gap:12px;}
     .brand img{width:46px;height:46px;border-radius:10px;}
     h1{margin:0;font-size:1.3rem;}
-    .badge{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.18);color:var(--emerald);font-size:.78rem;font-weight:800;}
+    .badge{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.18);color:var(--emerald);font-size:.76rem;font-weight:800;}
     .card{margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;}
     .card h2{margin:0 0 10px;font-size:1.05rem;color:var(--cyan);}
     .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
-    input,select{flex:1;min-width:160px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#070b14;color:var(--text);font-family:ui-monospace,monospace;}
-    button,a.btn{cursor:pointer;padding:10px 16px;border-radius:10px;border:0;background:var(--crimson);color:#fff;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:6px;}
+    input,select{flex:1;min-width:130px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#070b14;color:var(--text);font-family:ui-monospace,monospace;}
+    button,a.btn{cursor:pointer;padding:10px 15px;border-radius:10px;border:0;background:var(--crimson);color:#fff;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:transform .16s ease,box-shadow .2s ease;}
+    button:active,a.btn:active{transform:scale(.94);box-shadow:0 0 18px rgba(0,229,255,.5);}
     button.sec,a.sec{background:transparent;border:1px solid var(--cyan);color:var(--cyan);}
-    pre{background:#05080f;border:1px solid var(--border);border-radius:10px;padding:12px;overflow-x:auto;direction:ltr;text-align:left;font-size:.82rem;color:#e2e8f0;margin:8px 0 0;}
+    button.emerald{background:var(--emerald);color:#04150e;}
+    .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+    .tab{background:#070b14;border:1px solid var(--border);color:var(--text);padding:7px 12px;border-radius:999px;font-size:.82rem;}
+    .tab.active{background:var(--crimson);border-color:var(--crimson);color:#fff;}
+    pre{background:#05080f;border:1px solid var(--border);border-radius:10px;padding:12px;overflow-x:auto;direction:ltr;text-align:left;font-size:.82rem;color:#e2e8f0;margin:8px 0 0;max-height:300px;}
+    .telemetry{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:.84rem;font-weight:700;}
+    .pill{padding:4px 10px;border-radius:999px;background:#070b14;border:1px solid rgba(16,185,129,.4);color:var(--emerald);}
     ul{padding-inline-start:20px;margin:8px 0 0;}
     .note{font-size:.85rem;color:var(--muted);}
   </style>
@@ -31,54 +38,96 @@
       <div class="brand">
         <img src="./assets/logo.png" alt="NEGM NEWS" />
         <div>
-          <h1>بوابة NEGM_NES API المجانية <span class="badge">سريع ومباشر 100%</span></h1>
-          <div class="note">اعرض أخبار وصور شبكة نجم نيوز مختومة بالشعار وموثقة برابط المصدر Mohamed negm ✓</div>
+          <h1>استوديو NEGM_NES API v2.0 <span class="badge">متعدد المفاتيح • سريع 100%</span></h1>
+          <div class="note">3 أنماط عرض (بطاقات، قائمة، شريط عاجل) • 4 ألوان توهج • تحديث تلقائي • بدون اشتراط رابط موقع</div>
         </div>
       </div>
-      <a class="btn sec" href="./index.html">العودة للموقع</a>
+      <div class="row">
+        <a class="btn emerald" href="./demo-api.html">صفحة HTML التجريبية ↗</a>
+        <a class="btn sec" href="./index.html">العودة للموقع</a>
+      </div>
     </header>
 
     <div class="card">
-      <h2>1) جرّب مفتاح NEGM_NES مباشرة الآن</h2>
+      <h2>1) تخصيص ومعاينة مفتاح NEGM_NES مباشرة</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="keyInput" type="text" placeholder="NEGM_NES_..." style="min-width:220px;" />
+        <select id="layoutSelect">
+          <option value="grid">نمط: بطاقات (Grid)</option>
+          <option value="list">نمط: قائمة تحريرية (List)</option>
+          <option value="ticker">نمط: شريط عاجل (Ticker)</option>
+        </select>
+        <select id="accentSelect">
+          <option value="crimson">لون: أحمر نجم</option>
+          <option value="cyan">لون: سيان نيون</option>
+          <option value="emerald">لون: زمردي</option>
+          <option value="gold">لون: ذهبي</option>
+        </select>
+      </div>
       <div class="row">
-        <input id="keyInput" type="text" placeholder="NEGM_NES_..." />
         <select id="catSelect">
           <option value="all">كل الأقسام</option>
           <option value="breaking">عاجل</option>
+          <option value="politics">سياسة</option>
           <option value="economy">اقتصاد</option>
           <option value="tech">تكنولوجيا</option>
           <option value="sports">رياضة</option>
           <option value="world">عالم</option>
         </select>
+        <select id="limitSelect">
+          <option value="4">4 أخبار</option>
+          <option value="6" selected>6 أخبار</option>
+          <option value="8">8 أخبار</option>
+          <option value="12">12 خبر</option>
+          <option value="16">16 خبر</option>
+        </select>
         <select id="themeSelect">
           <option value="dark">وضع ليلي (Dark)</option>
           <option value="light">وضع نهاري (Light)</option>
         </select>
-        <button id="testBtn" type="button">معاينة حية الآن</button>
+        <select id="refreshSelect">
+          <option value="0">تحديث يدوي</option>
+          <option value="60">كل 60 ثانية</option>
+          <option value="120" selected>كل دقيقتين</option>
+          <option value="300">كل 5 دقائق</option>
+        </select>
+        <label style="display:flex;align-items:center;gap:5px;font-size:.84rem;white-space:nowrap;">
+          <input id="summaryCheck" type="checkbox" checked style="min-width:auto;flex:none;" />
+          إظهار الملخص
+        </label>
+        <button id="testBtn" type="button">معاينة حية</button>
       </div>
-      <p class="note">ليس لديك مفتاح بعد؟ سجّل دخولك في الموقع أو التطبيق، وافتح «الملف الشخصي» لاستخراج مفتاح <strong>NEGM_NES</strong> الخاص بك مجاناً.</p>
-      <div id="livePreviewMount" style="margin-top:12px;"></div>
+      <div class="telemetry">
+        <span id="teleLatency" class="pill">⚡ السرعة: —</span>
+        <span id="teleCache" class="pill">الحالة: —</span>
+        <span id="teleCount" class="pill">عدد الأخبار: —</span>
+      </div>
+      <div id="livePreviewMount" style="margin-top:14px;"></div>
     </div>
 
     <div class="card">
-      <h2>2) كود التضمين الجاهز (HTML / WordPress / Blogger)</h2>
-      <pre id="embedCodeBox"></pre>
-      <div style="margin-top:8px;"><button class="sec" id="copyEmbedBtn" type="button">نسخ كود التضمين</button></div>
+      <h2>2) الأكواد الجاهزة (WordPress / Blogger / HTML / JS / cURL)</h2>
+      <div class="tabs" id="snippetTabs">
+        <button class="tab active" data-tab="widget" type="button">HTML Widget</button>
+        <button class="tab" data-tab="ticker" type="button">Ticker Bar</button>
+        <button class="tab" data-tab="js" type="button">JavaScript JSON</button>
+        <button class="tab" data-tab="curl" type="button">cURL / REST</button>
+        <button class="tab" data-tab="html" type="button">Standalone Demo HTML</button>
+      </div>
+      <pre id="activeSnippetBox"></pre>
+      <div class="row" style="margin-top:10px;">
+        <button class="sec" id="copyActiveBtn" type="button">نسخ الكود الظاهر</button>
+        <button class="emerald" id="downloadDemoBtn" type="button">تنزيل ملف HTML تجريبي جاهز</button>
+      </div>
     </div>
 
     <div class="card">
-      <h2>3) استخدام JavaScript JSON API</h2>
-      <pre id="jsCodeBox"></pre>
-      <div style="margin-top:8px;"><button class="sec" id="copyJsBtn" type="button">نسخ كود JavaScript</button></div>
-    </div>
-
-    <div class="card">
-      <h2>4) شرح سريع ومزايا الجودة والسرعة</h2>
+      <h2>3) إضافات ومزايا الإصدار v2.0</h2>
       <ul>
-        <li><strong>نقل فائق السرعة:</strong> يجلب الأخبار مباشرة من سحابة نجم نيوز مع تخزين مؤقت ذكي 60 ثانية وتصفية تلقائية للعناوين المكررة.</li>
-        <li><strong>صور مختومة بالشعار:</strong> تُعرض كل صورة بشارة رسمية <code>NEGM NEWS • نجم نيوز</code> وتوقيع <code>Mohamed negm ✓</code>.</li>
-        <li><strong>توثيق المصدر تلقائياً:</strong> كل خبر مربوط مباشرة بالرابط الرسمي <code>https://negmnews.web.app/?news=...</code> مع حماية كاملة للروابط.</li>
-        <li><strong>متجاوب بالكامل:</strong> يعمل تلقائياً بالوضع الليلي أو النهاري وباتجاه عربي RTL احترافي على الجوال والكمبيوتر.</li>
+        <li><strong>مفاتيح متعددة بمسميات مستقلة:</strong> من «الملف الشخصي» أو التطبيق يمكنك إصدار عدة مفاتيح، لكل مفتاح إعداداته الخاصة وبدون اشتراط إدخال رابط موقع.</li>
+        <li><strong>3 أنماط عرض احترافية:</strong> شبكة بطاقات مصوّرة، قائمة تحريرية أنيقة، أو شريط أخبار عاجل متوهج (Ticker) قابل للتضمين في أعلى أي موقع.</li>
+        <li><strong>تحديث تلقائي مباشر:</strong> عبر <code>data-refresh="120"</code> تتجدد الأخبار تلقائياً دون إعادة تحميل الصفحة.</li>
+        <li><strong>قياس سرعة حي:</strong> الدالة <code>window.NEGM_NES.fetchArticlesWithMeta()</code> ترجع زمن الجلب بالملي ثانية وحالة التخزين المؤقت.</li>
       </ul>
     </div>
   </div>
@@ -88,20 +137,62 @@
     (function () {
       const qs = new URLSearchParams(location.search);
       const keyInput = document.getElementById("keyInput");
+      const layoutSelect = document.getElementById("layoutSelect");
+      const accentSelect = document.getElementById("accentSelect");
       const catSelect = document.getElementById("catSelect");
+      const limitSelect = document.getElementById("limitSelect");
       const themeSelect = document.getElementById("themeSelect");
-      const embedCodeBox = document.getElementById("embedCodeBox");
-      const jsCodeBox = document.getElementById("jsCodeBox");
+      const refreshSelect = document.getElementById("refreshSelect");
+      const summaryCheck = document.getElementById("summaryCheck");
+      const box = document.getElementById("activeSnippetBox");
       const mount = document.getElementById("livePreviewMount");
+      let activeTab = "widget";
 
       keyInput.value = (qs.get("key") || "NEGM_NES_DEMO2026FREE").trim();
+
+      function buildStandaloneHtml() {
+        const key = (keyInput.value || "NEGM_NES_YOUR_KEY").trim();
+        const cat = catSelect.value;
+        const limit = limitSelect.value;
+        const theme = themeSelect.value;
+        const layout = layoutSelect.value;
+        const accent = accentSelect.value;
+        const refresh = refreshSelect.value;
+        const sum = summaryCheck.checked ? "1" : "0";
+        const bg = theme === "light" ? "#f1f5f9" : "#060911";
+        const fg = theme === "light" ? "#0f172a" : "#f8fafc";
+        const rAttr = Number(refresh) > 0 ? ` data-refresh="${refresh}"` : "";
+        return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>تجربة NEGM_NES</title>
+<style>body{margin:0;padding:20px;background:${bg};color:${fg};font-family:system-ui,sans-serif;}</style></head>
+<body>
+  <script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="${limit}" data-theme="${theme}" data-cat="${cat}" data-layout="${layout}" data-accent="${accent}" data-summary="${sum}"${rAttr} async><\/script>
+</body></html>`;
+      }
 
       function refreshSnippets() {
         const key = (keyInput.value || "NEGM_NES_YOUR_KEY").trim();
         const cat = catSelect.value;
+        const limit = limitSelect.value;
         const theme = themeSelect.value;
-        embedCodeBox.textContent = `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="6" data-theme="${theme}" data-cat="${cat}" async><\/script>`;
-        jsCodeBox.textContent = `<script src="https://negmnews.web.app/embed.js" async><\/script>\n<script>\n  window.addEventListener("load", async () => {\n    const news = await window.NEGM_NES.fetchArticles({\n      key: "${key}",\n      limit: 6,\n      category: "${cat}"\n    });\n    console.log(news);\n  });\n<\/script>`;
+        const layout = layoutSelect.value;
+        const accent = accentSelect.value;
+        const refresh = refreshSelect.value;
+        const sum = summaryCheck.checked ? "1" : "0";
+        const rAttr = Number(refresh) > 0 ? ` data-refresh="${refresh}"` : "";
+
+        if (activeTab === "ticker") {
+          box.textContent = `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="10" data-theme="${theme}" data-cat="${cat}" data-layout="ticker" data-accent="${accent}" data-refresh="${Number(refresh) > 0 ? refresh : 120}" async><\/script>`;
+        } else if (activeTab === "js") {
+          box.textContent = `<script src="https://negmnews.web.app/embed.js" async><\/script>\n<script>\n  window.addEventListener("load", async () => {\n    const res = await window.NEGM_NES.fetchArticlesWithMeta({\n      key: "${key}",\n      limit: ${limit},\n      category: "${cat}"\n    });\n    console.log("Speed:", res.latencyMs + "ms", res.items);\n  });\n<\/script>`;
+        } else if (activeTab === "curl") {
+          box.textContent = `curl -X POST "https://firestore.googleapis.com/v1/projects/gen-lang-client-0743326320/databases/(default)/documents:runQuery" \\\n  -H "Content-Type: application/json" \\\n  -d '{"structuredQuery":{"from":[{"collectionId":"news"}],"where":{"fieldFilter":{"field":{"fieldPath":"status"},"op":"EQUAL","value":{"stringValue":"published"}}},"limit":${limit}}}'`;
+        } else if (activeTab === "html") {
+          box.textContent = buildStandaloneHtml();
+        } else {
+          box.textContent = `<script src="https://negmnews.web.app/embed.js" data-negm-key="${key}" data-limit="${limit}" data-theme="${theme}" data-cat="${cat}" data-layout="${layout}" data-accent="${accent}" data-summary="${sum}"${rAttr} async><\/script>`;
+        }
       }
 
       function renderLive() {
@@ -110,26 +201,48 @@
         if (window.NEGM_NES && typeof window.NEGM_NES.mount === "function") {
           window.NEGM_NES.mount(mount, {
             key,
-            limit: 4,
+            limit: Number(limitSelect.value) || 6,
             theme: themeSelect.value,
-            category: catSelect.value
+            category: catSelect.value,
+            layout: layoutSelect.value,
+            accent: accentSelect.value,
+            summary: summaryCheck.checked,
+            refreshSec: Number(refreshSelect.value) || 0,
+            onMeta: (res) => {
+              document.getElementById("teleLatency").textContent = "⚡ السرعة: " + res.latencyMs + " ms";
+              document.getElementById("teleCache").textContent = res.cacheHit ? "الحالة: ذاكرة فورية" : "الحالة: سحابة مباشرة";
+              document.getElementById("teleCount").textContent = "عدد الأخبار: " + res.items.length;
+            }
           });
-        } else {
-          mount.textContent = "جاري تحميل أداة المعاينة...";
         }
       }
 
-      keyInput.addEventListener("input", refreshSnippets);
-      catSelect.addEventListener("change", refreshSnippets);
-      themeSelect.addEventListener("change", refreshSnippets);
-      document.getElementById("testBtn").addEventListener("click", renderLive);
-      document.getElementById("copyEmbedBtn").addEventListener("click", () => {
-        navigator.clipboard?.writeText(embedCodeBox.textContent);
-        alert("تم نسخ كود التضمين بنجاح!");
+      document.querySelectorAll("#snippetTabs .tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#snippetTabs .tab").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeTab = btn.getAttribute("data-tab");
+          refreshSnippets();
+        });
       });
-      document.getElementById("copyJsBtn").addEventListener("click", () => {
-        navigator.clipboard?.writeText(jsCodeBox.textContent);
-        alert("تم نسخ كود JavaScript بنجاح!");
+
+      [keyInput, layoutSelect, accentSelect, catSelect, limitSelect, themeSelect, refreshSelect, summaryCheck].forEach((el) => {
+        el.addEventListener("input", refreshSnippets);
+        el.addEventListener("change", renderLive);
+      });
+      document.getElementById("testBtn").addEventListener("click", renderLive);
+      document.getElementById("copyActiveBtn").addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(box.textContent); } catch (_) {}
+        alert("✓ تم نسخ الكود بنجاح!");
+      });
+      document.getElementById("downloadDemoBtn").addEventListener("click", () => {
+        const blob = new Blob([buildStandaloneHtml()], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "negm_nes_demo.html";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
       renderLive();
     })();

@@ -516,6 +516,15 @@
         <button class="dyn-cat-chip" data-dyn-cat="sports" type="button">⚽ رياضة</button>
       </div>
 
+      <!-- Trending Tag Cloud Filter Bar -->
+      <div id="tagCloudBar" class="tag-cloud-bar hidden" aria-label="سحابة الوسوم المتداولة">
+        <div class="tag-cloud-head">
+          <span>🏷️ سحابة الوسوم المتداولة (اكتشف المواضيع فوراً)</span>
+          <button id="tagCloudClearBtn" type="button" class="btn-outline-sm hidden" style="padding:3px 10px;font-size:0.74rem;">عرض الكل ✕</button>
+        </div>
+        <div id="tagCloudList" class="tag-cloud-list"></div>
+      </div>
+
       <!-- Articles Grid -->
       <div id="newsGrid" class="news-grid"></div>
       <div id="feedEmptyState" class="empty-card hidden">
@@ -1652,23 +1661,68 @@
         </form>
 
         <div id="profileNegmApiCard" class="upgrade-box-card" style="border:1px solid rgba(0,229,255,0.42);">
-          <div class="why-matters-head" style="margin-bottom:8px;">
-            <span class="crimson-bar"></span>
-            <strong>🔑 مفتاح NEGM_NES API المجاني لموقعك</strong>
+          <div class="why-matters-head" style="margin-bottom:8px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="crimson-bar"></span>
+              <strong>🔑 استوديو مفاتيح NEGM_NES API المجاني (متعدد المفاتيح)</strong>
+            </div>
+            <button id="negmKeyNewBtn" type="button" class="btn-outline-sm" style="padding:4px 10px;font-size:0.76rem;">+ مفتاح جديد</button>
           </div>
-          <p class="muted-note" style="margin-top:0;">اعرض أخبار وصور شبكة نجم نيوز مباشرة في موقعك أو مدونتك بنفس الجودة، مختومة تلقائياً بشعار <strong>NEGM NEWS</strong> ورابط المصدر الرسمي <strong>Mohamed negm ✓</strong>.</p>
-          <div style="background:#05080f;border:1px solid rgba(0,229,255,0.35);border-radius:10px;padding:10px 12px;direction:ltr;text-align:left;font-family:ui-monospace,monospace;font-size:0.84rem;color:#00e5ff;word-break:break-all;margin-bottom:10px;">
-            <span id="profileNegmApiKeyVal">NEGM_NES_—</span>
-          </div>
+          <p class="muted-note" style="margin-top:0;">أنشئ أكثر من مفتاح بمسميات وإعدادات مختلفة (بطاقات، قائمة، أو شريط عاجل). إدخال رابط موقعك <strong>اختياري تماماً</strong>. بعد إنشاء المفتاح ستظهر لك صفحة HTML تجريبية جاهزة مع برومبت للذكاء الاصطناعي.</p>
+
+          <div id="profileNegmKeysList" class="negm-keys-list"></div>
+
           <div class="stack-form" style="gap:8px;">
-            <input id="profileNegmApiSiteInput" type="text" maxlength="120" placeholder="اسم موقعك أو مدونتك (اختياري)" />
-            <input id="profileNegmApiDomainInput" type="text" maxlength="160" placeholder="نطاق الموقع مثال: mysite.com (اختياري)" />
+            <input id="negmKeyLabelInput" type="text" maxlength="80" placeholder="مسمى المفتاح (مثال: ويدجت الاقتصاد أو شريط عاجل)" />
+            <input id="negmKeyDomainInput" type="text" maxlength="160" placeholder="رابط الموقع (اختياري تماماً — ليس إجبارياً)" />
+            <div class="negm-key-grid">
+              <select id="negmKeyLayoutSelect">
+                <option value="grid">نمط: بطاقات (Grid)</option>
+                <option value="list">نمط: قائمة (List)</option>
+                <option value="ticker">نمط: شريط عاجل (Ticker)</option>
+              </select>
+              <select id="negmKeyCatSelect">
+                <option value="all">القسم: الكل</option>
+                <option value="breaking">عاجل</option>
+                <option value="politics">سياسة</option>
+                <option value="economy">اقتصاد</option>
+                <option value="tech">تكنولوجيا</option>
+                <option value="sports">رياضة</option>
+                <option value="world">عالم</option>
+              </select>
+              <select id="negmKeyAccentSelect">
+                <option value="crimson">اللون: أحمر نجم</option>
+                <option value="cyan">اللون: سيان نيون</option>
+                <option value="emerald">اللون: زمردي</option>
+                <option value="gold">اللون: ذهبي</option>
+              </select>
+              <select id="negmKeyThemeSelect">
+                <option value="dark">وضع ليلي (Dark)</option>
+                <option value="light">وضع نهاري (Light)</option>
+              </select>
+              <select id="negmKeyLimitSelect">
+                <option value="4">4 أخبار</option>
+                <option value="6" selected>6 أخبار</option>
+                <option value="8">8 أخبار</option>
+                <option value="12">12 خبر</option>
+                <option value="16">16 خبر</option>
+              </select>
+              <select id="negmKeyRefreshSelect">
+                <option value="0">تحديث يدوي</option>
+                <option value="60">كل دقيقة</option>
+                <option value="120" selected>كل دقيقتين</option>
+                <option value="300">كل 5 دقائق</option>
+              </select>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;">
+              <input id="negmKeySummaryCheck" type="checkbox" checked />
+              إظهار ملخص الخبر داخل الويدجت
+            </label>
             <div class="form-actions-row" style="flex-wrap:wrap;gap:8px;">
-              <button id="profileNegmApiIssueBtn" type="button" class="btn-update-emerald">إصدار / حفظ المفتاح</button>
-              <button id="profileNegmApiRegenBtn" type="button" class="btn-outline-sm">توليد مفتاح جديد</button>
-              <button id="profileNegmApiCopyBtn" type="button" class="btn-outline-sm">نسخ المفتاح</button>
-              <button id="profileNegmApiCopySnippetBtn" type="button" class="btn-coral">نسخ كود التضمين</button>
-              <a id="profileNegmApiPortalLink" href="./api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">دليل الاستخدام والتجربة ↗</a>
+              <button id="negmKeySaveBtn" type="button" class="btn-update-emerald">إنشاء مفتاح جديد + HTML تجريبي</button>
+              <button id="negmKeyDownloadDemoBtn" type="button" class="btn-coral">تنزيل HTML تجريبي</button>
+              <a id="profileNegmApiPortalLink" href="./api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">استوديو API ↗</a>
+              <a href="./demo-api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">تجربة حية ↗</a>
             </div>
           </div>
         </div>
@@ -1825,6 +1879,24 @@
         <a href="./api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">دليل الاستخدام والتجربة ↗</a>
         <button id="negmOnboardingDismissBtn" type="button" class="btn-outline-sm">حسناً، فهمت</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Post-Creation Demo HTML & AI Prompt Modal -->
+  <div id="negmApiDemoResultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="negmDemoModalTitle">
+    <div class="modal-card negm-demo-modal-card">
+      <button id="closeNegmDemoModalBtn" type="button" class="close-btn" aria-label="إغلاق">✕</button>
+      <div class="negm-onboarding-badge">✅ جاهز للتشغيل والإرسال للذكاء الاصطناعي</div>
+      <h2 id="negmDemoModalTitle" style="margin:0 0 6px;">صفحة HTML التجريبية بمفتاحك ومواصفات الاستخدام</h2>
+      <p class="muted-note" style="margin:0 0 10px;">معاينة حيّة داخل الموقع لملف HTML التجريبي المتضمن مفتاحك <strong id="negmDemoKeyBadge" style="direction:ltr;display:inline-block;color:#00e5ff;font-family:ui-monospace,monospace;">NEGM_NES_—</strong> ومواصفات الاستخدام الكاملة.</p>
+      <iframe id="negmDemoPreviewIframe" class="negm-demo-iframe" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="معاينة صفحة HTML التجريبية"></iframe>
+      <div class="form-actions-row" style="flex-wrap:wrap;gap:8px;margin:12px 0;">
+        <button id="negmDemoCopyAiBtn" type="button" class="btn-coral">✨ نسخ برومبت للذكاء الاصطناعي (اعمل موقع شبهه)</button>
+        <button id="negmDemoShareAiBtn" type="button" class="btn-outline-sm">مشاركة للذكاء الاصطناعي</button>
+        <button id="negmDemoCopyHtmlBtn" type="button" class="btn-outline-sm">نسخ كود HTML كامل</button>
+        <button id="negmDemoDownloadBtn" type="button" class="btn-update-emerald">تنزيل ملف .html</button>
+      </div>
+      <pre id="negmDemoCodePreview" class="negm-demo-code"></pre>
     </div>
   </div>
 

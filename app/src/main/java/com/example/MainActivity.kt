@@ -302,6 +302,7 @@ fun NegmNewsAppRoot(
     val suppressedDuplicateCount by viewModel.suppressedDuplicateCount.collectAsStateWithLifecycle()
     val userNegmApiSiteName by viewModel.userNegmApiSiteName.collectAsStateWithLifecycle()
     val userNegmApiDomain by viewModel.userNegmApiDomain.collectAsStateWithLifecycle()
+    val userNegmApiKeys by viewModel.userNegmApiKeys.collectAsStateWithLifecycle()
     val isSavingNegmApiKey by viewModel.isSavingNegmApiKey.collectAsStateWithLifecycle()
     val isOwnerStaff = session.canPublishAsOwner()
 
@@ -1163,8 +1164,12 @@ fun NegmNewsAppRoot(
                     initialDomain = userNegmApiDomain,
                     isSaving = isSavingNegmApiKey,
                     previewArticles = publishedNews.take(2),
+                    apiKeys = userNegmApiKeys,
                     onLoadExistingKey = viewModel::loadUserNegmApiKey,
                     onGenerateOrSaveKey = viewModel::generateOrSaveNegmApiKey,
+                    onSaveKeyConfig = viewModel::saveNegmApiKeyConfig,
+                    onToggleKeyActive = viewModel::toggleNegmApiKeyActive,
+                    onDeleteKey = viewModel::deleteNegmApiKeyConfig,
                     onRequestSignIn = { showSignInSheet = true },
                     onFeedback = viewModel::postStatusMessage
                 )

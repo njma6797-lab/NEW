@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -18,7 +19,10 @@ import androidx.compose.animation.togetherWith
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.hoverable
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.runtime.DisposableEffect
@@ -216,6 +220,53 @@ import com.example.util.ShareHelper
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/**
+ * Reusable subtle bounce & neon glow micro-animation for pressed/clickable UI controls.
+ * Uses an external [interactionSource] if provided, otherwise creates an internal one.
+ */
+fun Modifier.negmBounceGlow(
+    glowColor: Color = NegmNeonCyan,
+    cornerRadius: Dp = 12.dp,
+    pressedScale: Float = 0.94f,
+    interactionSource: MutableInteractionSource? = null
+): Modifier = composed {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val isPressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 460f),
+        label = "negm_bounce_scale"
+    )
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (isPressed) 0.72f else 0f,
+        animationSpec = tween(durationMillis = if (isPressed) 90 else 280),
+        label = "negm_glow_alpha"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .then(
+            if (glowAlpha > 0.02f) {
+                Modifier
+                    .shadow(
+                        elevation = (10f * glowAlpha).dp,
+                        shape = RoundedCornerShape(cornerRadius),
+                        ambientColor = glowColor.copy(alpha = glowAlpha),
+                        spotColor = glowColor.copy(alpha = glowAlpha)
+                    )
+                    .border(
+                        width = 1.2.dp,
+                        color = glowColor.copy(alpha = glowAlpha * 0.85f),
+                        shape = RoundedCornerShape(cornerRadius)
+                    )
+            } else {
+                Modifier
+            }
+        )
+}
 
 @Composable
 fun NegmStarEmblem(
@@ -1334,13 +1385,23 @@ fun NegmBottomBar(
                     val selected = currentRoute == tab.route
                     val tint = if (selected) NegmCrimson else MaterialTheme.colorScheme.onSurfaceVariant
                     val showBadge = tab.route == NegmRoutes.BOOKMARKS && bookmarksCount > 0
+                    val tabInteraction = remember { MutableInteractionSource() }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clickable { onNavigate(tab.route) }
+                            .negmBounceGlow(
+                                glowColor = NegmCrimson,
+                                cornerRadius = 10.dp,
+                                pressedScale = 0.92f,
+                                interactionSource = tabInteraction
+                            )
+                            .clickable(
+                                interactionSource = tabInteraction,
+                                indication = null
+                            ) { onNavigate(tab.route) }
                             .semantics {
                                 contentDescription = if (showBadge) {
                                     "${tab.label} ($bookmarksCount)"
@@ -2920,13 +2981,23 @@ fun NegmEditorialDrawerSheet(
             }
 
             // Prominent NEGM_NES API Key Generator button + quick instructions in side drawer
+            val drawerApiInteraction = remember { MutableInteractionSource() }
             Surface(
                 color = NegmNeonCyan.copy(alpha = 0.11f),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, NegmNeonCyan.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigateRoute(NegmRoutes.NEGM_API) }
+                    .negmBounceGlow(
+                        glowColor = NegmNeonCyan,
+                        cornerRadius = 12.dp,
+                        pressedScale = 0.96f,
+                        interactionSource = drawerApiInteraction
+                    )
+                    .clickable(
+                        interactionSource = drawerApiInteraction,
+                        indication = null
+                    ) { onNavigateRoute(NegmRoutes.NEGM_API) }
                     .testTag("drawer_negm_api_generator_btn")
             ) {
                 Row(

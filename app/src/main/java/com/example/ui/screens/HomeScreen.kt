@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -14,6 +15,8 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +37,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,6 +93,7 @@ import com.example.ui.components.BreakingNewsTicker
 import com.example.ui.components.EmptyNewsState
 import com.example.ui.components.NegmNewsImage
 import com.example.ui.components.SkeletonNewsLoader
+import com.example.ui.components.negmBounceGlow
 import com.example.ui.navigation.NegmRoutes
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalAppLanguage
@@ -95,6 +101,7 @@ import com.example.ui.theme.LocalNegmStrings
 import com.example.ui.theme.LocalShowReadingTime
 import com.example.ui.theme.LocalShowSummariesInFeed
 import com.example.ui.theme.NegmCrimson
+import com.example.ui.theme.NegmNeonCyan
 import com.example.ui.theme.NegmWhite
 import com.example.ui.viewmodel.SUPPORTED_WEATHER_CITIES
 import com.example.ui.viewmodel.WeatherState
@@ -103,7 +110,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     publishedNews: List<NewsArticle>,
@@ -175,7 +182,12 @@ fun HomeScreen(
     }
 
     var selectedCategoryId by remember { mutableStateOf("all") }
+    var selectedTag by remember { mutableStateOf<String?>(null) }
     var weatherMenuExpanded by remember { mutableStateOf(false) }
+
+    val trendingTags = remember(publishedNews) {
+        extractTrendingTopicTags(publishedNews, maxTags = 10)
+    }
 
     val orderIndexMap = remember(categoryOrderCsv) {
         categoryOrderCsv.split(",")
@@ -194,6 +206,7 @@ fun HomeScreen(
     val filteredFeed = remember(
         publishedNews,
         selectedCategoryId,
+        selectedTag,
         favoriteCategoryIds,
         hiddenCategoryIds,
         followedTopics,
@@ -206,7 +219,7 @@ fun HomeScreen(
                     art.title.lowercase().contains(kw) || art.summary.lowercase().contains(kw)
                 }
         }
-        when (selectedCategoryId) {
+        val byCat = when (selectedCategoryId) {
             "all" -> allowed
             "following" -> allowed.filter { art ->
                 art.categoryId in favoriteCategoryIds ||
@@ -215,6 +228,17 @@ fun HomeScreen(
                     art.sourceName in followedJournalists
             }.ifEmpty { allowed }
             else -> publishedNews.filter { it.categoryId == selectedCategoryId }
+        }
+        val activeTag = selectedTag?.trim()?.lowercase().orEmpty()
+        if (activeTag.isEmpty()) {
+            byCat
+        } else {
+            byCat.filter { art ->
+                art.title.lowercase().contains(activeTag) ||
+                    art.summary.lowercase().contains(activeTag) ||
+                    art.categoryName.lowercase().contains(activeTag) ||
+                    art.tags.any { it.lowercase().contains(activeTag) }
+            }
         }
     }
 
@@ -428,9 +452,11 @@ fun HomeScreen(
                     ) {
                         items(quickFilters, key = { "qf_${it.first}" }) { (id, label) ->
                             val isSelected = selectedCategoryId == id
+                            val chipInteraction = remember { MutableInteractionSource() }
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { selectedCategoryId = id },
+                                interactionSource = chipInteraction,
                                 label = {
                                     Text(
                                         text = label,
@@ -441,8 +467,148 @@ fun HomeScreen(
                                     selectedContainerColor = NegmCrimson,
                                     selectedLabelColor = NegmWhite
                                 ),
-                                modifier = Modifier.testTag("home_quick_filter_$id")
+                                modifier = Modifier
+                                    .negmBounceGlow(
+                                        glowColor = NegmCrimson,
+                                        cornerRadius = 10.dp,
+                                        pressedScale = 0.93f,
+                                        interactionSource = chipInteraction
+                                    )
+                                    .testTag("home_quick_filter_$id")
                             )
+                        }
+                    }
+                }
+
+                // 4c. Dynamic Trending Tag Cloud Filter for instant topic discovery
+                if (trendingTags.isNotEmpty()) {
+                    item(key = "home_tag_cloud") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .testTag("home_tag_cloud_bar")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Tag,
+                                            contentDescription = null,
+                                            tint = NegmCrimson,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = if (isEn) "Trending Topics" else "سحابة الوسوم المتداولة",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                    }
+                                    if (selectedTag != null) {
+                                        val clearInteraction = remember { MutableInteractionSource() }
+                                        Surface(
+                                            color = NegmCrimson.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(0.8.dp, NegmCrimson.copy(alpha = 0.55f)),
+                                            modifier = Modifier
+                                                .negmBounceGlow(
+                                                    glowColor = NegmCrimson,
+                                                    cornerRadius = 999.dp,
+                                                    interactionSource = clearInteraction
+                                                )
+                                                .clickable(
+                                                    interactionSource = clearInteraction,
+                                                    indication = null
+                                                ) { selectedTag = null }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                .testTag("home_tag_clear_btn")
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = if (isEn) "Clear tag" else "إلغاء الوسم",
+                                                    tint = NegmCrimson,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = if (isEn) "Clear" else "الكل",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = NegmCrimson
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    trendingTags.forEachIndexed { idx, (tag, count) ->
+                                        val active = selectedTag?.equals(tag, ignoreCase = true) == true
+                                        val pillInteraction = remember { MutableInteractionSource() }
+                                        Surface(
+                                            color = if (active) NegmCrimson else MaterialTheme.colorScheme.surface,
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(
+                                                width = if (active) 1.2.dp else 0.8.dp,
+                                                color = if (active) NegmNeonCyan.copy(alpha = 0.9f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                            ),
+                                            modifier = Modifier
+                                                .negmBounceGlow(
+                                                    glowColor = if (active) NegmNeonCyan else NegmCrimson,
+                                                    cornerRadius = 999.dp,
+                                                    pressedScale = 0.92f,
+                                                    interactionSource = pillInteraction
+                                                )
+                                                .clickable(
+                                                    interactionSource = pillInteraction,
+                                                    indication = null
+                                                ) {
+                                                    selectedTag = if (active) null else tag
+                                                }
+                                                .testTag("home_tag_chip_$idx")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "#$tag",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                    color = if (active) NegmWhite else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "$count",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (active) NegmWhite.copy(alpha = 0.85f) else NegmCrimson
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1279,3 +1445,50 @@ private fun BroadsheetRankedRow(
         }
     }
 }
+
+private val TAG_CLOUD_STOP_WORDS = setOf(
+    "في", "من", "على", "إلى", "عن", "مع", "هذا", "هذه", "ذلك", "تلك", "التي", "الذي", "الذين",
+    "بعد", "قبل", "خلال", "حول", "بين", "أو", "ثم", "كما", "لكن", "حتى", "منذ", "نحو", "دون",
+    "على", "فوق", "تحت", "أمام", "عند", "كل", "بعض", "غير", "أكثر", "أقل", "قد", "لقد", "كان",
+    "كانت", "يكون", "تكون", "يتم", "تم", "قال", "قالت", "أعلن", "أكد", "يعلن", "بسبب", "رغم",
+    "عبر", "ضد", "لدى", "نحن", "هم", "هي", "هو", "أن", "إن", "لا", "ما", "لم", "لن", "هل",
+    "عاجل", "أخبار", "نجم", "نيوز", "فيديو", "صور", "مباشر", "اليوم", "جديد", "جديدة", "التقرير",
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "has", "have",
+    "will", "into", "over", "after", "about", "news", "live", "video", "report", "breaking"
+)
+
+internal fun extractTrendingTopicTags(
+    articles: List<NewsArticle>,
+    maxTags: Int = 10
+): List<Pair<String, Int>> {
+    if (articles.isEmpty()) return emptyList()
+    val counts = LinkedHashMap<String, Int>()
+    val displayForm = HashMap<String, String>()
+    val tokenSplit = Regex("[\\s,،.;:!?؟\"'()\\[\\]{}|/\\\\—–\\-•]+")
+
+    articles.take(80).forEach { art ->
+        val rawTokens = buildList {
+            addAll(art.tags)
+            addAll(art.title.split(tokenSplit))
+        }
+        val seenInArticle = HashSet<String>()
+        rawTokens.forEach { raw ->
+            val cleaned = raw.trim().trim('#', '«', '»', '“', '”')
+            if (cleaned.length < 3 || cleaned.length > 20) return@forEach
+            if (cleaned.all { it.isDigit() }) return@forEach
+            val key = cleaned.lowercase()
+                .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+            if (key in TAG_CLOUD_STOP_WORDS || cleaned.lowercase() in TAG_CLOUD_STOP_WORDS) return@forEach
+            if (!seenInArticle.add(key)) return@forEach
+            counts[key] = (counts[key] ?: 0) + 1
+            displayForm.putIfAbsent(key, cleaned)
+        }
+    }
+
+    return counts.entries
+        .filter { it.value >= 2 || counts.size <= maxTags }
+        .sortedByDescending { it.value }
+        .take(maxTags)
+        .map { (key, count) -> (displayForm[key] ?: key) to count }
+}
+

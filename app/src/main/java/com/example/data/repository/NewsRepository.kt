@@ -1532,6 +1532,164 @@ class NewsRepository(
         }
     }
 
+    suspend fun fetchUserNegmApiKeys(uid: String): List<com.example.data.model.NegmApiKeyConfig> {
+        val db = firestore ?: return emptyList()
+        if (uid.isBlank()) return emptyList()
+        return try {
+            val subSnap = db.collection("api_keys").document(uid).collection("keys").get().await()
+            val list = subSnap.documents.mapNotNull { doc ->
+                val apiKey = doc.getString("apiKey").orEmpty()
+                if (!apiKey.startsWith("NEGM_NES_")) return@mapNotNull null
+                com.example.data.model.NegmApiKeyConfig(
+                    id = doc.id,
+                    apiKey = apiKey,
+                    label = doc.getString("label").orEmpty().ifBlank { "مفتاح NEGM_NES" },
+                    allowedDomain = doc.getString("allowedDomain").orEmpty(),
+                    defaultCategory = doc.getString("defaultCategory").orEmpty().ifBlank { "all" },
+                    defaultLimit = (doc.getLong("defaultLimit") ?: 6L).toInt().coerceIn(1, 20),
+                    defaultTheme = doc.getString("defaultTheme").orEmpty().ifBlank { "dark" },
+                    layoutMode = doc.getString("layoutMode").orEmpty().ifBlank { "grid" },
+                    accentColor = doc.getString("accentColor").orEmpty().ifBlank { "crimson" },
+                    showSummary = doc.getBoolean("showSummary") ?: true,
+                    refreshSec = (doc.getLong("refreshSec") ?: 120L).toInt().coerceIn(0, 3600),
+                    active = doc.getBoolean("active") ?: true
+                )
+            }
+            if (list.isNotEmpty()) return list
+            // Backward compatibility: surface legacy single key doc if user created one earlier
+            val legacy = fetchUserNegmApiKey(uid)
+            if (legacy != null) {
+                listOf(
+                    com.example.data.model.NegmApiKeyConfig(
+                        id = "legacy_primary",
+                        apiKey = legacy.first,
+                        label = legacy.second.first.ifBlank { "المفتاح الرئيسي" },
+                        allowedDomain = legacy.second.second
+                    )
+                )
+            } else {
+                emptyList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun saveNegmApiKeyItem(
+        uid: String,
+        email: String,
+        config: com.example.data.model.NegmApiKeyConfig,
+        regenerate: Boolean = false
+    ): Result<com.example.data.model.NegmApiKeyConfig> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        if (uid.isBlank()) return Result.failure(IllegalStateException("يجب تسجيل الدخول أولاً."))
+        val safeKey = if (!regenerate && config.apiKey.matches(Regex("^NEGM_NES_[a-zA-Z0-9_\\-]{12,48}$"))) {
+            config.apiKey
+        } else {
+            val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+            val sr = java.security.SecureRandom()
+            val rand = buildString(18) {
+                repeat(18) { append(alphabet[sr.nextInt(alphabet.length)]) }
+            }
+            "NEGM_NES_$rand"
+        }
+        val keyId = config.id.takeIf { it.isNotBlank() && it != "legacy_primary" && it.matches(Regex("^[a-zA-Z0-9_\\-]{1,120}$")) }
+            ?: "key_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
+        val cleanLabel = config.label.trim().ifBlank { "مفتاح NEGM_NES" }.take(80)
+        val cleanDomain = config.allowedDomain.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+            .take(160)
+        val cleanCat = config.defaultCategory.takeIf {
+            it in setOf("all", "breaking", "politics", "world", "economy", "sports", "tech", "local", "art", "variety")
+        } ?: "all"
+        val cleanLimit = config.defaultLimit.coerceIn(1, 20)
+        val cleanTheme = if (config.defaultTheme == "light") "light" else "dark"
+        val cleanLayout = config.layoutMode.takeIf { it in setOf("grid", "list", "ticker") } ?: "grid"
+        val cleanAccent = config.accentColor.takeIf { it in setOf("crimson", "cyan", "emerald", "gold") } ?: "crimson"
+        val cleanRefresh = config.refreshSec.coerceIn(0, 3600)
+
+        return try {
+            val ref = db.collection("api_keys").document(uid).collection("keys").document(keyId)
+            val snap = ref.get().await()
+            if (snap.exists()) {
+                ref.update(
+                    mapOf(
+                        "apiKey" to safeKey,
+                        "label" to cleanLabel,
+                        "allowedDomain" to cleanDomain,
+                        "defaultCategory" to cleanCat,
+                        "defaultLimit" to cleanLimit,
+                        "defaultTheme" to cleanTheme,
+                        "layoutMode" to cleanLayout,
+                        "accentColor" to cleanAccent,
+                        "showSummary" to config.showSummary,
+                        "refreshSec" to cleanRefresh,
+                        "active" to config.active,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val payload = mutableMapOf<String, Any>(
+                    "ownerUid" to uid,
+                    "apiKey" to safeKey,
+                    "label" to cleanLabel,
+                    "defaultCategory" to cleanCat,
+                    "defaultLimit" to cleanLimit,
+                    "defaultTheme" to cleanTheme,
+                    "layoutMode" to cleanLayout,
+                    "accentColor" to cleanAccent,
+                    "showSummary" to config.showSummary,
+                    "refreshSec" to cleanRefresh,
+                    "active" to config.active,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (cleanDomain.isNotBlank()) payload["allowedDomain"] = cleanDomain
+                if (email.isNotBlank()) payload["ownerEmail"] = email.trim().take(150)
+                ref.set(payload).await()
+            }
+            Result.success(
+                config.copy(
+                    id = keyId,
+                    apiKey = safeKey,
+                    label = cleanLabel,
+                    allowedDomain = cleanDomain,
+                    defaultCategory = cleanCat,
+                    defaultLimit = cleanLimit,
+                    defaultTheme = cleanTheme,
+                    layoutMode = cleanLayout,
+                    accentColor = cleanAccent,
+                    refreshSec = cleanRefresh
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "api_keys/$uid/keys/$keyId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteNegmApiKeyItem(uid: String, keyId: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firebase غير متاح."))
+        if (uid.isBlank() || keyId.isBlank()) return Result.failure(IllegalArgumentException("معرف غير صالح."))
+        return try {
+            if (keyId == "legacy_primary") {
+                db.collection("api_keys").document(uid).delete().await()
+            } else {
+                db.collection("api_keys").document(uid).collection("keys").document(keyId).delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "api_keys/$uid/keys/$keyId")
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveAppSettings(
         commentsEnabled: Boolean,
         breakingTickerEnabled: Boolean,

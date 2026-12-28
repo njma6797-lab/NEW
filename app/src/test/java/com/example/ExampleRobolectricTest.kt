@@ -3211,7 +3211,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `negm api portal screen renders hero card and key controls`() {
+    fun `negm api portal screen renders multi key studio and demo controls`() {
         val session = AuthUserSession(
             uid = "u_api_1",
             email = "reader@example.com",
@@ -3221,15 +3221,27 @@ class ExampleRobolectricTest {
             isPrimaryOwner = false,
             isAdminVerified = false
         )
+        val keys = listOf(
+            com.example.data.model.NegmApiKeyConfig(
+                id = "k_eco",
+                apiKey = "NEGM_NES_ABCDEFGH12345678",
+                label = "ويدجت الاقتصاد",
+                allowedDomain = "",
+                defaultCategory = "economy",
+                layoutMode = "ticker",
+                accentColor = "cyan"
+            )
+        )
         composeTestRule.setContent {
             NEGMNEWSTheme(darkTheme = true, fontOption = ArabicFontOption.CAIRO) {
                 com.example.ui.screens.NegmApiPortalScreen(
                     session = session,
                     apiKey = "NEGM_NES_ABCDEFGH12345678",
-                    initialSiteName = "مدونتي الإخبارية",
-                    initialDomain = "myblog.example.com",
+                    initialSiteName = "ويدجت الاقتصاد",
+                    initialDomain = "",
                     isSaving = false,
                     previewArticles = emptyList(),
+                    apiKeys = keys,
                     onLoadExistingKey = {},
                     onGenerateOrSaveKey = { _, _, _ -> },
                     onRequestSignIn = {},
@@ -3239,8 +3251,37 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("negm_api_hero_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("negm_api_key_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("negm_api_key_value").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("negm_api_keys_list_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("api_key_item_k_eco").assertIsDisplayed()
+    }
+
+    @Test
+    fun `negm api config builds demo html with specs and ai builder prompt`() {
+        val cfg = com.example.data.model.NegmApiKeyConfig(
+            id = "k_demo",
+            apiKey = "NEGM_NES_TESTKEY987654321",
+            label = "موقع أخبار الاقتصاد",
+            allowedDomain = "",
+            defaultCategory = "economy",
+            defaultLimit = 8,
+            defaultTheme = "dark",
+            layoutMode = "list",
+            accentColor = "emerald",
+            refreshSec = 120
+        )
+        val html = cfg.buildStandaloneDemoHtml()
+        assertTrue(html.contains("NEGM_NES_TESTKEY987654321"))
+        assertTrue(html.contains("مواصفات استخدام هذا الـ API"))
+        assertTrue(html.contains("data-layout=\"ticker\""))
+        assertTrue(html.contains("data-layout=\"list\""))
+        assertTrue(html.contains("data-accent=\"emerald\""))
+        assertTrue(html.contains("embed.js"))
+
+        val aiPrompt = cfg.buildAiBuilderPrompt()
+        assertTrue(aiPrompt.contains("NEGM_NES_TESTKEY987654321"))
+        assertTrue(aiPrompt.contains("fetchArticlesWithMeta"))
+        assertTrue(aiPrompt.contains("```html"))
+        assertTrue(aiPrompt.contains("NEGM NEWS"))
     }
 
     @Test

@@ -1825,12 +1825,15 @@ class NegmMainViewModel @JvmOverloads constructor(
         }
     }
 
-    // --- REGISTERED-USER NEGM_NES API KEY ---
+    // --- REGISTERED-USER NEGM_NES MULTI-API KEYS ---
     private val _userNegmApiSiteName = MutableStateFlow("")
     val userNegmApiSiteName: StateFlow<String> = _userNegmApiSiteName.asStateFlow()
 
     private val _userNegmApiDomain = MutableStateFlow("")
     val userNegmApiDomain: StateFlow<String> = _userNegmApiDomain.asStateFlow()
+
+    private val _userNegmApiKeys = MutableStateFlow<List<com.example.data.model.NegmApiKeyConfig>>(emptyList())
+    val userNegmApiKeys: StateFlow<List<com.example.data.model.NegmApiKeyConfig>> = _userNegmApiKeys.asStateFlow()
 
     private val _isSavingNegmApiKey = MutableStateFlow(false)
     val isSavingNegmApiKey: StateFlow<Boolean> = _isSavingNegmApiKey.asStateFlow()
@@ -1838,47 +1841,81 @@ class NegmMainViewModel @JvmOverloads constructor(
     fun loadUserNegmApiKey() {
         val s = _session.value ?: return
         viewModelScope.launch {
-            val loaded = newsRepository.fetchUserNegmApiKey(s.uid)
-            if (loaded != null) {
-                preferencesStore.setUserNegmApiKey(loaded.first)
-                _userNegmApiSiteName.value = loaded.second.first
-                _userNegmApiDomain.value = loaded.second.second
+            val keys = newsRepository.fetchUserNegmApiKeys(s.uid)
+            _userNegmApiKeys.value = keys
+            keys.firstOrNull()?.let { first ->
+                preferencesStore.setUserNegmApiKey(first.apiKey)
+                _userNegmApiSiteName.value = first.label
+                _userNegmApiDomain.value = first.allowedDomain
             }
         }
     }
 
     fun generateOrSaveNegmApiKey(siteName: String, allowedDomain: String, regenerate: Boolean) {
+        val first = _userNegmApiKeys.value.firstOrNull() ?: com.example.data.model.NegmApiKeyConfig()
+        saveNegmApiKeyConfig(
+            config = first.copy(
+                label = siteName.ifBlank { first.label },
+                allowedDomain = allowedDomain
+            ),
+            regenerate = regenerate
+        )
+    }
+
+    fun saveNegmApiKeyConfig(
+        config: com.example.data.model.NegmApiKeyConfig,
+        regenerate: Boolean = false
+    ) {
         val s = _session.value
         if (s == null) {
-            _statusMessage.value = "سجّل دخولك أولاً لإصدار مفتاح NEGM_NES المجاني."
+            _statusMessage.value = "سجّل دخولك أولاً لإدارة مفاتيح NEGM_NES المجانية."
             return
         }
         if (_isSavingNegmApiKey.value) return
         viewModelScope.launch {
             _isSavingNegmApiKey.value = true
             try {
-                val existing = preferencesStore.preferences.first().userNegmApiKey
-                newsRepository.saveOrGenerateNegmApiKey(
+                newsRepository.saveNegmApiKeyItem(
                     uid = s.uid,
                     email = s.email,
-                    existingKey = existing,
-                    siteName = siteName,
-                    allowedDomain = allowedDomain,
+                    config = config,
                     regenerate = regenerate
-                ).onSuccess { key ->
-                    preferencesStore.setUserNegmApiKey(key)
-                    _userNegmApiSiteName.value = siteName.trim()
-                    _userNegmApiDomain.value = allowedDomain.trim()
+                ).onSuccess { saved ->
+                    val current = _userNegmApiKeys.value.toMutableList()
+                    val idx = current.indexOfFirst { it.id == saved.id }
+                    if (idx >= 0) current[idx] = saved else current.add(0, saved)
+                    _userNegmApiKeys.value = current
+                    preferencesStore.setUserNegmApiKey(saved.apiKey)
+                    _userNegmApiSiteName.value = saved.label
+                    _userNegmApiDomain.value = saved.allowedDomain
                     _statusMessage.value = if (regenerate) {
-                        "✓ تم توليد مفتاح NEGM_NES جديد بنجاح!"
+                        "✓ تم توليد مفتاح NEGM_NES جديد لـ «${saved.label}»!"
+                    } else if (idx >= 0) {
+                        "✓ تم تحديث إعدادات مفتاح «${saved.label}»!"
                     } else {
-                        "✓ تم حفظ بيانات مفتاح NEGM_NES بنجاح!"
+                        "✓ تم إنشاء مفتاح NEGM_NES جديد باسم «${saved.label}»!"
                     }
                 }.onFailure { err ->
                     _statusMessage.value = err.localizedMessage ?: "تعذر حفظ مفتاح NEGM_NES."
                 }
             } finally {
                 _isSavingNegmApiKey.value = false
+            }
+        }
+    }
+
+    fun toggleNegmApiKeyActive(config: com.example.data.model.NegmApiKeyConfig) {
+        saveNegmApiKeyConfig(config.copy(active = !config.active), regenerate = false)
+    }
+
+    fun deleteNegmApiKeyConfig(keyId: String) {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            newsRepository.deleteNegmApiKeyItem(s.uid, keyId).onSuccess {
+                _userNegmApiKeys.value = _userNegmApiKeys.value.filterNot { it.id == keyId }
+                _statusMessage.value = "✓ تم حذف مفتاح NEGM_NES بنجاح."
+            }.onFailure { err ->
+                _statusMessage.value = err.localizedMessage ?: "تعذر حذف المفتاح."
             }
         }
     }

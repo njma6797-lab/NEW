@@ -4953,3 +4953,232 @@ html[data-theme="light"] .negm-onboarding-modal h2 span {
   align-items: center;
 }
 
+/* Global subtle bounce & glow micro-animations on buttons */
+@keyframes negmBtnClickBounceGlow {
+  0% { transform: scale(1); }
+  38% { transform: scale(0.93); box-shadow: 0 0 18px rgba(0, 229, 255, 0.55), 0 0 8px rgba(200, 16, 46, 0.4); }
+  72% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+.btn-coral,
+.btn-outline-sm,
+.btn-update-emerald,
+.filter-chip,
+.dyn-cat-chip,
+.tag-cloud-pill,
+.drawer-api-hero-btn,
+.nav-tab,
+.cat-chip,
+.auth-btn {
+  transition: transform 0.16s cubic-bezier(0.2, 0.85, 0.3, 1.3), box-shadow 0.22s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.btn-coral:active,
+.btn-outline-sm:active,
+.btn-update-emerald:active,
+.filter-chip:active,
+.dyn-cat-chip:active,
+.tag-cloud-pill:active,
+.drawer-api-hero-btn:active,
+.nav-tab:active,
+.cat-chip:active,
+.auth-btn:active {
+  animation: negmBtnClickBounceGlow 0.34s cubic-bezier(0.2, 0.85, 0.3, 1.3);
+  transform: scale(0.94);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.48), 0 0 8px rgba(225, 29, 72, 0.32);
+}
+
+/* Trending Tag Cloud Bar */
+.tag-cloud-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border);
+}
+
+.tag-cloud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.tag-cloud-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.tag-cloud-pill {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.tag-cloud-pill:hover {
+  transform: translateY(-2px);
+  border-color: rgba(0, 229, 255, 0.72);
+  box-shadow: 0 4px 12px rgba(0, 229, 255, 0.18);
+}
+
+.tag-cloud-pill.active {
+  background: linear-gradient(135deg, #c8102e, #e11d48);
+  color: #fff;
+  border-color: #00e5ff;
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
+}
+
+.tag-cloud-pill .tag-cnt {
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: #e11d48;
+  opacity: 0.9;
+}
+
+.tag-cloud-pill.active .tag-cnt {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* Multi-key NEGM_NES manager rows */
+.negm-keys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.negm-key-row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(6, 9, 17, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+html[data-theme="light"] .negm-key-row {
+  background: #f8fafc;
+}
+
+.negm-key-row.is-selected {
+  border-color: #00e5ff;
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.18);
+}
+
+.negm-key-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.negm-key-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.negm-key-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.negm-key-code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
+  color: #00e5ff;
+  direction: ltr;
+  text-align: left;
+  word-break: break-all;
+}
+
+html[data-theme="light"] .negm-key-code {
+  color: #0369a1;
+}
+
+.negm-key-meta {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.negm-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.negm-key-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.negm-demo-modal-card {
+  max-width: 920px;
+  width: min(920px, 95vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  border: 1.5px solid #10b981;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 0 28px rgba(16, 185, 129, 0.22);
+}
+
+.negm-demo-iframe {
+  width: 100%;
+  height: 410px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #060911;
+}
+
+.negm-demo-code {
+  background: #05080f;
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  direction: ltr;
+  text-align: left;
+  font-size: 0.76rem;
+  max-height: 200px;
+  overflow: auto;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-coral:active,
+  .btn-outline-sm:active,
+  .btn-update-emerald:active,
+  .filter-chip:active,
+  .dyn-cat-chip:active,
+  .tag-cloud-pill:active,
+  .drawer-api-hero-btn:active,
+  .nav-tab:active,
+  .cat-chip:active,
+  .auth-btn:active {
+    animation: none;
+    transform: none;
+  }
+}
+
+
