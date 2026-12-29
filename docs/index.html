@@ -410,6 +410,21 @@
     </div>
   </div>
 
+  <!-- Stage 0.f: Non-blocking slim first-visit API welcome strip (dismisses permanently) -->
+  <div id="negmApiWelcomeBanner" class="negm-welcome-banner hidden" role="status" aria-live="polite">
+    <div class="container negm-welcome-banner-inner">
+      <div class="negm-welcome-banner-copy">
+        <strong>NEGM_NES API</strong>
+        <span>اربط موقعك بأخبار نجم نيوز الأصلية مجاناً (50 خبر/دقيقة).</span>
+      </div>
+      <div class="negm-welcome-banner-actions">
+        <button id="negmOnboardingOpenBtn" type="button" class="btn-outline-sm">افتح المولّد</button>
+        <a href="./api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">الدليل</a>
+        <button id="negmOnboardingDismissBtn" type="button" class="negm-banner-close" aria-label="إغلاق الشريط">✕</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Content -->
   <main class="container main-shell">
     <!-- New App Update Alert Banner with Brand Logo & Download Button -->
@@ -803,21 +818,34 @@
         </div>
 
         <div class="owner-side-col">
-          <!-- One-Click Instant Broadcast Push Notification Alert -->
+          <!-- One-Click Instant Broadcast Push Notification Alert + Dedicated Push History Tab -->
           <div id="ownerOneClickBroadcastCard" class="owner-card owner-broadcast-card">
-            <div class="owner-broadcast-row">
-              <div>
-                <h3 style="margin:0;">⚡ إشعار فوري بضغطة واحدة</h3>
-                <p class="muted-note" style="margin:4px 0 0;">يرسل أحدث خبر عاجل مباشرة إلى جميع القراء المشتركين في التطبيق والموقع.</p>
-              </div>
-              <button id="ownerOneClickBroadcastBtn" type="button" class="btn-coral">إرسال فوري</button>
+            <div class="owner-broadcast-tabs" role="tablist" aria-label="إدارة الإشعارات الفورية">
+              <button id="ownerBroadcastTabSend" class="owner-bc-tab active" type="button" role="tab" aria-selected="true">إرسال فوري</button>
+              <button id="ownerBroadcastTabHistory" class="owner-bc-tab" type="button" role="tab" aria-selected="false">سجل الإشعارات <span id="ownerPushHistoryCount" class="count-pill">0</span></button>
             </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(148,163,184,0.28);">
-              <label class="chk" style="margin:0;font-size:0.84rem;font-weight:700;">
-                <input id="ownerCloudBroadcast2MinCheck" type="checkbox" />
-                <span>بث سحابي تلقائي كل دقيقتين (خبر مختلف في كل مرة)</span>
-              </label>
-              <span id="ownerAutoDedupBadge" class="badge-pill" style="font-size:0.75rem;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-weight:800;">🛡️ التصفية التلقائية فعّالة</span>
+            <div id="ownerBroadcastSendPanel">
+              <div class="owner-broadcast-row">
+                <div>
+                  <h3 style="margin:0;">⚡ إشعار فوري بضغطة واحدة</h3>
+                  <p class="muted-note" style="margin:4px 0 0;">يرسل أحدث خبر عاجل مباشرة إلى جميع القراء المشتركين في التطبيق والموقع.</p>
+                </div>
+                <button id="ownerOneClickBroadcastBtn" type="button" class="btn-coral">إرسال فوري</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(148,163,184,0.28);">
+                <label class="chk" style="margin:0;font-size:0.84rem;font-weight:700;">
+                  <input id="ownerCloudBroadcast2MinCheck" type="checkbox" />
+                  <span>بث سحابي تلقائي كل دقيقتين (خبر مختلف في كل مرة)</span>
+                </label>
+                <span id="ownerAutoDedupBadge" class="badge-pill" style="font-size:0.75rem;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-weight:800;">🛡️ التصفية التلقائية فعّالة</span>
+              </div>
+            </div>
+            <div id="ownerPushHistoryPanel" class="hidden">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <span class="muted-note" style="font-size:0.8rem;">سجل الإشعارات المرسلة فعلياً من السحابة بأوقات الإرسال</span>
+                <button id="ownerRefreshPushHistoryBtn" type="button" class="btn-outline-sm">تحديث</button>
+              </div>
+              <div id="ownerPushHistoryList" class="owner-push-history-list"></div>
             </div>
           </div>
 
@@ -1875,22 +1903,17 @@
     </div>
   </div>
 
-  <!-- First-Launch Welcome Spotlight Modal for NEGM_NES Free API Generator -->
-  <div id="negmApiOnboardingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="negmOnboardingTitle">
-    <div class="modal-sheet negm-onboarding-modal">
-      <button id="closeNegmOnboardingBtn" class="close-btn modal-close" type="button" aria-label="إغلاق">✕</button>
-      <div class="negm-onboarding-badge">✨ ميزة جديدة ومجانية 100%</div>
-      <h2 id="negmOnboardingTitle">مولّد مفتاح <span>NEGM_NES API</span></h2>
-      <p class="muted-note">اعرض أحدث أخبار وصور شبكة نجم نيوز مباشرة في موقعك أو مدونتك بنفس الجودة، مختومة تلقائياً بشعار <strong>NEGM NEWS</strong> وتوقيع <strong>Mohamed negm ✓</strong> مع رابط المصدر الرسمي.</p>
-      <ol class="negm-onboarding-steps">
-        <li>افتح القائمة الجانبية واضغط <strong>«توليد مفتاح NEGM_NES»</strong>.</li>
-        <li>سجّل دخولك ثم اضغط <strong>إصدار / حفظ المفتاح</strong> الخاص بك.</li>
-        <li>انسخ كود التضمين الجاهز والصقه في موقعك ليبدأ العرض فوراً.</li>
-      </ol>
-      <div class="negm-onboarding-actions">
-        <button id="negmOnboardingOpenBtn" type="button" class="btn-coral">افتح مولّد المفتاح الآن</button>
-        <a href="./api.html" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="text-decoration:none;">دليل الاستخدام والتجربة ↗</a>
-        <button id="negmOnboardingDismissBtn" type="button" class="btn-outline-sm">حسناً، فهمت</button>
+  <!-- Instant Mobile QR Code Share Popup Modal -->
+  <div id="qrShareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrShareTitle">
+    <div class="modal-sheet qr-share-modal">
+      <button id="closeQrShareModalBtn" class="close-btn modal-close" type="button" aria-label="إغلاق">✕</button>
+      <h2 id="qrShareTitle" style="margin:0 0 4px;font-size:1.05rem;">مشاركة سريعة برمز QR</h2>
+      <p id="qrShareArticleTitle" class="muted-note" style="margin:0 0 12px;"></p>
+      <div id="qrShareSvgWrap" class="qr-svg-wrap" aria-label="رمز QR للخبر"></div>
+      <div id="qrShareUrlLabel" class="qr-url-label"></div>
+      <div class="qr-share-actions">
+        <button id="qrShareCopyBtn" type="button" class="btn-outline-sm">نسخ الرابط</button>
+        <button id="qrShareDownloadBtn" type="button" class="btn-coral">تنزيل صورة QR</button>
       </div>
     </div>
   </div>
@@ -1938,6 +1961,7 @@
     </div>
   </footer>
 
+  <script src="./qr-gen.js"></script>
   <script type="module" src="./app.js"></script>
   <script src="./negm-suite.js" defer></script>
 </body>

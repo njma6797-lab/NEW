@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -632,6 +633,62 @@ fun NegmNewsAppRoot(
                             onRetryClick = { viewModel.refreshNewsFeed(notifyOnDone = true) }
                         )
                     }
+                    // Stage 0.f: Slim non-blocking first-visit banner instead of blocking AlertDialog
+                    if (!preferences.negmApiOnboardingSeen && currentRoute != NegmRoutes.NEGM_API) {
+                        androidx.compose.material3.Surface(
+                            color = com.example.ui.theme.NegmNavy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("negm_api_onboarding_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish)
+                                        "NEGM_NES API: Share original news free (50/min)"
+                                    else
+                                        "NEGM_NES API: انقل أخبارنا الأصلية مجاناً (50/د)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NegmWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            viewModel.setNegmApiOnboardingSeen(true)
+                                            navigateSingleTop(NegmRoutes.NEGM_API)
+                                        },
+                                        modifier = Modifier.testTag("negm_api_onboarding_open_btn")
+                                    ) {
+                                        Text(
+                                            text = if (strings.isEnglish) "Open" else "افتح",
+                                            color = com.example.ui.theme.NegmGoldAccent,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                    androidx.compose.material3.IconButton(
+                                        onClick = { viewModel.setNegmApiOnboardingSeen(true) },
+                                        modifier = Modifier.testTag("negm_api_onboarding_dismiss_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = androidx.compose.material.icons.Icons.Filled.Close,
+                                            contentDescription = if (strings.isEnglish) "Dismiss" else "إغلاق",
+                                            tint = NegmWhite,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             bottomBar = {
@@ -1163,7 +1220,12 @@ fun NegmNewsAppRoot(
                     initialSiteName = userNegmApiSiteName,
                     initialDomain = userNegmApiDomain,
                     isSaving = isSavingNegmApiKey,
-                    previewArticles = publishedNews.take(50),
+                    previewArticles = publishedNews.filter { art ->
+                        val idLow = art.id.lowercase()
+                        !idLow.startsWith("wire_") && !idLow.startsWith("rss_") && !idLow.startsWith("live_") &&
+                            (art.sourceUrl.isBlank() || art.sourceUrl.startsWith(com.example.data.model.DEEP_LINK_HOST, ignoreCase = true)) &&
+                            (art.sourceName.isBlank() || art.sourceName.contains("نجم") || art.sourceName.contains("NEGM", ignoreCase = true))
+                    }.take(50),
                     apiKeys = userNegmApiKeys,
                     onLoadExistingKey = viewModel::loadUserNegmApiKey,
                     onGenerateOrSaveKey = viewModel::generateOrSaveNegmApiKey,
@@ -1185,6 +1247,7 @@ fun NegmNewsAppRoot(
                     allComments = adminAllComments,
                     moderators = adminModerators,
                     contactMessages = adminContactMessages,
+                    notifications = notifications,
                     appSettings = publicSettings,
                     isSyncingToCloud = isSyncingToCloud,
                     onSyncWireToCloud = viewModel::syncWireToFirestore,
@@ -1411,74 +1474,7 @@ fun NegmNewsAppRoot(
     }
     }
 
-    // First-time onboarding spotlight introducing the free NEGM_NES API Generator
-    if (!preferences.negmApiOnboardingSeen && currentRoute != NegmRoutes.NEGM_API) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { viewModel.setNegmApiOnboardingSeen(true) },
-            icon = {
-                Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Default.Key,
-                    contentDescription = null,
-                    tint = com.example.ui.theme.NegmNeonCyan,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = if (strings.isEnglish)
-                        "New! Free NEGM_NES API Key"
-                    else
-                        "جديد! مولّد NEGM_NES API المجاني",
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.testTag("negm_api_onboarding_title")
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (strings.isEnglish)
-                            "Share live NEGM NEWS articles and watermarked photos on your own website or blog for free."
-                        else
-                            "اعرض أحدث أخبار وصور شبكة نجم نيوز مباشرة في موقعك أو مدونتك مجاناً وبنفس الجودة الاحترافية.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = if (strings.isEnglish)
-                            "How to use:\n1. Open the side menu → Generate NEGM_NES API.\n2. Sign in and tap Generate Key.\n3. Copy the embed snippet into your site (auto-watermarked with NEGM NEWS • Mohamed negm ✓)."
-                        else
-                            "خطوات الاستخدام السريعة:\n١) افتح القائمة الجانبية واضغط «توليد مفتاح NEGM_NES».\n٢) سجّل دخولك واضغط إصدار المفتاح.\n٣) انسخ كود التضمين وضعه في موقعك لتظهر الأخبار والصور مختومة تلقائياً.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.setNegmApiOnboardingSeen(true)
-                        navigateSingleTop(NegmRoutes.NEGM_API)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
-                    modifier = Modifier.testTag("negm_api_onboarding_open_btn")
-                ) {
-                    Text(
-                        text = if (strings.isEnglish) "Open Generator" else "افتح المولّد الآن",
-                        color = NegmWhite,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { viewModel.setNegmApiOnboardingSeen(true) },
-                    modifier = Modifier.testTag("negm_api_onboarding_dismiss_btn")
-                ) {
-                    Text(if (strings.isEnglish) "Got it" else "حسناً، فهمت")
-                }
-            },
-            modifier = Modifier.testTag("negm_api_onboarding_dialog")
-        )
-    }
+    // First-visit NEGM_NES API intro is now rendered as a slim non-blocking banner in topBar (Stage 0.f).
 
     // Floating notification bubble removed per broadsheet Home redesign; update alert uses dismissible modal below.
     if (publicSettings.latestAppVersionCode > BuildConfig.VERSION_CODE &&

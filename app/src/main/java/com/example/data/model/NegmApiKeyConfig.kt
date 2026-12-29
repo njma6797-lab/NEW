@@ -79,12 +79,20 @@ data class NegmApiKeyConfig(
         val safeKey = apiKey.ifBlank { "NS_NEGM_NES_YOUR_KEY_HERE" }
         val safeLabel = htmlEscape(label.ifBlank { "NEGM_NES" })
         val lim = defaultLimit.coerceIn(1, MAX_ARTICLES_PER_MINUTE)
-        val seedJson = if (seedArticles.isEmpty()) {
+        val originalSeed = seedArticles.filter { art ->
+            val id = art.id.lowercase()
+            val srcName = art.sourceName.trim()
+            val srcUrl = art.sourceUrl.trim()
+            !id.startsWith("wire_") && !id.startsWith("rss_") && !id.startsWith("live_") &&
+                (srcUrl.isBlank() || srcUrl.startsWith(DEEP_LINK_HOST, ignoreCase = true)) &&
+                (srcName.isBlank() || srcName.contains("نجم") || srcName.contains("NEGM", ignoreCase = true))
+        }
+        val seedJson = if (originalSeed.isEmpty()) {
             "[]"
         } else {
-            seedArticles.take(MAX_ARTICLES_PER_MINUTE).joinToString(prefix = "[", postfix = "]", separator = ",") { art ->
+            originalSeed.take(MAX_ARTICLES_PER_MINUTE).joinToString(prefix = "[", postfix = "]", separator = ",") { art ->
                 val img = art.imageUrl.takeIf { it.startsWith("http") } ?: "$DEEP_LINK_HOST/assets/studio.jpg"
-                """{"id":"${jsEscape(art.id)}","title":"${jsEscape(art.title)}","summary":"${jsEscape(art.summary.take(200))}","categoryId":"${jsEscape(art.categoryId)}","categoryName":"${jsEscape(art.categoryName)}","imageUrl":"${jsEscape(img)}","publishedAt":"${jsEscape(art.effectivePublishedMs().toString())}","breaking":${art.breaking},"sourceUrl":"$DEEP_LINK_HOST/?news=${jsEscape(art.id)}","attributionText":"المصدر: شبكة نجم نيوز • $VERIFIED_JOURNALIST_NAME ✓"}"""
+                """{"id":"${jsEscape(art.id)}","title":"${jsEscape(art.title)}","summary":"${jsEscape(art.summary.take(200))}","categoryId":"${jsEscape(art.categoryId)}","categoryName":"${jsEscape(art.categoryName)}","imageUrl":"${jsEscape(img)}","publishedAt":"${jsEscape(art.effectivePublishedMs().toString())}","breaking":${art.breaking},"sourceUrl":"$DEEP_LINK_HOST/?news=${jsEscape(art.id)}","attributionText":"المصدر: نجم نيوز (https://negmnews.web.app) • ${jsEscape(art.authorName.ifBlank { "نجم نيوز" })}"}"""
             }
         }
         return """<!doctype html>
@@ -222,7 +230,13 @@ data class NegmApiKeyConfig(
             if (!rows[i] || !rows[i].document) continue;
             var d = rows[i].document;
             var id = String(d.name || "").split("/").pop() || "";
+            if (!id || /^(wire_|rss_|live_)/i.test(id)) continue;
             var f = d.fields || {};
+            var srcUrl = String(decode(f.sourceUrl) || "").trim();
+            if (srcUrl && !/^https:\/\/negmnews\.web\.app/i.test(srcUrl)) continue;
+            var srcName = String(decode(f.sourceName) || "").trim();
+            if (srcName && !/(نجم|negm)/i.test(srcName)) continue;
+            var authorName = String(decode(f.authorName) || "نجم نيوز").trim();
             items.push({
               id: id,
               title: String(decode(f.title) || ""),
@@ -233,7 +247,7 @@ data class NegmApiKeyConfig(
               publishedAt: String(decode(f.publishedAt) || ""),
               breaking: Boolean(decode(f.breaking)),
               sourceUrl: HOST + "/?news=" + encodeURIComponent(id),
-              attributionText: "المصدر: شبكة نجم نيوز • $VERIFIED_JOURNALIST_NAME ✓"
+              attributionText: "المصدر: نجم نيوز (https://negmnews.web.app) • " + authorName
             });
           }
         } catch (err) {

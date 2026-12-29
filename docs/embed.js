@@ -20,10 +20,6 @@
   var MAX_PER_MIN = 50;
   var CACHE_TTL_MS = 60 * 1000;
   var QUOTA_STORAGE_KEY = "negm_nes_quota_v3";
-  var FALLBACK_FEEDS = [
-    "https://feeds.bbci.co.uk/arabic/rss.xml",
-    "https://feeds.bbci.co.uk/arabic/middleeast/rss.xml"
-  ];
   var ACCENTS = {
     crimson: { hex: "#e11d48", soft: "rgba(225,29,72,.16)", glow: "rgba(225,29,72,.38)" },
     cyan: { hex: "#00e5ff", soft: "rgba(0,229,255,.15)", glow: "rgba(0,229,255,.38)" },
@@ -118,6 +114,19 @@
     };
   }
 
+  function isOriginalNegmArticle(doc) {
+    if (!doc || !doc.name) return false;
+    var parts = String(doc.name).split("/");
+    var id = parts[parts.length - 1] || "";
+    if (!id || /^wire_/i.test(id) || /^rss_/i.test(id) || /^live_/i.test(id)) return false;
+    var f = doc.fields || {};
+    var srcUrl = String(decodeField(f.sourceUrl) || "").trim();
+    if (srcUrl && !/^https:\/\/negmnews\.web\.app/i.test(srcUrl)) return false;
+    var srcName = String(decodeField(f.sourceName) || "").trim();
+    if (srcName && !/(نجم|negm)/i.test(srcName)) return false;
+    return true;
+  }
+
   function buildArticleObject(doc) {
     var parts = String(doc.name || "").split("/");
     var id = parts[parts.length - 1] || "";
@@ -130,6 +139,7 @@
     var imageUrl = safeUrl(decodeField(f.imageUrl)) || (HOST + "/assets/studio.jpg");
     var publishedAt = String(decodeField(f.publishedAt) || decodeField(f.createdAt) || "");
     var breaking = Boolean(decodeField(f.breaking));
+    var authorName = String(decodeField(f.authorName) || "نجم نيوز").trim();
     var sourceUrl = HOST + "/?news=" + encodeURIComponent(id);
     return {
       id: id,
@@ -138,50 +148,13 @@
       categoryId: categoryId,
       categoryName: categoryName,
       imageUrl: imageUrl,
-      watermarkText: "NEGM NEWS • نجم نيوز",
       publishedAt: publishedAt,
       breaking: breaking,
-      sourceName: "شبكة نجم نيوز — Mohamed negm ✓",
+      authorName: authorName,
+      sourceName: "نجم نيوز | NEGM NEWS",
       sourceUrl: sourceUrl,
-      attributionText: "المصدر: شبكة نجم نيوز (negmnews.web.app) • Mohamed negm ✓"
+      attributionText: "المصدر: نجم نيوز (https://negmnews.web.app) • " + authorName
     };
-  }
-
-  async function fetchSupplementalLiveFeed(needed) {
-    var extra = [];
-    for (var fIdx = 0; fIdx < FALLBACK_FEEDS.length && extra.length < needed; fIdx++) {
-      try {
-        var rssEndpoint = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(FALLBACK_FEEDS[fIdx]);
-        var r = await fetch(rssEndpoint);
-        if (!r.ok) continue;
-        var data = await r.json();
-        if (!data || data.status !== "ok" || !Array.isArray(data.items)) continue;
-        for (var i = 0; i < data.items.length; i++) {
-          var it = data.items[i] || {};
-          var rawTitle = stripHtml(it.title || "");
-          if (!rawTitle) continue;
-          var rawSum = stripHtml(it.description || "");
-          if (rawSum.length > 210) rawSum = rawSum.slice(0, 207) + "...";
-          var thumb = safeUrl(it.thumbnail || (it.enclosure && it.enclosure.link) || "") || (HOST + "/assets/studio.jpg");
-          var itemUrl = safeUrl(it.link || "") || HOST;
-          extra.push({
-            id: "live_" + fIdx + "_" + i + "_" + Math.abs(rawTitle.length * 31),
-            title: rawTitle,
-            summary: rawSum,
-            categoryId: fIdx === 1 ? "world" : "breaking",
-            categoryName: fIdx === 1 ? "أخبار العالم" : "عاجل",
-            imageUrl: thumb,
-            watermarkText: "NEGM NEWS • نجم نيوز",
-            publishedAt: String(it.pubDate || new Date().toISOString()),
-            breaking: fIdx === 0 && i < 4,
-            sourceName: "شبكة نجم نيوز — Mohamed negm ✓",
-            sourceUrl: itemUrl,
-            attributionText: "المصدر: شبكة نجم نيوز (negmnews.web.app) • Mohamed negm ✓"
-          });
-        }
-      } catch (_) {}
-    }
-    return extra;
   }
 
   async function fetchArticlesWithMeta(options) {
@@ -266,7 +239,7 @@
     }
     var rows = await resp.json();
     for (var i = 0; i < rows.length; i++) {
-      if (rows[i] && rows[i].document) {
+      if (rows[i] && rows[i].document && isOriginalNegmArticle(rows[i].document)) {
         items.push(buildArticleObject(rows[i].document));
       }
     }
@@ -275,13 +248,6 @@
     }
 
     items = dedupeArticles(items);
-    if (items.length < limit) {
-      var supplement = await fetchSupplementalLiveFeed(limit - items.length + 6);
-      if (supplement.length) {
-        items = dedupeArticles(items.concat(supplement));
-        source = items.length ? "cloud+live_wire" : source;
-      }
-    }
 
     items.sort(function (a, b) {
       if (a.breaking !== b.breaking) return a.breaking ? -1 : 1;
@@ -505,15 +471,7 @@
             img.src = safeUrl(art.imageUrl) || (HOST + "/assets/studio.jpg");
             img.alt = art.title;
             img.loading = "lazy";
-            var wm = document.createElement("span");
-            wm.className = "negm-nes-wm";
-            wm.textContent = "NEGM NEWS • نجم نيوز";
-            var wmFoot = document.createElement("div");
-            wmFoot.className = "negm-nes-wm-foot";
-            wmFoot.textContent = "✓ Mohamed negm • negmnews.web.app";
             imgBox.appendChild(img);
-            imgBox.appendChild(wm);
-            imgBox.appendChild(wmFoot);
 
             var body = document.createElement("div");
             body.className = "negm-nes-body";
@@ -533,7 +491,7 @@
             }
             var attr = document.createElement("div");
             attr.className = "negm-nes-attr";
-            attr.textContent = "المصدر: نجم نيوز • Mohamed negm ✓";
+            attr.textContent = art.attributionText || "المصدر: نجم نيوز (https://negmnews.web.app)";
             body.appendChild(attr);
 
             card.appendChild(imgBox);

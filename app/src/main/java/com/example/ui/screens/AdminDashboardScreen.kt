@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppNotification
 import com.example.data.model.AppSettings
 import com.example.data.model.ArticleComment
 import com.example.data.model.ArticleStatus
@@ -178,7 +179,8 @@ fun AdminDashboardScreen(
     suppressedDuplicateCount: Int = 0,
     onToggleAutoDedup: (Boolean) -> Unit = {},
     onChangeAutoDedupMode: (String) -> Unit = {},
-    onToggleAutoCloudBroadcast2Min: (Boolean) -> Unit = {}
+    onToggleAutoCloudBroadcast2Min: (Boolean) -> Unit = {},
+    notifications: List<AppNotification> = emptyList()
 ) {
     val ownerSession = session?.takeIf { it.canPublishAsOwner() }
     if (ownerSession == null) {
@@ -291,64 +293,137 @@ fun AdminDashboardScreen(
                 QuickBreakingStudioCard(onPublish = onQuickPublishBreaking)
             }
 
-            // One-Click Instant Broadcast Push Notification Alert
+            // One-Click Instant Broadcast Push Notification Alert + Dedicated Push History Tab
             item {
+                var selectedBroadcastTab by remember { mutableStateOf(0) } // 0 = Send, 1 = History
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = NegmCrimson.copy(alpha = 0.11f)),
-                    border = BorderStroke(1.2.dp, NegmCrimson.copy(alpha = 0.72f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.2.dp, NegmCrimson.copy(alpha = 0.65f)),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_one_click_broadcast_card")
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.NotificationsActive,
-                                contentDescription = null,
-                                tint = NegmCrimson,
-                                modifier = Modifier.size(24.dp)
+                            FilterChip(
+                                selected = selectedBroadcastTab == 0,
+                                onClick = { selectedBroadcastTab = 0 },
+                                label = { Text("إرسال فوري", fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("admin_push_tab_send")
                             )
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "إشعار فوري بضغطة واحدة",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "يرسل أحدث خبر عاجل فوراً لجميع القراء المشتركين",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            FilterChip(
+                                selected = selectedBroadcastTab == 1,
+                                onClick = { selectedBroadcastTab = 1 },
+                                label = { Text("سجل الإشعارات (${notifications.size})", fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("admin_push_tab_history")
+                            )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = onOneClickBroadcastAlert,
-                            enabled = !isSendingOneClickAlert,
-                            colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier.testTag("admin_one_click_broadcast_btn")
-                        ) {
-                            if (isSendingOneClickAlert) {
-                                CircularProgressIndicator(Modifier.size(16.dp), color = NegmWhite, strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Default.FlashOn, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("إرسال فوري", color = NegmWhite, fontWeight = FontWeight.Bold)
+                        if (selectedBroadcastTab == 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = NegmCrimson,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "إشعار فوري بضغطة واحدة",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = "يرسل أحدث خبر عاجل فوراً لجميع القراء المشتركين",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = onOneClickBroadcastAlert,
+                                    enabled = !isSendingOneClickAlert,
+                                    colors = ButtonDefaults.buttonColors(containerColor = NegmCrimson),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.testTag("admin_one_click_broadcast_btn")
+                                ) {
+                                    if (isSendingOneClickAlert) {
+                                        CircularProgressIndicator(Modifier.size(16.dp), color = NegmWhite, strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(Icons.Default.FlashOn, contentDescription = null, tint = NegmWhite, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("إرسال فوري", color = NegmWhite, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.testTag("admin_push_history_list")
+                            ) {
+                                if (notifications.isEmpty()) {
+                                    Text(
+                                        text = "لا توجد إشعارات مرسلة مسجّلة في السحابة حتى الآن.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    notifications.take(25).forEach { log ->
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(0.8.dp, NegmCrimson.copy(alpha = 0.45f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(
+                                                    text = log.title,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = "${log.categoryId.ifBlank { "breaking" }} • ${log.targetTopic.ifBlank { "breaking_news" }}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = NegmCrimson
+                                                    )
+                                                    Text(
+                                                        text = log.createdAt?.toDate()?.time?.let { DateFormatters.formatDateTime(it) } ?: "الآن",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

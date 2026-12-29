@@ -125,8 +125,10 @@
       <h2>3) مواصفات القوة وطريقة الاستخدام والتوقيع</h2>
       <ul>
         <li><strong>بداية المفتاح والمعرّف:</strong> تبدأ كل المفاتيح الجديدة بـ <code>NS_</code> مع معرّف النظام <code>NEGM_NES</code> (ويستمر دعم المفاتيح القديمة تلقائياً).</li>
-        <li><strong>القدرة الفعلية:</strong> يدعم حتى <strong>50 خبراً / طلباً في الدقيقة</strong> بشكل حقيقي مع عدّاد <code>rateLimit.remaining</code> وإزالة تلقائية للعناوين المكررة.</li>
-        <li><strong>التوقيع الإلزامي على الخبر والصور:</strong> احتفظ بعلامة <strong>NEGM NEWS • نجم نيوز</strong> ورابط المصدر الرسمي <code>https://negmnews.web.app</code> وتوقيع <strong>Mohamed negm ✓</strong>.</li>
+        <li><strong>مصدر الأخبار (أصلي فقط):</strong> يوزّع الـ API أخبار شبكة نجم نيوز الأصلية المنشورة في Firestore (<code>status=published</code>) فقط، ولا ينسب أي أخبار RSS خارجية إلى نجم نيوز.</li>
+        <li><strong>القدرة الفعلية:</strong> يدعم حتى <strong>50 خبراً / طلباً في الدقيقة</strong> (عدّاد محلي للمتصفح <code>rateLimit.remaining</code> مع إزالة تلقائية للعناوين المكررة).</li>
+        <li><strong>ملاحظة الأمان:</strong> فرض حدود الطلبات والتحقق من النطاق وفعالية المفتاح من السيرفر عبر Cloud Functions يتطلب ترقية المشروع إلى خطة <strong>Firebase Blaze</strong>.</li>
+        <li><strong>التوقيع الإلزامي على الخبر:</strong> احتفظ بعلامة <strong>NEGM NEWS • نجم نيوز</strong> ورابط المصدر الرسمي <code>https://negmnews.web.app</code>.</li>
         <li><strong>السرعة والتحقق:</strong> الدالة <code>window.NEGM_NES.fetchArticlesWithMeta({ key, limit, category })</code> ترجع <code>items</code> و<code>latencyMs</code> و<code>cacheHit</code> و<code>rateLimit</code>.</li>
       </ul>
     </div>

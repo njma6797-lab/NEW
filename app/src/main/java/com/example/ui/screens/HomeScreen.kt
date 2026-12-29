@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -40,8 +44,10 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tag
+import com.example.ui.components.NegmQrShareDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -195,6 +201,7 @@ fun HomeScreen(
     var selectedTag by remember { mutableStateOf<String?>(null) }
     var liveSearchQuery by remember { mutableStateOf("") }
     var weatherMenuExpanded by remember { mutableStateOf(false) }
+    var qrArticle by remember { mutableStateOf<NewsArticle?>(null) }
 
     val openTelegramShare: (NewsArticle) -> Unit = { art ->
         val shareUrl = "https://negmnews.web.app/?news=${Uri.encode(art.id)}"
@@ -714,6 +721,7 @@ fun HomeScreen(
                                     highlightQuery = liveSearchQuery,
                                     onWhatsAppShare = { onWhatsAppShare(heroArticle) },
                                     onTelegramShare = { openTelegramShare(heroArticle) },
+                                    onQrShare = { qrArticle = heroArticle },
                                     onClick = { onOpenArticle(heroArticle) },
                                     modifier = Modifier.testTag("home_hero_card")
                                 )
@@ -726,6 +734,7 @@ fun HomeScreen(
                                     highlightQuery = liveSearchQuery,
                                     onWhatsAppShare = { onWhatsAppShare(heroArticle) },
                                     onTelegramShare = { openTelegramShare(heroArticle) },
+                                    onQrShare = { qrArticle = heroArticle },
                                     onClick = { onOpenArticle(heroArticle) }
                                 )
                             }
@@ -839,6 +848,7 @@ fun HomeScreen(
                                 highlightQuery = liveSearchQuery,
                                 onWhatsAppShare = { onWhatsAppShare(article) },
                                 onTelegramShare = { openTelegramShare(article) },
+                                onQrShare = { qrArticle = article },
                                 onClick = { onOpenArticle(article) }
                             )
                             if (index < topNewsList.lastIndex) {
@@ -877,6 +887,7 @@ fun HomeScreen(
                                 highlightQuery = liveSearchQuery,
                                 onWhatsAppShare = { onWhatsAppShare(article) },
                                 onTelegramShare = { openTelegramShare(article) },
+                                onQrShare = { qrArticle = article },
                                 onClick = { onOpenArticle(article) }
                             )
                             if (index < latestSection.lastIndex) {
@@ -1211,6 +1222,18 @@ fun HomeScreen(
                 }
             }
         }
+        val activeQr = qrArticle
+        if (activeQr != null) {
+            NegmQrShareDialog(
+                article = activeQr,
+                isEnglish = isEn,
+                onDismiss = { qrArticle = null },
+                onShareLink = { art ->
+                    qrArticle = null
+                    onShareArticle(art)
+                }
+            )
+        }
     }
 }
 
@@ -1313,11 +1336,46 @@ private fun highlightKeywordText(text: String, query: String): AnnotatedString {
 }
 
 @Composable
+private fun PulsingBreakingBadge(isEn: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "breakingPulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.78f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+        label = "breakingPulseAlpha"
+    )
+    val pulseScale by transition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+        label = "breakingPulseScale"
+    )
+    Surface(
+        color = NegmCrimson,
+        shape = RoundedCornerShape(4.dp),
+        modifier = modifier.graphicsLayer {
+            alpha = pulseAlpha
+            scaleX = pulseScale
+            scaleY = pulseScale
+        }
+    ) {
+        Text(
+            text = if (isEn) "BREAKING" else "عاجل",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = NegmWhite,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
 private fun DirectCardShareRow(
     articleId: String,
     isEn: Boolean,
     onWhatsAppShare: () -> Unit,
-    onTelegramShare: () -> Unit
+    onTelegramShare: () -> Unit,
+    onQrShare: () -> Unit = {}
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1379,6 +1437,34 @@ private fun DirectCardShareRow(
                 )
             }
         }
+        Surface(
+            color = com.example.ui.theme.NegmNavy.copy(alpha = 0.10f),
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clickable(onClick = onQrShare)
+                .testTag("card_share_qr_$articleId")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.QrCode2,
+                    contentDescription = if (isEn) "QR Code Share" else "مشاركة برمز QR",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "QR",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
     }
 }
 
@@ -1391,6 +1477,7 @@ private fun BroadsheetHeroArticle(
     highlightQuery: String = "",
     onWhatsAppShare: () -> Unit = {},
     onTelegramShare: () -> Unit = {},
+    onQrShare: () -> Unit = {},
     cardTestTag: String = "home_hero_card",
     onClick: () -> Unit
 ) {
@@ -1421,13 +1508,21 @@ private fun BroadsheetHeroArticle(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (article.categoryName.isNotBlank()) {
-                Text(
-                    text = article.categoryName,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = NegmCrimson
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (article.breaking) {
+                    PulsingBreakingBadge(isEn = isEn)
+                }
+                if (article.categoryName.isNotBlank()) {
+                    Text(
+                        text = article.categoryName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = NegmCrimson
+                    )
+                }
             }
             Text(
                 text = highlightKeywordText(article.title, highlightQuery),
@@ -1479,7 +1574,8 @@ private fun BroadsheetHeroArticle(
                 articleId = article.id,
                 isEn = isEn,
                 onWhatsAppShare = onWhatsAppShare,
-                onTelegramShare = onTelegramShare
+                onTelegramShare = onTelegramShare,
+                onQrShare = onQrShare
             )
         }
     }
@@ -1509,6 +1605,7 @@ private fun BroadsheetHeadlineRow(
     highlightQuery: String = "",
     onWhatsAppShare: () -> Unit = {},
     onTelegramShare: () -> Unit = {},
+    onQrShare: () -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1555,14 +1652,22 @@ private fun BroadsheetHeadlineRow(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        if (article.categoryName.isNotBlank()) {
-                            Text(
-                                text = if (article.breaking) "${if (isEn) "Breaking" else "عاجل"} • ${article.categoryName}" else article.categoryName,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = NegmCrimson,
-                                maxLines = 1
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (article.breaking) {
+                                PulsingBreakingBadge(isEn = isEn)
+                            }
+                            if (article.categoryName.isNotBlank()) {
+                                Text(
+                                    text = article.categoryName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NegmCrimson,
+                                    maxLines = 1
+                                )
+                            }
                         }
                         Text(
                             text = highlightKeywordText(article.title, highlightQuery),
@@ -1598,7 +1703,8 @@ private fun BroadsheetHeadlineRow(
                     articleId = article.id,
                     isEn = isEn,
                     onWhatsAppShare = onWhatsAppShare,
-                    onTelegramShare = onTelegramShare
+                    onTelegramShare = onTelegramShare,
+                    onQrShare = onQrShare
                 )
             }
         }
