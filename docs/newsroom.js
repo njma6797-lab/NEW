@@ -552,8 +552,23 @@
     renderMarketPrayerCards(payload);
   }
 
+  function wireHeaderSearchToggle() {
+    const btn = document.getElementById("headerSearchToggleBtn");
+    const bar = document.getElementById("headerSearchBar");
+    const input = document.getElementById("headerLiveSearchInput");
+    if (!btn || !bar) return;
+    btn.addEventListener("click", () => {
+      const hidden = bar.classList.toggle("hidden");
+      btn.setAttribute("aria-expanded", hidden ? "false" : "true");
+      if (!hidden && input) {
+        setTimeout(() => input.focus(), 60);
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     wireHeaderNotifications();
+    wireHeaderSearchToggle();
     wireMinuteBriefPlayAll();
     wireCatchupBar();
     wireInterestsPanel();

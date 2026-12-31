@@ -1428,7 +1428,7 @@ function renderFeed() {
           trendingBox.innerHTML = "";
           grid.innerHTML = "";
           const msg = $("feedEmptyMsg");
-          if (msg) msg.textContent = state.lang === "en" ? "Could not load news right now." : "تعذر تحميل الأخبار حالياً. تحقق من الاتصال وأعد المحاولة.";
+          if (msg) msg.textContent = state.lang === "en" ? "Could not load news." : "تعذر تحميل الأخبار";
           empty.classList.remove("hidden");
         }
       }, 8000);
@@ -1760,24 +1760,14 @@ function renderBreakingTicker() {
 
   const allPool = [...state.cloudArticles, ...state.wireArticles];
   let headlines = [];
-  if (tickerFilterMode === "tech") {
-    headlines = allPool.filter((a) => a.categoryId === "tech" && a.title).slice(0, 12).map((a) => ({ title: a.title, newsId: a.id }));
-  } else if (tickerFilterMode === "economy") {
-    headlines = allPool.filter((a) => a.categoryId === "economy" && a.title).slice(0, 12).map((a) => ({ title: a.title, newsId: a.id }));
+  for (const b of state.breakingItems) {
+    if (b.active && b.title) headlines.push({ title: b.title, newsId: b.newsId || "" });
   }
-  if (!headlines.length) {
-    for (const b of state.breakingItems) {
-      if (b.active && b.title) headlines.push({ title: b.title, newsId: b.newsId || "" });
-    }
-    for (const a of state.cloudArticles) {
-      if (a.breaking && a.title) headlines.push({ title: a.title, newsId: a.id });
-    }
-    for (const w of state.wireArticles) {
-      if (w.breaking && w.title) headlines.push({ title: w.title, newsId: w.id });
-    }
-    if (!headlines.length && allPool.length) {
-      headlines = allPool.slice(0, 8).map((a) => ({ title: a.title, newsId: a.id }));
-    }
+  for (const a of state.cloudArticles) {
+    if (a.breaking && a.title) headlines.push({ title: a.title, newsId: a.id });
+  }
+  for (const w of state.wireArticles) {
+    if (w.breaking && w.title) headlines.push({ title: w.title, newsId: w.id });
   }
   if (!headlines.length) {
     bar.classList.add("hidden");
@@ -1801,12 +1791,11 @@ function renderBreakingTicker() {
 // --- MULTI-PROXY RSS XML FETCHER (HIGH-RES IMAGES GUARANTEED) ---
 async function fetchTextViaCorsProxies(targetUrl) {
   const proxies = [
-    (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-    (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
+    (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`
   ];
   for (const build of proxies) {
     try {
-      const res = await fetch(build(targetUrl), { signal: AbortSignal.timeout(9000) });
+      const res = await fetch(build(targetUrl), { signal: AbortSignal.timeout(5500) });
       if (res.ok) {
         const text = await res.text();
         if (text && text.includes("<")) return text;
@@ -1867,8 +1856,45 @@ async function fetchLiveWireFeeds() {
 
   const xmlBatches = await Promise.all(
     feeds.map(async (f) => {
-      const xmlText = await fetchTextViaCorsProxies(f.url);
       const wireLang = state.lang === "en" ? "en" : "ar";
+      // Primary: fast verified JSON feed (api.rss2json.com HTTP 200)
+      try {
+        const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(f.url)}`, { signal: AbortSignal.timeout(5500) });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.status === "ok" && Array.isArray(json.items) && json.items.length) {
+            return json.items.slice(0, 12).map((item, idx) => {
+              const cleanDesc = String(item.description || "")
+                .replace(/<[^>]+>/g, " ")
+                .replace(/\s+/g, " ")
+                .replace(/للاطلاع على التقرير الكامل[^.\n]*/gi, "")
+                .trim();
+              const img = item.enclosure?.link || item.thumbnail || "";
+              const itemLink = item.link || item.guid || "";
+              const cls = classifyArticleCategorySmart(item.title || "", cleanDesc, f.catId, f.catName, wireLang);
+              return {
+                id: `wire_${wireLang}_${sha1Short(itemLink || item.title)}`,
+                title: item.title || "",
+                summary: cleanDesc.slice(0, 650),
+                content: cleanDesc,
+                categoryId: cls.catId,
+                categoryName: cls.catName,
+                imageUrl: img,
+                authorName: VERIFIED_JOURNALIST,
+                sourceName: f.name,
+                sourceUrl: itemLink,
+                tags: [cls.catName, f.name],
+                breaking: Boolean(cls.isBreaking),
+                pinned: false,
+                publishedMs: parseWireDateMs(item.pubDate, idx)
+              };
+            });
+          }
+        }
+      } catch (_) {}
+
+      // Secondary: XML via allorigins
+      const xmlText = await fetchTextViaCorsProxies(f.url);
       if (xmlText) {
         try {
           const docXml = parser.parseFromString(xmlText, "text/xml");
@@ -1904,42 +1930,7 @@ async function fetchLiveWireFeeds() {
           });
         } catch (_) {}
       }
-
-      // Backup via rss2json if XML proxy failed
-      try {
-        const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(f.url)}`);
-        if (!res.ok) return [];
-        const json = await res.json();
-        if (json.status !== "ok" || !Array.isArray(json.items)) return [];
-        return json.items.slice(0, 12).map((item, idx) => {
-          const cleanDesc = String(item.description || "")
-            .replace(/<[^>]+>/g, " ")
-            .replace(/\s+/g, " ")
-            .replace(/للاطلاع على التقرير الكامل[^.\n]*/gi, "")
-            .trim();
-          const img = item.enclosure?.link || item.thumbnail || "";
-          const itemLink = item.link || item.guid || "";
-          const cls = classifyArticleCategorySmart(item.title || "", cleanDesc, f.catId, f.catName, wireLang);
-          return {
-            id: `wire_${wireLang}_${sha1Short(itemLink || item.title)}`,
-            title: item.title || "",
-            summary: cleanDesc.slice(0, 650),
-            content: cleanDesc,
-            categoryId: cls.catId,
-            categoryName: cls.catName,
-            imageUrl: img,
-            authorName: VERIFIED_JOURNALIST,
-            sourceName: f.name,
-            sourceUrl: itemLink,
-            tags: [cls.catName, f.name],
-            breaking: Boolean(cls.isBreaking),
-            pinned: false,
-            publishedMs: parseWireDateMs(item.pubDate, idx)
-          };
-        });
-      } catch (_) {
-        return [];
-      }
+      return [];
     })
   );
 
@@ -3289,6 +3280,65 @@ function normalizeFirestoreArticle(id, d) {
     status: d.status || "published",
     publishedMs: toEpochMs(d.publishedAt) || toEpochMs(d.createdAt) || toEpochMs(d.updatedAt)
   };
+}
+
+async function fetchPublishedNewsRestFallback() {
+  try {
+    const restUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/${FIRESTORE_DB_ID}/documents:runQuery`;
+    const res = await fetch(restUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(6500),
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "news" }],
+          where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "published" } } },
+          limit: 100
+        }
+      })
+    });
+    if (!res.ok) return;
+    const rows = await res.json();
+    const decode = (f) => {
+      if (!f || typeof f !== "object") return "";
+      if ("stringValue" in f) return f.stringValue;
+      if ("booleanValue" in f) return Boolean(f.booleanValue);
+      if ("integerValue" in f) return Number(f.integerValue) || 0;
+      if ("timestampValue" in f) return f.timestampValue;
+      return "";
+    };
+    const items = (Array.isArray(rows) ? rows : [])
+      .map((r) => r?.document)
+      .filter(Boolean)
+      .map((docItem) => {
+        const id = String(docItem.name || "").split("/").pop() || "";
+        const f = docItem.fields || {};
+        return normalizeFirestoreArticle(id, {
+          title: decode(f.title),
+          summary: decode(f.summary),
+          content: decode(f.content),
+          categoryId: decode(f.categoryId),
+          categoryName: decode(f.categoryName),
+          imageUrl: decode(f.imageUrl),
+          authorName: decode(f.authorName),
+          sourceName: decode(f.sourceName),
+          sourceUrl: decode(f.sourceUrl),
+          viewsCount: decode(f.viewsCount),
+          breaking: Boolean(decode(f.breaking)),
+          pinned: Boolean(decode(f.pinned)),
+          status: decode(f.status) || "published",
+          publishedAt: decode(f.publishedAt) || decode(f.createdAt)
+        });
+      })
+      .filter((a) => a.title);
+    if (items.length && !state.cloudArticles.length) {
+      state.cloudArticles = items;
+      renderFeed();
+      renderBreakingTicker();
+    }
+  } catch (err) {
+    console.warn("Firestore REST fallback:", err);
+  }
 }
 
 function startPublicListeners() {
@@ -6572,6 +6622,8 @@ if (!redirectedToApp) {
 
   initServiceWorkerAndPush();
   fetchLiveWeather();
+  renderFeed(); // Starts 8-second fallback immediately so skeletons never hang forever
+  fetchPublishedNewsRestFallback();
   startPublicListeners();
   fetchLiveWireFeeds();
   setInterval(() => fetchLiveWireFeeds(), 5 * 60 * 1000);
