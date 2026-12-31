@@ -1,0 +1,15 @@
+name = "negm-news-api"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0743326320"
+FIRESTORE_DATABASE_ID = "ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966e855728c"
+ALLOWED_ORIGINS = "https://negmnews.web.app,http://localhost:8000,http://127.0.0.1:8000,http://localhost:5173"
+CACHE_TTL_SECONDS = "60"
+RATE_LIMIT_PER_MIN = "50"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "negm-news-api-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

@@ -151,7 +151,8 @@
       const mount = document.getElementById("livePreviewMount");
       let activeTab = "widget";
 
-      keyInput.value = (qs.get("key") || "NS_NEGM_NES_DEMO2026FREE").trim();
+      keyInput.value = (qs.get("key") || "").trim();
+      keyInput.placeholder = "أدخل مفتاحك من صفحة مفتاحي (my-key.html)";
 
       function buildStandaloneHtml() {
         const key = (keyInput.value || "NS_NEGM_NES_YOUR_KEY").trim();
@@ -202,7 +203,11 @@
 
       function renderLive() {
         refreshSnippets();
-        const key = (keyInput.value || "NS_NEGM_NES_DEMO2026FREE").trim();
+        const key = (keyInput.value || "").trim();
+        if (!key) {
+          mount.innerHTML = '<div style="padding:14px;border:1px solid #d4a72c;border-radius:10px;">أدخل مفتاح <strong>NS_</strong> الخاص بك من صفحة <a href="./my-key.html" style="color:#d4a72c;font-weight:800;">مفتاحي</a> لتشغيل المعاينة.</div>';
+          return;
+        }
         if (window.NEGM_NES && typeof window.NEGM_NES.mount === "function") {
           window.NEGM_NES.mount(mount, {
             key,

@@ -156,6 +156,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./newsroom.css" />
 </head>
 <body>
   <!-- Clean Compact Sticky Header (Controls & Sections organized inside 3-bar Drawer) -->
@@ -189,6 +190,10 @@
       </div>
 
       <div class="header-actions">
+        <button id="headerNotifBtn" class="header-notif-btn" type="button" title="الإشعارات والتنبيهات" aria-label="الإشعارات والتنبيهات">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="header-notif-dot" aria-hidden="true"></span>
+        </button>
         <button id="authActionBtn" class="auth-btn" type="button">
           <span id="authAvatar" class="auth-avatar hidden"></span>
           <svg id="authDefaultIcon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -394,6 +399,7 @@
         <span class="ticker-item">مرحباً بكم في شبكة نجم نيوز الإخبارية — تغطية متواصلة للأحداث العربية والعالمية</span>
       </div>
     </div>
+    <span class="ticker-pause-badge" aria-hidden="true">متوقف مؤقتاً</span>
     <button id="tickerSpeedToggleBtn" type="button" class="ticker-speed-btn" aria-label="تغيير سرعة شريط الأخبار العاجلة" title="تغيير سرعة حركة الشريط العاجل (بطيء / عادي / سريع)">1×</button>
     <button id="tickerAudioToggleBtn" type="button" class="ticker-audio-btn" aria-label="تشغيل صوت الأخبار العاجلة" aria-pressed="false" title="تشغيل أو كتم قراءة الأخبار العاجلة">
       <svg id="tickerAudioIconOff" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
@@ -479,36 +485,81 @@
         </div>
       </div>
 
-      <!-- Category Strip -->
+      <!-- "إيه اللي فاتك" Catch-up bar since last visit -->
+      <div id="whatYouMissedBar" class="catchup-bar hidden" role="status" aria-live="polite">
+        <div>
+          <strong>إيه اللي فاتك؟</strong>
+          <span id="whatYouMissedText">نُشرت أخبار جديدة منذ زيارتك الأخيرة.</span>
+        </div>
+        <div class="catchup-actions">
+          <button id="whatYouMissedShowBtn" type="button" class="btn-outline-sm" style="color:#fff;border-color:rgba(212,167,44,.7);">عرض الجديدة</button>
+          <button id="whatYouMissedDismissBtn" type="button" class="close-btn" style="color:#fff;" aria-label="إغلاق">✕</button>
+        </div>
+      </div>
+
+      <!-- Category Strip + "اهتماماتي" reorder trigger -->
       <div class="desk-toolbar">
         <div id="categoryStrip" class="category-strip" role="tablist" aria-label="الأقسام"></div>
+        <button id="toggleInterestsBtn" class="refresh-btn" type="button" title="ترتيب اهتماماتي">
+          <span>اهتماماتي</span>
+        </button>
         <button id="refreshFeedBtn" class="refresh-btn" type="button" title="تحديث الأخبار">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
           <span data-i18n="refresh">تحديث</span>
         </button>
       </div>
 
-      <!-- Front-Page Hero + Trending Sidebar -->
+      <!-- "اهتماماتي" Category Reorder Panel -->
+      <section id="myInterestsPanel" class="interests-panel hidden" aria-label="ترتيب أقسام اهتماماتي">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <strong>اهتماماتي — رتّب الأقسام حسب أولويتك</strong>
+          <button id="resetInterestsBtn" type="button" class="btn-outline-sm">إعادة الترتيب الافتراضي</button>
+        </div>
+        <div id="myInterestsList" class="interests-list"></div>
+      </section>
+
+      <!-- 3. Large Hero Story + 4. Top 3 Stories -->
       <div class="frontpage-grid">
         <div id="heroContainer" class="hero-slot">
-          <div class="hero-skeleton">جاري تحميل الغلاف الإخباري الرئيسي...</div>
+          <div class="nr-skeleton-card"><div class="nr-skel-media" style="height:260px;"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
         </div>
 
-        <aside class="trending-panel" aria-label="الأخبار العاجلة والمتداولة">
+        <aside class="trending-panel" aria-label="أهم 3 أخبار الآن">
           <div class="trending-head">
             <span class="crimson-bar"></span>
-            <h2 data-i18n="trending_title">أهم العناوين الآن</h2>
+            <h2 data-i18n="trending_title">أهم 3 أخبار الآن</h2>
           </div>
-          <div id="trendingList" class="trending-list"></div>
+          <div id="trendingList" class="trending-list">
+            <div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
+            <div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
+            <div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
+          </div>
         </aside>
       </div>
 
-      <!-- Dedicated YouTube Live & Video Reports Showcase on Home Page -->
+      <!-- 5. "موجز الدقيقة": 5 short stories + play-all audio -->
+      <section id="minuteBriefSection" class="minute-brief-section" aria-label="موجز الدقيقة">
+        <div class="minute-brief-head">
+          <div class="minute-brief-title-wrap">
+            <span class="minute-brief-badge">5 أخبار</span>
+            <h2>موجز الدقيقة</h2>
+          </div>
+          <button id="playAllBriefBtn" type="button" class="minute-brief-play-btn" aria-pressed="false">
+            <span id="playAllBriefIcon" aria-hidden="true">▶</span>
+            <span id="playAllBriefLabel">تشغيل الموجز بالكامل</span>
+          </button>
+        </div>
+        <div id="minuteBriefList" class="minute-brief-list">
+          <div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
+        </div>
+      </section>
+
+      <!-- 6. Live TV Showcase -->
       <section id="homeLiveVideosSection" class="home-yt-showcase" aria-label="لايفات اليوتيوب وتقارير الفيديو">
         <div class="home-yt-head">
           <div class="home-yt-title-wrap">
             <span class="pulse-dot"></span>
-            <h2>لايفات اليوتيوب وتقارير الفيديو المباشرة</h2>
+            <h2>البث التلفزيوني المباشر وتقارير الفيديو</h2>
           </div>
           <div class="home-yt-actions">
             <a href="?tab=live" data-tab="live" class="btn-outline-sm">البث الحي 24/7 ←</a>
@@ -520,7 +571,26 @@
         </div>
       </section>
 
-      <!-- News Feed Grid Header -->
+      <!-- Live Currency, Gold & Prayer Times (real free APIs with source & update time) -->
+      <section id="liveMarketPrayerStrip" class="live-market-prayer-strip" aria-label="أسعار العملات والذهب ومواقيت الصلاة">
+        <div id="liveCurrencyCard" class="live-info-card">
+          <h3><span>أسعار العملات</span><span style="font-size:.72rem;color:var(--nr-gold);">مباشر</span></h3>
+          <div class="live-info-rows">جاري التحميل...</div>
+          <div class="live-info-meta">المصدر: open.er-api.com</div>
+        </div>
+        <div id="liveGoldCard" class="live-info-card">
+          <h3><span>أسعار الذهب (مصر)</span><span style="font-size:.72rem;color:var(--nr-gold);">مباشر</span></h3>
+          <div class="live-info-rows">جاري التحميل...</div>
+          <div class="live-info-meta">المصدر: api.gold-api.com</div>
+        </div>
+        <div id="livePrayerCard" class="live-info-card">
+          <h3><span>مواقيت الصلاة (القاهرة)</span><span style="font-size:.72rem;color:var(--nr-gold);">اليوم</span></h3>
+          <div class="live-info-rows">جاري التحميل...</div>
+          <div class="live-info-meta">المصدر: api.aladhan.com</div>
+        </div>
+      </section>
+
+      <!-- 7. News Feed Grid Header -->
       <div class="section-heading">
         <h2 id="feedHeading" data-i18n="latest_reports">آخر الأخبار والتقارير</h2>
         <div class="source-filter-pills">
@@ -1138,6 +1208,7 @@
         <h1 id="modalArticleTitle" class="modal-title"></h1>
 
         <div class="modal-meta">
+          <span id="modalVerificationBadge" class="verify-badge hidden"></span>
           <button id="modalAuthor" class="owner-attribution-btn" type="button" title="فتح القناة التجارية للمالك 100M+">✓ Mohamed negm • المالك</button>
           <span>•</span>
           <span id="modalSource">نجم نيوز</span>
@@ -1189,6 +1260,34 @@
         <div id="modalContentBody" class="modal-body-text"></div>
 
         <div id="modalExtraGallery" class="extra-gallery"></div>
+
+        <div class="article-extra-actions">
+          <button id="modalShareCardBtn" type="button" class="btn-outline-sm">بطاقة مشاركة بالشعار (PNG)</button>
+          <button id="modalReportErrorBtn" type="button" class="btn-outline-sm">بلّغ عن خطأ</button>
+        </div>
+
+        <section id="modalStoryTimelineSection" class="story-timeline-box hidden" aria-label="تابع القصة">
+          <h3>تابع القصة — التحديثات الزمنية</h3>
+          <div id="modalStoryTimeline" class="story-timeline-list"></div>
+        </section>
+
+        <div id="modalReportErrorCard" class="report-error-card hidden" role="region" aria-label="نموذج الإبلاغ عن خطأ">
+          <strong>الإبلاغ عن خطأ في هذا الخبر</strong>
+          <label for="reportErrorType" style="display:block;font-size:.82rem;margin-top:8px;">نوع الخطأ</label>
+          <select id="reportErrorType">
+            <option value="معلومة غير دقيقة">معلومة غير دقيقة</option>
+            <option value="خطأ إملائي أو لغوي">خطأ إملائي أو لغوي</option>
+            <option value="مصدر أو نسبة غير صحيحة">مصدر أو نسبة غير صحيحة</option>
+            <option value="صورة غير مطابقة">صورة غير مطابقة</option>
+          </select>
+          <label for="reportErrorNote" style="display:block;font-size:.82rem;">تفاصيل الملاحظة</label>
+          <textarea id="reportErrorNote" rows="3" maxlength="1200" placeholder="اشرح الخطأ بإيجاز لنقوم بمراجعته وتصحيحه..."></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button id="submitReportErrorBtn" type="button" class="btn-coral">إرسال البلاغ</button>
+            <button id="cancelReportErrorBtn" type="button" class="btn-outline-sm">إلغاء</button>
+            <span id="reportErrorStatus" class="muted-note"></span>
+          </div>
+        </div>
 
         <div class="modal-source-row">
           <a id="modalOriginalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm hidden">
@@ -1954,6 +2053,7 @@
         <a href="./about.html">من نحن</a>
         <a href="./contact.html">تواصل معنا</a>
         <a href="./editorial-policy.html">سياسة التحرير والتصحيح</a>
+        <a href="./my-key.html">مفتاحي — API</a>
         <a href="./author.html?name=Mohamed%20negm">صفحة الكاتب</a>
         <a href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer">Facebook (@N3gmNews)</a>
         <a href="mailto:njma6797@gmail.com">njma6797@gmail.com</a>
@@ -1962,6 +2062,7 @@
   </footer>
 
   <script src="./qr-gen.js"></script>
+  <script src="./newsroom.js" defer></script>
   <script type="module" src="./app.js"></script>
   <script src="./negm-suite.js" defer></script>
 </body>

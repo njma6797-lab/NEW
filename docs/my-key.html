@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مفتاحي — NEGM NEWS API</title>
+  <meta name="theme-color" content="#0B1E45" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #0b1e45;
+      --red: #c8102e;
+      --gold: #d4a72c;
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --text: #0b1220;
+      --muted: #425066;
+      --border: #d8e0ec;
+      --radius: 12px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b111b;
+        --surface: #131c2e;
+        --text: #f8fafc;
+        --muted: #b6c2d6;
+        --border: #24324a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Cairo", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      border-bottom: 2px solid var(--gold);
+      padding: 12px 16px;
+    }
+    .nav {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; font-weight: 900; }
+    .brand img { width: 38px; height: 38px; border-radius: 8px; }
+    .back-link { color: var(--gold); text-decoration: none; font-weight: 700; font-size: 0.9rem; }
+    main { max-width: 960px; margin: 24px auto; padding: 0 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    h1, h2, h3 { margin: 0 0 8px; }
+    h1 { font-size: 1.45rem; }
+    p { margin: 0 0 12px; color: var(--muted); }
+    label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 6px; }
+    input[type="url"], input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      direction: ltr;
+      text-align: left;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+    button {
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.88rem;
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--navy); color: #fff; border-color: var(--gold); }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-outline { background: transparent; color: var(--text); border-color: var(--border); }
+    .btn-gold { background: var(--gold); color: #0b1e45; }
+    .key-reveal {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 10px;
+      background: rgba(212, 167, 44, 0.14);
+      border: 1px solid var(--gold);
+    }
+    .key-reveal code {
+      display: block;
+      direction: ltr;
+      word-break: break-all;
+      font-size: 0.95rem;
+      font-weight: 800;
+      margin: 6px 0;
+    }
+    .badge {
+      display: inline-flex;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      background: var(--navy);
+      color: #fff;
+    }
+    .badge.active { background: #0d9468; }
+    .badge.revoked { background: var(--red); }
+    .status-msg { font-size: 0.85rem; margin-top: 10px; color: var(--muted); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .tab.active { background: var(--navy); color: #fff; border-color: var(--gold); }
+    pre {
+      margin: 0;
+      padding: 14px;
+      border-radius: 10px;
+      background: #0b111b;
+      color: #e2e8f0;
+      overflow-x: auto;
+      direction: ltr;
+      text-align: left;
+      font-size: 0.82rem;
+      line-height: 1.55;
+    }
+    .hidden { display: none !important; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+    .meta-box { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+    .meta-box small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .meta-box strong { font-size: 0.98rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a href="./" class="brand">
+        <img src="./assets/logo.png" alt="NEGM NEWS" />
+        <span>NEGM NEWS | مفتاحي</span>
+      </a>
+      <a href="./" class="back-link">← العودة إلى الرئيسية</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h1>بوابة مفاتيح API الرسمية — مفتاحي</h1>
+      <p>احصل على مفتاح واحد مجاني يبدأ بـ <strong>NS_</strong> لجلب أخبار نجم نيوز الأصلية المنشورة فقط. يُحفظ المفتاح في الخادم كبصمة <strong>SHA-256</strong> مشفّرة، ويُعرض مرة واحدة فقط عند الإصدار. الحد الأقصى: <strong>50 طلب / دقيقة</strong>.</p>
+      <label for="workerUrlInput">رابط خادم Cloudflare Worker (بعد النشر)</label>
+      <input id="workerUrlInput" type="url" placeholder="https://negm-news-api.your-subdomain.workers.dev" />
+      <div class="row">
+        <button id="saveWorkerUrlBtn" type="button" class="btn-outline">حفظ رابط الخادم</button>
+        <span id="workerStatusNote" class="status-msg" style="margin:0;"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>حالة الحساب والمفتاح</h2>
+      <div id="authArea" class="row">
+        <button id="signInBtn" type="button" class="btn-primary">تسجيل الدخول بحساب Google</button>
+        <button id="signOutBtn" type="button" class="btn-outline hidden">تسجيل الخروج</button>
+        <span id="userLabel" class="status-msg" style="margin:0;">غير مسجّل الدخول</span>
+      </div>
+
+      <div id="keyMetaWrap" class="hidden">
+        <div class="meta-grid">
+          <div class="meta-box"><small>الحالة</small><strong id="metaStatus"><span class="badge">—</span></strong></div>
+          <div class="meta-box"><small>المعرّف المختصر</small><strong id="metaPrefix" dir="ltr">—</strong></div>
+          <div class="meta-box"><small>الاستهلاك الحالي / دقيقة</small><strong id="metaQuota">0 / 50</strong></div>
+        </div>
+        <div class="row">
+          <button id="createKeyBtn" type="button" class="btn-gold">إصدار مفتاح NS_ جديد</button>
+          <button id="regenKeyBtn" type="button" class="btn-primary">إعادة توليد المفتاح</button>
+          <button id="revokeKeyBtn" type="button" class="btn-danger">إيقاف المفتاح</button>
+          <button id="refreshMetaBtn" type="button" class="btn-outline">تحديث الحالة</button>
+        </div>
+      </div>
+
+      <div id="onceKeyReveal" class="key-reveal hidden" role="alert">
+        <strong>احفظ مفتاحك الآن — يظهر مرة واحدة فقط!</strong>
+        <code id="onceKeyValue"></code>
+        <div class="row" style="margin-top:8px;">
+          <button id="copyOnceKeyBtn" type="button" class="btn-primary">نسخ المفتاح</button>
+        </div>
+      </div>
+
+      <div id="apiMsg" class="status-msg"></div>
+    </section>
+
+    <section class="card">
+      <h2>أمثلة الاستخدام الجاهزة</h2>
+      <p>أرسل المفتاح في ترويسة <code>x-api-key</code> مع طلبات <code>GET /api/v1/news</code>. المفتاح غير الصالح أو الموقوف يُرجع <code>401</code>، وتجاوز 50 طلب/دقيقة يُرجع <code>429</code>.</p>
+      <div class="tabs">
+        <button type="button" class="btn-outline tab active" data-tab="js">JavaScript</button>
+        <button type="button" class="btn-outline tab" data-tab="html">HTML</button>
+        <button type="button" class="btn-outline tab" data-tab="curl">cURL</button>
+      </div>
+      <pre id="codeBlock"></pre>
+      <div class="row">
+        <button id="copyCodeBtn" type="button" class="btn-primary">نسخ الكود</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+    const DEFAULT_WORKER_URL = "";
+    const WORKER_STORAGE_KEY = "negm_worker_base_url";
+
+    const firebaseApp = initializeApp({
+      apiKey: "AIzaSyB1JJrkvnZ4GgsQUq5l__h16jg6EjjA_nU",
+      authDomain: "gen-lang-client-0743326320.firebaseapp.com",
+      projectId: "gen-lang-client-0743326320",
+      storageBucket: "gen-lang-client-0743326320.firebasestorage.app",
+      messagingSenderId: "780734535134",
+      appId: "1:780734535134:web:negmnewsweb"
+    });
+    const auth = getAuth(firebaseApp);
+
+    const workerInput = document.getElementById("workerUrlInput");
+    const workerNote = document.getElementById("workerStatusNote");
+    const apiMsg = document.getElementById("apiMsg");
+    const onceReveal = document.getElementById("onceKeyReveal");
+    const onceVal = document.getElementById("onceKeyValue");
+    const codeBlock = document.getElementById("codeBlock");
+    let currentUser = null;
+    let activeTab = "js";
+    let sessionRevealedKey = "";
+
+    function getWorkerBase() {
+      const saved = (localStorage.getItem(WORKER_STORAGE_KEY) || DEFAULT_WORKER_URL || "").trim();
+      return saved.replace(/\/+$/, "");
+    }
+
+    function setWorkerBase(raw) {
+      const v = String(raw || "").trim().replace(/\/+$/, "");
+      if (v && !/^https?:\/\//i.test(v)) {
+        workerNote.textContent = "أدخل رابطاً يبدأ بـ https://";
+        return;
+      }
+      localStorage.setItem(WORKER_STORAGE_KEY, v);
+      workerNote.textContent = v ? "تم حفظ رابط الخادم." : "أدخل رابط Worker المنشور لتفعيل الطلبات.";
+      renderExample();
+    }
+
+    workerInput.value = getWorkerBase();
+
+    function renderExample() {
+      const base = getWorkerBase() || "https://negm-news-api.YOUR-SUBDOMAIN.workers.dev";
+      const keyPlaceholder = sessionRevealedKey || "NS_YOUR_API_KEY";
+      if (activeTab === "curl") {
+        codeBlock.textContent = `curl -sS "${base}/api/v1/news?category=all&limit=10" \\\n  -H "x-api-key: ${keyPlaceholder}"`;
+      } else if (activeTab === "html") {
+        codeBlock.textContent = `<!doctype html>\n<html lang="ar" dir="rtl">\n<head><meta charset="utf-8"><title>أخبار نجم نيوز</title></head>\n<body>\n  <div id="negm-feed">جاري التحميل...</div>\n  <script>\n    fetch("${base}/api/v1/news?limit=6", {\n      headers: { "x-api-key": "${keyPlaceholder}" }\n    })\n      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })\n      .then(d => {\n        const box = document.getElementById("negm-feed");\n        box.innerHTML = "";\n        d.items.forEach(a => {\n          const el = document.createElement("article");\n          const link = document.createElement("a");\n          link.href = a.sourceUrl;\n          link.target = "_blank";\n          link.rel = "noopener noreferrer";\n          link.textContent = a.title;\n          el.appendChild(link);\n          box.appendChild(el);\n        });\n      });\n  <\/script>\n</body>\n</html>`;
+      } else {
+        codeBlock.textContent = `const res = await fetch("${base}/api/v1/news?category=all&limit=10", {\n  headers: { "x-api-key": "${keyPlaceholder}" }\n});\nif (res.status === 401) throw new Error("مفتاح غير صالح أو موقوف");\nif (res.status === 429) throw new Error("تجاوزت حد 50 طلب/دقيقة");\nconst data = await res.json();\nconsole.log(data.items, data.rateLimit);`;
+      }
+    }
+
+    async function callAuthed(path, method = "GET") {
+      const base = getWorkerBase();
+      if (!base) {
+        apiMsg.textContent = "أدخل رابط Cloudflare Worker المنشور أولاً ثم اضغط حفظ.";
+        return null;
+      }
+      if (!currentUser) {
+        apiMsg.textContent = "يرجى تسجيل الدخول بحساب Google أولاً.";
+        return null;
+      }
+      const token = await currentUser.getIdToken();
+      const resp = await fetch(`${base}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        apiMsg.textContent = data.error || `خطأ HTTP ${resp.status}`;
+        return null;
+      }
+      return data;
+    }
+
+    function updateMetaUI(d) {
+      if (!d) return;
+      const statusEl = document.getElementById("metaStatus");
+      const prefixEl = document.getElementById("metaPrefix");
+      const quotaEl = document.getElementById("metaQuota");
+      if (!d.hasKey) {
+        statusEl.innerHTML = '<span class="badge">لا يوجد مفتاح</span>';
+        prefixEl.textContent = "—";
+        quotaEl.textContent = `0 / ${d.limitPerMinute || 50}`;
+        return;
+      }
+      statusEl.innerHTML = d.status === "active"
+        ? '<span class="badge active">فعّال</span>'
+        : '<span class="badge revoked">موقوف</span>';
+      prefixEl.textContent = d.keyPrefix || "—";
+      quotaEl.textContent = `${d.usedThisMinute || 0} / ${d.limitPerMinute || 50}`;
+    }
+
+    async function refreshMeta() {
+      const d = await callAuthed("/api/v1/keys/me", "GET");
+      if (d) {
+        updateMetaUI(d);
+        apiMsg.textContent = "تم تحديث حالة المفتاح.";
+      }
+    }
+
+    document.getElementById("saveWorkerUrlBtn").addEventListener("click", () => setWorkerBase(workerInput.value));
+    document.getElementById("signInBtn").addEventListener("click", async () => {
+      try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+      catch (e) { apiMsg.textContent = "تعذر تسجيل الدخول: " + (e.message || ""); }
+    });
+    document.getElementById("signOutBtn").addEventListener("click", () => signOut(auth));
+    document.getElementById("refreshMetaBtn").addEventListener("click", refreshMeta);
+
+    document.getElementById("createKeyBtn").addEventListener("click", async () => {
+      const d = await callAuthed("/api/v1/keys", "POST");
+      if (d && d.apiKey) {
+        sessionRevealedKey = d.apiKey;
+        onceVal.textContent = d.apiKey;
+        onceReveal.classList.remove("hidden");
+        apiMsg.textContent = d.notice || "تم إصدار المفتاح.";
+        renderExample();
+        refreshMeta();
+      }
+    });
+
+    document.getElementById("regenKeyBtn").addEventListener("click", async () => {
+      if (!confirm("سيتم إبطال المفتاح السابق فوراً وإصدار مفتاح جديد. هل تريد المتابعة؟")) return;
+      const d = await callAuthed("/api/v1/keys/regenerate", "POST");
+      if (d && d.apiKey) {
+        sessionRevealedKey = d.apiKey;
+        onceVal.textContent = d.apiKey;
+        onceReveal.classList.remove("hidden");
+        apiMsg.textContent = d.notice || "تم إعادة توليد المفتاح.";
+        renderExample();
+        refreshMeta();
+      }
+    });
+
+    document.getElementById("revokeKeyBtn").addEventListener("click", async () => {
+      if (!confirm("هل تريد إيقاف مفتاحك فوراً؟")) return;
+      const d = await callAuthed("/api/v1/keys", "DELETE");
+      if (d && d.revoked) {
+        sessionRevealedKey = "";
+        onceReveal.classList.add("hidden");
+        apiMsg.textContent = "تم إيقاف المفتاح فوراً.";
+        renderExample();
+        refreshMeta();
+      }
+    });
+
+    document.getElementById("copyOnceKeyBtn").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(onceVal.textContent); apiMsg.textContent = "تم نسخ المفتاح."; } catch (_) {}
+    });
+    document.getElementById("copyCodeBtn").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(codeBlock.textContent); apiMsg.textContent = "تم نسخ المثال."; } catch (_) {}
+    });
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeTab = btn.getAttribute("data-tab") || "js";
+        renderExample();
+      });
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      document.getElementById("signInBtn").classList.toggle("hidden", Boolean(user));
+      document.getElementById("signOutBtn").classList.toggle("hidden", !user);
+      document.getElementById("keyMetaWrap").classList.toggle("hidden", !user);
+      document.getElementById("userLabel").textContent = user ? (user.email || user.displayName || "تم تسجيل الدخول") : "غير مسجّل الدخول";
+      if (user && getWorkerBase()) refreshMeta();
+    });
+
+    renderExample();
+  </script>
+</body>
+</html>

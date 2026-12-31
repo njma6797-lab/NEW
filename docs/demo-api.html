@@ -101,7 +101,8 @@
       const statQuota = document.getElementById("statQuota");
       const standaloneCode = document.getElementById("standaloneCode");
 
-      demoKey.value = (qs.get("key") || "NS_NEGM_NES_DEMO2026FREE").trim();
+      demoKey.value = (qs.get("key") || "").trim();
+      demoKey.placeholder = "أدخل مفتاحك من صفحة مفتاحي (my-key.html)";
       if (qs.get("cat")) demoCat.value = qs.get("cat");
 
       function buildHtmlFile() {
@@ -131,10 +132,15 @@
       }
 
       function renderAll() {
-        const key = (demoKey.value || "NS_NEGM_NES_DEMO2026FREE").trim();
+        const key = (demoKey.value || "").trim();
         const category = demoCat.value;
         const limit = Number(demoLimit.value) || 20;
         standaloneCode.textContent = buildHtmlFile();
+        if (!key) {
+          const mg = document.getElementById("mountGrid");
+          if (mg) mg.innerHTML = '<div style="padding:14px;border:1px solid #d4a72c;border-radius:10px;">أدخل مفتاح <strong>NS_</strong> الخاص بك من صفحة <a href="./my-key.html" style="color:#d4a72c;font-weight:800;">مفتاحي</a> لتشغيل المعاينة.</div>';
+          return;
+        }
 
         if (!window.NEGM_NES) return;
         window.NEGM_NES.mount(document.getElementById("mountTicker"), {

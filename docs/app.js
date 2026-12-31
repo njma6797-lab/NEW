@@ -1413,9 +1413,9 @@ function renderFeed() {
   const empty = $("feedEmptyState");
 
   if (!items.length) {
-    heroBox.innerHTML = `<div class="hero-skeleton">${state.lang === "en" ? "Loading live newsroom headlines..." : "جاري تحميل أحدث العناوين من المصادر الموثوقة..."}</div>`;
-    trendingBox.innerHTML = "";
-    grid.innerHTML = "";
+    heroBox.innerHTML = `<div class="nr-skeleton-card"><div class="nr-skel-media" style="height:260px;"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`;
+    trendingBox.innerHTML = [0, 1, 2].map(() => `<div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`).join("");
+    grid.innerHTML = [0, 1, 2, 3, 4, 5].map(() => `<div class="nr-skeleton-card"><div class="nr-skel-media"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`).join("");
     if (state.wireArticles.length > 0 || state.cloudArticles.length > 0) {
       empty.classList.remove("hidden");
     }
@@ -1427,8 +1427,11 @@ function renderFeed() {
   const heroIdx = items.findIndex((a) => a.imageUrl && !a.imageUrl.includes("news-fallback"));
   const hero = heroIdx >= 0 ? items[heroIdx] : items[0];
   const remaining = items.filter((a) => a.id !== hero.id);
-  const trending = remaining.slice(0, 5);
-  const gridItems = remaining.slice(5);
+  const trending = remaining.slice(0, 3);
+  const minuteBrief = remaining.slice(3, 8);
+  const gridItems = remaining.slice(8).length ? remaining.slice(8) : remaining.slice(3);
+  try { window.__negmRenderMinuteBrief?.(minuteBrief); } catch (_) {}
+  try { window.__negmCheckWhatYouMissed?.(items); } catch (_) {}
 
   const heroImg = hero.imageUrl || "./assets/studio.jpg";
   const heroHref = buildArticleUrl(hero.id);
@@ -2201,6 +2204,7 @@ async function openArticleModal(id) {
   }
 
   renderWhyThisMatters(art);
+  try { window.__negmUpdateArticleExtras?.(art); } catch (_) {}
   stopBroadcastVoice();
 
   $("modalDownloadPosterBtn").classList.remove("hidden");
