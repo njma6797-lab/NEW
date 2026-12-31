@@ -558,6 +558,5 @@
     wireCatchupBar();
     wireInterestsPanel();
     wireArticleExtraActions();
-    loadLiveMarketPrayer();
   });
 })();

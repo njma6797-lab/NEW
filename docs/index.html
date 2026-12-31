@@ -7,7 +7,15 @@
   <meta name="description" content="نجم نيوز (NEGM NEWS) بوابة إخبارية عربية وعالمية متكاملة: أخبار عاجلة لحظة بلحظة، سياسة، اقتصاد، رياضة، تكنولوجيا، أكلتي، ريلز إخبارية، وبث تلفزيوني مباشر 24/7." />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <meta name="thumbnail" content="https://negmnews.web.app/assets/og-banner.jpg" />
-  <meta name="theme-color" content="#0A1F44" />
+  <meta name="theme-color" content="#0B1E45" />
+  <script>
+    (function () {
+      var h = location.hostname;
+      if (location.protocol === "http:" && h !== "localhost" && h !== "127.0.0.1" && h !== "[::1]") {
+        location.replace("https://" + location.host + location.pathname + location.search + location.hash);
+      }
+    })();
+  </script>
   <link rel="canonical" href="https://negmnews.web.app/" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./negm-suite.css" />
@@ -171,7 +179,7 @@
           </svg>
         </button>
 
-        <a href="#home" class="brand-lockup" data-tab="home" aria-label="NEGM NEWS">
+        <a href="./" class="brand-lockup" data-tab="home" aria-label="NEGM NEWS">
           <img src="./assets/logo.png" alt="NEGM NEWS" class="brand-logo" />
           <div class="brand-text">
             <div class="brand-title">
@@ -302,12 +310,13 @@
             <span class="live-dot-sm"></span>
             <span data-i18n="tab_live">البث المباشر 24/7</span>
           </a>
-          <a class="drawer-nav-item nav-tab" href="?tab=videos" data-tab="videos" data-i18n="tab_videos">فيديو وتقارير</a>
-          <button id="drawerCommercialBtn" class="drawer-nav-item" type="button" data-i18n="drawer_commercial_cta">🏆 القناة التجارية • 100M+</button>
-          <button id="drawerStudioToolsBtn" class="drawer-nav-item" type="button" data-i18n="drawer_studio_tools_cta">✂️ أدوات الاستوديو والفواتير</button>
+          <a class="drawer-nav-item nav-tab" href="?tab=videos" data-tab="videos" data-i18n="tab_videos">فيديو وريلز</a>
+          <a class="drawer-nav-item" href="./services.html">العملات والذهب والصلاة</a>
+          <a class="drawer-nav-item" href="./my-key.html">مفتاحي — API</a>
           <a class="drawer-nav-item nav-tab" href="?tab=bookmarks" data-tab="bookmarks" data-i18n="tab_bookmarks">المحفوظات</a>
-          <a class="drawer-nav-item nav-tab" href="?tab=about" data-tab="about" data-i18n="tab_about">عن نجم نيوز</a>
-          <a id="drawerOwnerTabBtn" class="drawer-nav-item nav-tab owner-tab hidden" href="?tab=owner" data-tab="owner" data-i18n="tab_owner">لوحة المالك</a>
+          <a class="drawer-nav-item" href="./about.html">من نحن</a>
+          <a class="drawer-nav-item" href="./contact.html">تواصل معنا</a>
+          <a id="drawerOwnerTabBtn" class="drawer-nav-item owner-tab hidden" href="./owner.html">لوحة المالك والاستوديو</a>
         </div>
       </div>
 
@@ -405,7 +414,7 @@
       <svg id="tickerAudioIconOff" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
       <svg id="tickerAudioIconOn" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
     </button>
-    <a href="#breaking" class="breaking-banner-cta" data-cat="breaking" aria-label="عرض كل الأخبار العاجلة">كل العاجل ←</a>
+    <a href="?cat=breaking" class="breaking-banner-cta" data-cat="breaking" aria-label="عرض كل الأخبار العاجلة">كل العاجل ←</a>
   </div>
 
   <!-- HTTPS / Security Notice Banner (Shown ONLY if page opened via insecure http://) -->
@@ -521,13 +530,13 @@
       <!-- 3. Large Hero Story + 4. Top 3 Stories -->
       <div class="frontpage-grid">
         <div id="heroContainer" class="hero-slot">
-          <div class="nr-skeleton-card"><div class="nr-skel-media" style="height:260px;"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
+          <div class="nr-skeleton-card"><div class="nr-skel-media" style="height:280px;"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
         </div>
 
-        <aside class="trending-panel" aria-label="أهم 3 أخبار الآن">
+        <aside class="trending-panel" aria-label="أهم 3 أخبار">
           <div class="trending-head">
             <span class="crimson-bar"></span>
-            <h2 data-i18n="trending_title">أهم 3 أخبار الآن</h2>
+            <h2 data-i18n="trending_title">أهم 3 أخبار</h2>
           </div>
           <div id="trendingList" class="trending-list">
             <div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
@@ -537,94 +546,43 @@
         </aside>
       </div>
 
-      <!-- 5. "موجز الدقيقة": 5 short stories + play-all audio -->
-      <section id="minuteBriefSection" class="minute-brief-section" aria-label="موجز الدقيقة">
-        <div class="minute-brief-head">
-          <div class="minute-brief-title-wrap">
-            <span class="minute-brief-badge">5 أخبار</span>
-            <h2>موجز الدقيقة</h2>
-          </div>
-          <button id="playAllBriefBtn" type="button" class="minute-brief-play-btn" aria-pressed="false">
-            <span id="playAllBriefIcon" aria-hidden="true">▶</span>
-            <span id="playAllBriefLabel">تشغيل الموجز بالكامل</span>
-          </button>
-        </div>
-        <div id="minuteBriefList" class="minute-brief-list">
-          <div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>
-        </div>
-      </section>
+      <!-- 5. Latest News Cards (10 + "Load More") -->
+      <div class="section-heading">
+        <h2 id="feedHeading" data-i18n="latest_reports">آخر الأخبار</h2>
+      </div>
+      <div id="newsGrid" class="news-grid"></div>
+      <div id="loadMoreWrap" class="nr-load-more-wrap hidden">
+        <button id="loadMoreNewsBtn" type="button" class="nr-load-more-btn">عرض المزيد من الأخبار</button>
+      </div>
+      <div id="feedEmptyState" class="empty-card hidden">
+        <p id="feedEmptyMsg">لا توجد أخبار متاحة حالياً.</p>
+        <button id="feedRetryBtn" type="button" class="btn-outline-sm" style="margin-top:8px;">إعادة المحاولة</button>
+      </div>
 
-      <!-- 6. Live TV Showcase -->
-      <section id="homeLiveVideosSection" class="home-yt-showcase" aria-label="لايفات اليوتيوب وتقارير الفيديو">
+      <!-- 6. Live TV Showcase (auto-hidden when empty) -->
+      <section id="homeLiveVideosSection" class="home-yt-showcase hidden" aria-label="البث التلفزيوني المباشر">
         <div class="home-yt-head">
           <div class="home-yt-title-wrap">
             <span class="pulse-dot"></span>
-            <h2>البث التلفزيوني المباشر وتقارير الفيديو</h2>
+            <h2>البث المباشر</h2>
           </div>
           <div class="home-yt-actions">
-            <a href="?tab=live" data-tab="live" class="btn-outline-sm">البث الحي 24/7 ←</a>
-            <a href="?tab=videos" data-tab="videos" class="btn-coral">كل الفيديوهات</a>
+            <a href="?tab=live" data-tab="live" class="btn-outline-sm">مشاهدة البث 24/7 ←</a>
           </div>
         </div>
-        <div id="homeLiveVideosStrip" class="home-yt-strip">
-          <div class="muted-note">جاري تحميل أحدث لايفات وتقارير اليوتيوب الإخبارية...</div>
-        </div>
+        <div id="homeLiveVideosStrip" class="home-yt-strip"></div>
       </section>
 
-      <!-- Live Currency, Gold & Prayer Times (real free APIs with source & update time) -->
-      <section id="liveMarketPrayerStrip" class="live-market-prayer-strip" aria-label="أسعار العملات والذهب ومواقيت الصلاة">
-        <div id="liveCurrencyCard" class="live-info-card">
-          <h3><span>أسعار العملات</span><span style="font-size:.72rem;color:var(--nr-gold);">مباشر</span></h3>
-          <div class="live-info-rows">جاري التحميل...</div>
-          <div class="live-info-meta">المصدر: open.er-api.com</div>
-        </div>
-        <div id="liveGoldCard" class="live-info-card">
-          <h3><span>أسعار الذهب (مصر)</span><span style="font-size:.72rem;color:var(--nr-gold);">مباشر</span></h3>
-          <div class="live-info-rows">جاري التحميل...</div>
-          <div class="live-info-meta">المصدر: api.gold-api.com</div>
-        </div>
-        <div id="livePrayerCard" class="live-info-card">
-          <h3><span>مواقيت الصلاة (القاهرة)</span><span style="font-size:.72rem;color:var(--nr-gold);">اليوم</span></h3>
-          <div class="live-info-rows">جاري التحميل...</div>
-          <div class="live-info-meta">المصدر: api.aladhan.com</div>
-        </div>
-      </section>
-
-      <!-- 7. News Feed Grid Header -->
-      <div class="section-heading">
-        <h2 id="feedHeading" data-i18n="latest_reports">آخر الأخبار والتقارير</h2>
-        <div class="source-filter-pills">
-          <button class="filter-chip active" data-source-filter="all" type="button">الكل</button>
-          <button class="filter-chip" data-source-filter="cloud" type="button">تحرير نجم</button>
-          <button class="filter-chip" data-source-filter="wire" type="button">وكالات عالمية</button>
-        </div>
-      </div>
-
-      <!-- Dynamic Quick Category Filtering Bar: Politics / Economy / Sports -->
-      <div id="dynamicCategoryFilterBar" class="dynamic-cat-filter-bar" role="tablist" aria-label="تصفية سريعة للأقسام">
-        <button class="dyn-cat-chip active" data-dyn-cat="all" type="button">كل الأخبار</button>
-        <button class="dyn-cat-chip" data-dyn-cat="politics" type="button">🏛️ سياسة</button>
-        <button class="dyn-cat-chip" data-dyn-cat="economy" type="button">📈 اقتصاد</button>
-        <button class="dyn-cat-chip" data-dyn-cat="sports" type="button">⚽ رياضة</button>
-      </div>
-
-      <!-- Trending Tag Cloud Filter Bar -->
-      <div id="tagCloudBar" class="tag-cloud-bar hidden" aria-label="سحابة الوسوم المتداولة">
-        <div class="tag-cloud-head">
-          <span>🏷️ سحابة الوسوم المتداولة (اكتشف المواضيع فوراً)</span>
-          <button id="tagCloudClearBtn" type="button" class="btn-outline-sm hidden" style="padding:3px 10px;font-size:0.74rem;">عرض الكل ✕</button>
-        </div>
-        <div id="tagCloudList" class="tag-cloud-list"></div>
-      </div>
-
-      <!-- Articles Grid -->
-      <div id="newsGrid" class="news-grid"></div>
-      <div id="feedEmptyState" class="empty-card hidden">
-        <p>لا توجد أخبار مطابقة للبحث أو القسم المحدد حالياً.</p>
-      </div>
-
-      <!-- Major-Newsroom Editorial Section Showcase Blocks (Youm7 / BBC / Reuters rhythm) -->
-      <div id="editorialSectionsWrap" class="editorial-desks-wrap"></div>
+      <!-- Legacy hooks kept hidden off the clean home flow -->
+      <div id="editorialDatelineBar" class="hidden" aria-hidden="true"><span id="editorialLiveDate"></span><span id="editorialStoryCount"></span><span id="editorialCairoClock"></span></div>
+      <div id="categoryStrip" class="hidden" aria-hidden="true"></div>
+      <div id="dynamicCategoryFilterBar" class="hidden" aria-hidden="true"></div>
+      <div id="tagCloudBar" class="hidden" aria-hidden="true"><div id="tagCloudList"></div></div>
+      <div id="editorialSectionsWrap" class="hidden" aria-hidden="true"></div>
+      <section id="minuteBriefSection" class="hidden" aria-hidden="true"><div id="minuteBriefList"></div></section>
+      <section id="liveMarketPrayerStrip" class="hidden" aria-hidden="true"></section>
+      <div id="whatYouMissedBar" class="hidden" aria-hidden="true"></div>
+      <section id="myInterestsPanel" class="hidden" aria-hidden="true"></section>
     </section>
 
     <!-- LIVE TV 24/7 VIEW -->
@@ -648,7 +606,7 @@
             <img src="./assets/logo.png" alt="NEGM NEWS" class="fallback-logo" />
             <h3 id="liveFallbackTitle">البث المباشر</h3>
             <p>يمكنك تشغيل البث الرسمي لهذه القناة مباشرة في نافذة مستقلة.</p>
-            <a id="liveExternalAnchor" href="#" target="_blank" rel="noopener noreferrer" class="btn-coral">
+            <a id="liveExternalAnchor" href="https://negmnews.web.app/?tab=live" target="_blank" rel="noopener noreferrer" class="btn-coral">
               تشغيل البث المباشر ↗
             </a>
           </div>
@@ -660,7 +618,7 @@
           </div>
           <div class="modal-top-actions">
             <button id="copyLiveChannelLinkBtn" type="button" class="btn-outline-sm">نسخ رابط القناة</button>
-            <a id="activeChannelExtLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm">
+            <a id="activeChannelExtLink" href="https://negmnews.web.app/?tab=live" target="_blank" rel="noopener noreferrer" class="btn-outline-sm">
               مشاهدة عبر المصدر ↗
             </a>
           </div>
@@ -1223,7 +1181,7 @@
         </div>
 
         <div class="modal-permalink-bar">
-          <a id="modalPermalinkAnchor" href="#" class="permalink-url" dir="ltr"></a>
+          <a id="modalPermalinkAnchor" href="./" class="permalink-url" dir="ltr"></a>
           <button id="modalCopyLinkBtn" type="button" class="btn-outline-sm">نسخ الرابط</button>
         </div>
 
@@ -1290,7 +1248,7 @@
         </div>
 
         <div class="modal-source-row">
-          <a id="modalOriginalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm hidden">
+          <a id="modalOriginalSourceLink" href="./" target="_blank" rel="noopener noreferrer" class="btn-outline-sm hidden">
             قراءة من المصدر الأصلي ↗
           </a>
           <button id="modalDownloadPosterBtn" type="button" class="btn-coral hidden">
@@ -2049,11 +2007,12 @@
         </div>
       </div>
       <div class="footer-links">
-        <a href="https://negmnews.web.app/">negmnews.web.app</a>
         <a href="./about.html">من نحن</a>
         <a href="./contact.html">تواصل معنا</a>
         <a href="./editorial-policy.html">سياسة التحرير والتصحيح</a>
+        <a href="./services.html">العملات والذهب والصلاة</a>
         <a href="./my-key.html">مفتاحي — API</a>
+        <a href="./owner.html">لوحة المالك</a>
         <a href="./author.html?name=Mohamed%20negm">صفحة الكاتب</a>
         <a href="https://www.facebook.com/N3gmNews" target="_blank" rel="noopener noreferrer">Facebook (@N3gmNews)</a>
         <a href="mailto:njma6797@gmail.com">njma6797@gmail.com</a>

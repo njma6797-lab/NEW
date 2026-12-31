@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>العملات والذهب ومواقيت الصلاة — نجم نيوز</title>
+  <meta name="theme-color" content="#0B1E45" />
+  <script>
+    (function () {
+      var h = location.hostname;
+      if (location.protocol === "http:" && h !== "localhost" && h !== "127.0.0.1" && h !== "[::1]") {
+        location.replace("https://" + location.host + location.pathname + location.search + location.hash);
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --navy: #0b1e45; --gold: #d4a72c; --bg: #f4f6fa; --surface: #fff; --text: #0b1220; --muted: #4a5970; --border: #d8e0ec; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0b111b; --surface: #131c2e; --text: #f8fafc; --muted: #b6c2d6; --border: #24324a; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Cairo", system-ui, sans-serif; font-size: 16px; line-height: 1.65; background: var(--bg); color: var(--text); }
+    header { background: var(--navy); color: #fff; border-bottom: 2px solid var(--gold); padding: 14px 16px; }
+    .nav { max-width: 960px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 900; }
+    .brand img { width: 36px; height: 36px; border-radius: 8px; }
+    .back { color: var(--gold); text-decoration: none; font-weight: 700; }
+    main { max-width: 960px; margin: 28px auto; padding: 0 16px 48px; }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p.lead { margin: 0 0 24px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--navy); border-radius: 12px; padding: 20px; }
+    .card h2 { margin: 0 0 12px; font-size: 1.15rem; }
+    .rows { font-size: 1rem; line-height: 1.9; }
+    .meta { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
+    button { margin-top: 18px; background: var(--navy); color: #fff; border: none; border-radius: 10px; padding: 10px 20px; font-family: inherit; font-weight: 800; font-size: 0.95rem; cursor: pointer; min-height: 44px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a href="./" class="brand"><img src="./assets/logo.png" alt="NEGM NEWS" /><span>نجم نيوز — الخدمات</span></a>
+      <a href="./" class="back">← الرئيسية</a>
+    </div>
+  </header>
+  <main>
+    <h1>العملات والذهب ومواقيت الصلاة</h1>
+    <p class="lead">بيانات حية من مصادر مجانية موثوقة مع ذكر المصدر ووقت التحديث.</p>
+    <div class="grid">
+      <article id="fxCard" class="card">
+        <h2>أسعار العملات</h2>
+        <div class="rows">جاري التحديث...</div>
+        <div class="meta">المصدر: open.er-api.com</div>
+      </article>
+      <article id="goldCard" class="card">
+        <h2>أسعار الذهب (مصر)</h2>
+        <div class="rows">جاري التحديث...</div>
+        <div class="meta">المصدر: api.gold-api.com</div>
+      </article>
+      <article id="prayerCard" class="card">
+        <h2>مواقيت الصلاة (القاهرة)</h2>
+        <div class="rows">جاري التحديث...</div>
+        <div class="meta">المصدر: api.aladhan.com</div>
+      </article>
+    </div>
+    <button id="retryBtn" type="button">تحديث البيانات الآن</button>
+  </main>
+  <script>
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    async function load() {
+      const fxRows = document.querySelector("#fxCard .rows");
+      const goldRows = document.querySelector("#goldCard .rows");
+      const prayRows = document.querySelector("#prayerCard .rows");
+      const t = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+      const [fxR, goldR, prayR] = await Promise.allSettled([
+        fetch("https://open.er-api.com/v6/latest/USD").then((r) => (r.ok ? r.json() : null)),
+        fetch("https://api.gold-api.com/price/XAU").then((r) => (r.ok ? r.json() : null)),
+        fetch("https://api.aladhan.com/v1/timingsByCity?city=Cairo&country=Egypt&method=5").then((r) => (r.ok ? r.json() : null))
+      ]);
+      const rates = fxR.status === "fulfilled" && fxR.value?.rates ? fxR.value.rates : null;
+      if (rates && rates.EGP) {
+        const egp = Number(rates.EGP);
+        fxRows.innerHTML = `دولار (USD): <strong>${egp.toFixed(2)} ج.م</strong><br>يورو (EUR): <strong>${(egp / rates.EUR).toFixed(2)} ج.م</strong><br>ريال (SAR): <strong>${(egp / rates.SAR).toFixed(2)} ج.م</strong>`;
+        document.querySelector("#fxCard .meta").textContent = `المصدر: open.er-api.com • تحديث ${t}`;
+      } else {
+        fxRows.textContent = "تعذر تحميل الأسعار. اضغط تحديث البيانات.";
+      }
+      const gold = goldR.status === "fulfilled" && goldR.value?.price ? Number(goldR.value.price) : 0;
+      if (gold && rates && rates.EGP) {
+        const g24 = (gold / 31.1034768) * Number(rates.EGP);
+        goldRows.innerHTML = `عيار 24: <strong>${Math.round(g24)} ج.م</strong><br>عيار 21: <strong>${Math.round((g24 * 21) / 24)} ج.م</strong><br>الأونصة: <strong>$${Math.round(gold)}</strong>`;
+        document.querySelector("#goldCard .meta").textContent = `المصدر: api.gold-api.com • تحديث ${t}`;
+      } else {
+        goldRows.textContent = "تعذر تحميل أسعار الذهب. اضغط تحديث البيانات.";
+      }
+      const timings = prayR.status === "fulfilled" && prayR.value?.data?.timings ? prayR.value.data.timings : null;
+      if (timings) {
+        prayRows.innerHTML = `الفجر: <strong>${esc(timings.Fajr)}</strong> • الظهر: <strong>${esc(timings.Dhuhr)}</strong><br>العصر: <strong>${esc(timings.Asr)}</strong> • المغرب: <strong>${esc(timings.Maghrib)}</strong><br>العشاء: <strong>${esc(timings.Isha)}</strong>`;
+        document.querySelector("#prayerCard .meta").textContent = `المصدر: api.aladhan.com (القاهرة) • تحديث ${t}`;
+      } else {
+        prayRows.textContent = "تعذر تحميل مواقيت الصلاة. اضغط تحديث البيانات.";
+      }
+    }
+    document.getElementById("retryBtn").addEventListener("click", load);
+    load();
+  </script>
+</body>
+</html>

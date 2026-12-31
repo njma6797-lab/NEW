@@ -1,4 +1,4 @@
-const CACHE_NAME = "negm-news-v6";
+const CACHE_NAME = "negm-news-v7";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -8,6 +8,8 @@ const APP_SHELL = [
   "./qr-gen.js",
   "./newsroom.js",
   "./my-key.html",
+  "./services.html",
+  "./owner.html",
   "./manifest.webmanifest",
   "./assets/logo.png",
   "./assets/n-icon.png"

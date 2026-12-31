@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة المالك — نجم نيوز</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0B1E45" />
+  <script>
+    (function () {
+      var h = location.hostname;
+      if (location.protocol === "http:" && h !== "localhost" && h !== "127.0.0.1" && h !== "[::1]") {
+        location.replace("https://" + location.host + location.pathname + location.search + location.hash);
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --navy: #0b1e45; --gold: #d4a72c; --red: #c8102e; --bg: #f4f6fa; --surface: #fff; --text: #0b1220; --muted: #4a5970; --border: #d8e0ec; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0b111b; --surface: #131c2e; --text: #f8fafc; --muted: #b6c2d6; --border: #24324a; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Cairo", system-ui, sans-serif; font-size: 16px; line-height: 1.65; background: var(--bg); color: var(--text); }
+    header { background: var(--navy); color: #fff; border-bottom: 2px solid var(--gold); padding: 14px 16px; }
+    .nav { max-width: 960px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 900; }
+    .brand img { width: 36px; height: 36px; border-radius: 8px; }
+    .back { color: var(--gold); text-decoration: none; font-weight: 700; }
+    main { max-width: 960px; margin: 28px auto; padding: 0 16px 48px; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 12px; }
+    .stat { padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    .stat small { display: block; color: var(--muted); }
+    .stat strong { font-size: 1.4rem; color: var(--navy); }
+    @media (prefers-color-scheme: dark) { .stat strong { color: var(--gold); } }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    button, a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; font-family: inherit; font-weight: 800; font-size: 0.95rem; min-height: 44px; padding: 10px 18px; border-radius: 10px; border: none; cursor: pointer; background: var(--navy); color: #fff; }
+    a.btn-outline, button.btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .hidden { display: none !important; }
+    .err { color: var(--red); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a href="./" class="brand"><img src="./assets/logo.png" alt="NEGM NEWS" /><span>لوحة المالك</span></a>
+      <a href="./" class="back">← الرئيسية</a>
+    </div>
+  </header>
+  <main>
+    <section id="gateCard" class="card">
+      <h1>دخول المالك الموثّق فقط</h1>
+      <p id="gateStatus">سجّل الدخول بحساب المالك الموثّق عبر Google للوصول إلى لوحة الإدارة والفواتير والاستوديو. تُفرض الصلاحيات فعلياً عبر قواعد Firebase Firestore.</p>
+      <div class="actions">
+        <button id="signInBtn" type="button">تسجيل الدخول بـ Google</button>
+        <button id="signOutBtn" type="button" class="btn-outline hidden">تسجيل الخروج</button>
+      </div>
+    </section>
+
+    <section id="ownerPanel" class="card hidden">
+      <h2>ملخص لوحة المالك</h2>
+      <div class="stats">
+        <div class="stat"><small>الأخبار المنشورة</small><strong id="statNews">—</strong></div>
+        <div class="stat"><small>الإشعارات المرسلة</small><strong id="statNotifs">—</strong></div>
+        <div class="stat"><small>الفواتير</small><strong id="statInvoices">—</strong></div>
+        <div class="stat"><small>رسائل التواصل</small><strong id="statMsgs">—</strong></div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="./?tab=owner">فتح لوحة النشر والاستوديو</a>
+        <a class="btn btn-outline" href="./my-key.html">أدوات مفاتيح API</a>
+        <a class="btn btn-outline" href="./services.html">الخدمات والأسعار</a>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+    import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+    const OWNER_EMAIL = "njma6797@gmail.com";
+    const app = initializeApp({
+      apiKey: "AIzaSyB1JJrkvnZ4GgsQUq5l__h16jg6EjjA_nU",
+      authDomain: "gen-lang-client-0743326320.firebaseapp.com",
+      projectId: "gen-lang-client-0743326320",
+      storageBucket: "gen-lang-client-0743326320.firebasestorage.app",
+      messagingSenderId: "780734535134",
+      appId: "1:780734535134:web:negmnewsweb"
+    });
+    const auth = getAuth(app);
+    const db = getFirestore(app, "ai-studio-android-negmnews-77496c56-4f2e-43ed-aac1-1966e855728c");
+
+    const statusEl = document.getElementById("gateStatus");
+    const panelEl = document.getElementById("ownerPanel");
+    const signInBtn = document.getElementById("signInBtn");
+    const signOutBtn = document.getElementById("signOutBtn");
+
+    signInBtn.addEventListener("click", async () => {
+      try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+      catch (e) { statusEl.textContent = "تعذر تسجيل الدخول: " + (e.message || ""); statusEl.classList.add("err"); }
+    });
+    signOutBtn.addEventListener("click", () => signOut(auth));
+
+    async function loadOwnerCounts() {
+      const pairs = [
+        ["statNews", "news"],
+        ["statNotifs", "notifications"],
+        ["statInvoices", "invoices"],
+        ["statMsgs", "contact_messages"]
+      ];
+      await Promise.allSettled(
+        pairs.map(async ([id, col]) => {
+          const el = document.getElementById(id);
+          try {
+            const snap = await getDocs(collection(db, col));
+            el.textContent = String(snap.size);
+          } catch (_) {
+            el.textContent = "غير مصرح";
+          }
+        })
+      );
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      statusEl.classList.remove("err");
+      if (!user) {
+        panelEl.classList.add("hidden");
+        signInBtn.classList.remove("hidden");
+        signOutBtn.classList.add("hidden");
+        statusEl.textContent = "سجّل الدخول بحساب المالك الموثّق عبر Google للوصول إلى لوحة الإدارة والفواتير والاستوديو.";
+        return;
+      }
+      signInBtn.classList.add("hidden");
+      signOutBtn.classList.remove("hidden");
+      const isVerifiedOwner = user.email === OWNER_EMAIL && user.emailVerified === true;
+      if (!isVerifiedOwner) {
+        panelEl.classList.add("hidden");
+        statusEl.textContent = "غير مصرح: هذه الصفحة مخصصة فقط لحساب المالك الموثّق (ومحمية بقواعد Firebase).";
+        statusEl.classList.add("err");
+        return;
+      }
+      statusEl.textContent = "تم التحقق من هوية المالك الموثّق.";
+      panelEl.classList.remove("hidden");
+      await loadOwnerCounts();
+    });
+  </script>
+</body>
+</html>

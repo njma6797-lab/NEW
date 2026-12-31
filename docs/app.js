@@ -1413,11 +1413,25 @@ function renderFeed() {
   const empty = $("feedEmptyState");
 
   if (!items.length) {
-    heroBox.innerHTML = `<div class="nr-skeleton-card"><div class="nr-skel-media" style="height:260px;"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`;
+    heroBox.innerHTML = `<div class="nr-skeleton-card"><div class="nr-skel-media" style="height:280px;"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`;
     trendingBox.innerHTML = [0, 1, 2].map(() => `<div class="nr-skeleton-card"><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`).join("");
-    grid.innerHTML = [0, 1, 2, 3, 4, 5].map(() => `<div class="nr-skeleton-card"><div class="nr-skel-media"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`).join("");
+    grid.innerHTML = [0, 1, 2].map(() => `<div class="nr-skeleton-card"><div class="nr-skel-media"></div><div class="nr-skel-line w-70"></div><div class="nr-skel-line w-45"></div></div>`).join("");
+    $("loadMoreWrap")?.classList.add("hidden");
     if (state.wireArticles.length > 0 || state.cloudArticles.length > 0) {
       empty.classList.remove("hidden");
+    }
+    if (!state._feedTimeoutStarted) {
+      state._feedTimeoutStarted = true;
+      setTimeout(() => {
+        if (!getAllDisplayArticles().length) {
+          heroBox.innerHTML = "";
+          trendingBox.innerHTML = "";
+          grid.innerHTML = "";
+          const msg = $("feedEmptyMsg");
+          if (msg) msg.textContent = state.lang === "en" ? "Could not load news right now." : "تعذر تحميل الأخبار حالياً. تحقق من الاتصال وأعد المحاولة.";
+          empty.classList.remove("hidden");
+        }
+      }, 8000);
     }
     return;
   }
@@ -1428,10 +1442,31 @@ function renderFeed() {
   const hero = heroIdx >= 0 ? items[heroIdx] : items[0];
   const remaining = items.filter((a) => a.id !== hero.id);
   const trending = remaining.slice(0, 3);
-  const minuteBrief = remaining.slice(3, 8);
-  const gridItems = remaining.slice(8).length ? remaining.slice(8) : remaining.slice(3);
-  try { window.__negmRenderMinuteBrief?.(minuteBrief); } catch (_) {}
-  try { window.__negmCheckWhatYouMissed?.(items); } catch (_) {}
+  const allGridItems = remaining.slice(3);
+  if (!state.visibleFeedCount || state.visibleFeedCount < 10) state.visibleFeedCount = 10;
+  const gridItems = allGridItems.slice(0, state.visibleFeedCount);
+  const loadMoreWrap = $("loadMoreWrap");
+  const loadMoreBtn = $("loadMoreNewsBtn");
+  if (loadMoreWrap && loadMoreBtn) {
+    const hasMore = allGridItems.length > state.visibleFeedCount;
+    loadMoreWrap.classList.toggle("hidden", !hasMore);
+    if (!loadMoreBtn._nrWired) {
+      loadMoreBtn._nrWired = true;
+      loadMoreBtn.addEventListener("click", () => {
+        state.visibleFeedCount = (state.visibleFeedCount || 10) + 10;
+        renderFeed();
+      });
+    }
+  }
+  const retryBtn = $("feedRetryBtn");
+  if (retryBtn && !retryBtn._nrWired) {
+    retryBtn._nrWired = true;
+    retryBtn.addEventListener("click", () => {
+      state._feedTimeoutStarted = false;
+      $("refreshFeedBtn")?.click();
+      location.reload();
+    });
+  }
 
   const heroImg = hero.imageUrl || "./assets/studio.jpg";
   const heroHref = buildArticleUrl(hero.id);
@@ -1998,12 +2033,15 @@ async function fetchVideoBulletins() {
 
 function renderHomeLiveVideosStrip() {
   const strip = $("homeLiveVideosStrip");
+  const sec = $("homeLiveVideosSection");
   if (!strip) return;
-  const items = (state.videoBulletins || []).slice(0, 8);
+  const items = (state.videoBulletins || []).slice(0, 6);
   if (!items.length) {
-    strip.innerHTML = `<div class="muted-note">${state.lang === "en" ? "Loading live YouTube news bulletins..." : "جاري تحميل أحدث لايفات وتقارير اليوتيوب الإخبارية..."}</div>`;
+    strip.innerHTML = "";
+    sec?.classList.add("hidden");
     return;
   }
+  sec?.classList.remove("hidden");
   strip.innerHTML = items.map((v) => {
     const href = buildVideoUrl(v.videoId);
     return `
